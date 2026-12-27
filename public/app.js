@@ -1,0 +1,119 @@
+(() => {
+  const $ = selector => document.querySelector(selector);
+  let current = null, lastEvent = 0, busy = false;
+  const pending = new Set();
+  async function api(path, options = {}) {
+    const response = await fetch(path, { ...options, headers: { 'content-type': 'application/json', ...options.headers } });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
+    return data;
+  }
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function renderSessions(sessions) {
+    const list = $('.session-list'); list.replaceChildren();
+    for (const session of sessions) {
+      const button = element('button', `session${session.id === current?.id ? ' active' : ''}`);
+      button.type = 'button'; button.dataset.id = session.id;
+      button.append(element('strong', '', session.title), element('span', '', new Date(session.updatedAt).toLocaleDateString()));
+      button.addEventListener('click', () => openSession(session.id)); list.append(button);
+    }
+    if (!sessions.length) list.append(element('span', 'rail-label', 'No workshops found.'));
+  }
+  async function refreshSessions(query = '') { renderSessions(await api(`/api/sessions?query=${encodeURIComponent(query)}`)); }
+  function messageView(message) {
+    const article = element('article', `message ${message.role === 'user' ? 'user' : ''}`);
+    const meta = element('div', 'message-meta');
+    meta.append(element('strong', '', message.role === 'user' ? 'You' : message.role === 'tool' ? 'Workshop' : 'Pip'));
+    if (message.role === 'tool') meta.append(element('span', '', message.name || 'Tool result'));
+    article.append(meta, element('p', '', message.content || (message.tool_calls?.length ? 'Using a tool…' : '')));
+    if (message.tool_calls) for (const call of message.tool_calls) {
+      const tool = element('div', 'tool-call');
+      const head = element('div', 'tool-call-head', `${call.function.name} · reviewed before running`);
+      tool.append(head, element('pre', '', call.function.arguments)); article.append(tool);
+    }
+    return article;
+  }
+  function approvalView(event) {
+    const data = event.data;
+    if (pending.has(data.id)) return null;
+    const box = element('div', 'tool-call approval');
+    box.append(element('div', 'tool-call-head', `Approve ${data.kind === 'write' ? 'file edit' : 'command'}?`));
+    if (data.diff) box.append(element('pre', '', data.diff));
+    else box.append(element('pre', '', Array.isArray(data.args.argv) ? data.args.argv.join(' ') : JSON.stringify(data.args)));
+    const controls = element('div', 'approval-controls');
+    for (const [label, allow] of [['Allow', true], ['Deny', false]]) {
+      const button = element('button', 'rail-button', label); button.type = 'button';
+      button.addEventListener('click', async () => {
+        button.disabled = true; pending.add(data.id);
+        try { await api(`/api/approvals/${data.id}`, { method: 'POST', body: JSON.stringify({ allow }) }); await loadEvents(); }
+        catch (error) { pending.delete(data.id); button.disabled = false; window.pipRoom.toast(error.message); }
+      });
+      controls.append(button);
+    }
+    box.append(controls); return box;
+  }
+  function renderSession(session) {
+    current = session;
+    $('#messages').replaceChildren(...session.messages.filter(m => m.content || m.tool_calls).map(messageView));
+    $('#working-label').textContent = 'In your workshop';
+    $('.project-name').textContent = session.root;
+    document.querySelectorAll('.session').forEach(button => button.classList.toggle('active', button.dataset.id === session.id));
+    for (const event of session.events.filter(e => e.type === 'permission')) {
+      const approval = approvalView(event); if (approval) $('#messages').append(approval);
+    }
+  }
+  async function openSession(id) {
+    try { renderSession(await api(`/api/sessions/${id}`)); lastEvent = current.events.at(-1)?.id || 0; await loadEvents(); }
+    catch (error) { window.pipRoom.toast(error.message); }
+  }
+  async function loadEvents() {
+    if (!current) return;
+    try {
+      const session = await api(`/api/sessions/${current.id}`);
+      const fresh = session.events.filter(event => event.id > lastEvent);
+      for (const event of fresh) {
+        if (event.type === 'activity') window.pipRoom.setAction(event.text);
+        if (event.type === 'error') window.pipRoom.toast(event.text);
+        lastEvent = event.id;
+      }
+      renderSession(session);
+      busy = session.events.at(-1)?.type !== 'done' && session.events.some(e => e.type === 'message');
+      $('.send').textContent = busy ? 'Stop' : 'Send ↗';
+    } catch (error) { window.pipRoom.toast(error.message); }
+  }
+  $('#composer').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!current) await createSession();
+    if (busy) { await api(`/api/sessions/${current.id}/stop`, { method: 'POST' }); busy = false; return; }
+    const text = $('#prompt').value.trim(); if (!text) return;
+    $('.send').disabled = true;
+    try {
+      await api(`/api/sessions/${current.id}/prompt`, { method: 'POST', body: JSON.stringify({ text }) });
+      $('#prompt').value = ''; busy = true; await loadEvents(); await refreshSessions();
+    } catch (error) { window.pipRoom.toast(error.message); }
+    finally { $('.send').disabled = false; }
+  });
+  async function createSession() {
+    const session = await api('/api/sessions', { method: 'POST', body: '{}' });
+    lastEvent = 0; pending.clear(); renderSession(session); await refreshSessions(); window.pipRoom.setAction('idle');
+  }
+  $('#new-session').addEventListener('click', () => createSession().catch(error => window.pipRoom.toast(error.message)));
+  $('#home').addEventListener('click', () => scrollTo({ top: 0, behavior: 'smooth' }));
+  $('#search').addEventListener('click', () => { const query = prompt('Search your workshops'); if (query !== null) refreshSessions(query).catch(error => window.pipRoom.toast(error.message)); });
+  $('#reset').addEventListener('click', () => { window.pipRoom.setAction('idle'); window.pipRoom.toast('Animation preview reset. Your session is unchanged.'); });
+  setInterval(() => { if (current && busy) loadEvents(); }, 700);
+  (async () => {
+    try {
+      const config = await api('/api/config');
+      $('.live').lastChild.textContent = config.configured ? ` ${config.model}` : ' Venice key needed';
+      if (!config.configured) window.pipRoom.toast('Set VENICE_API_KEY where you start Agent Pip.');
+      await refreshSessions();
+      const sessions = await api('/api/sessions'); if (sessions[0]) await openSession(sessions[0].id);
+    } catch (error) { window.pipRoom.toast(error.message); }
+  })();
+})();

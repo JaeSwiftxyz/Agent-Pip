@@ -1,0 +1,88 @@
+import { createServer as createHttpServer, type Server } from 'node:http';
+import { readFile, realpath, stat } from 'node:fs/promises';
+import { dirname, extname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { AgentEngine } from './engine.ts';
+import { SessionStore } from './store.ts';
+
+const publicDirectory = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
+const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const json = (response: any, status: number, value: unknown) => {
+  response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  response.end(JSON.stringify(value));
+};
+async function body(request: any) {
+  let text = '';
+  for await (const chunk of request) { text += chunk; if (text.length > 1_000_000) throw new Error('Request body is too large.'); }
+  if (!text) return {};
+  try { return JSON.parse(text); }
+  catch { throw new Error('Request body must be valid JSON.'); }
+}
+
+export async function createServer(options: { store?: SessionStore; engine?: AgentEngine; port?: number; root?: string } = {}) {
+  const store = options.store || new SessionStore();
+  const engine = options.engine || new AgentEngine(store);
+  const defaultRoot = options.root ? await realpath(resolve(options.root)) : await realpath(process.cwd());
+  const server: Server = createHttpServer(async (request, response) => {
+    try {
+      const url = new URL(request.url || '/', `http://${request.headers.host || '127.0.0.1'}`);
+      const origin = request.headers.origin;
+      if (origin && new URL(origin).host !== request.headers.host) return json(response, 403, { error: 'Cross-origin request rejected.' });
+      if (url.pathname === '/api/config') return json(response, 200, { model: process.env.VENICE_MODEL || 'arlen-1', configured: Boolean(process.env.VENICE_API_KEY), root: defaultRoot });
+      if (url.pathname === '/api/sessions' && request.method === 'GET') return json(response, 200, await store.list(url.searchParams.get('query') || ''));
+      if (url.pathname === '/api/sessions' && request.method === 'POST') {
+        const data = await body(request);
+        const root = typeof data.root === 'string' ? data.root : defaultRoot;
+        const info = await stat(root);
+        if (!info.isDirectory()) return json(response, 400, { error: 'Project root must be a directory.' });
+        return json(response, 201, await store.create(root));
+      }
+      const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|stop|events))?$/);
+      if (match) {
+        const id = match[1], action = match[2];
+        const session = await store.get(id);
+        if (!action && request.method === 'GET') return json(response, 200, session);
+        if (action === 'prompt' && request.method === 'POST') {
+          const data = await body(request);
+          if (typeof data.text !== 'string' || !data.text.trim()) return json(response, 400, { error: 'Prompt must be a non-empty string.' });
+          if (engine.isBusy(id)) return json(response, 409, { error: 'Pip is already working in this session.' });
+          await engine.prompt(id, data.text);
+          return json(response, 202, { ok: true });
+        }
+        if (action === 'stop' && request.method === 'POST') { await engine.stop(id); return json(response, 200, { ok: true }); }
+        if (action === 'events' && request.method === 'GET') {
+          const after = Math.max(0, Number(request.headers['last-event-id']) || Number(url.searchParams.get('after')) || 0);
+          response.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache', connection: 'keep-alive' });
+          for (const event of session.events.filter(e => e.id > after)) response.write(`id: ${event.id}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+          response.write(': connected\n\n'); response.end(); return;
+        }
+      }
+      const approval = url.pathname.match(/^\/api\/approvals\/([0-9a-f-]{36})$/);
+      if (approval && request.method === 'POST') {
+        const data = await body(request);
+        if (typeof data.allow !== 'boolean') return json(response, 400, { error: 'Allow must be true or false.' });
+        await engine.respond(approval[1], data.allow); return json(response, 200, { ok: true });
+      }
+      if (url.pathname.startsWith('/api/')) return json(response, 404, { error: 'Not found.' });
+      if (request.method !== 'GET' && request.method !== 'HEAD') return json(response, 405, { error: 'Method not allowed.' });
+      const path = resolve(publicDirectory, `.${url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname)}`);
+      if (!path.startsWith(`${publicDirectory}/`)) return json(response, 404, { error: 'Not found.' });
+      const content = await readFile(path);
+      response.writeHead(200, { 'content-type': types[extname(path)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+      response.end(request.method === 'HEAD' ? undefined : content);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      json(response, error.code === 'ENOENT' || /not found|Approval/i.test(message) ? 404 : /busy|working/i.test(message) ? 409 : 400, { error: message });
+    }
+  });
+  await new Promise<void>(resolveListen => server.listen(options.port ?? 4173, '127.0.0.1', resolveListen));
+  const address = server.address();
+  return { server, port: typeof address === 'object' && address ? address.port : 0, close: () => new Promise<void>((resolveClose, reject) => server.close(error => error ? reject(error) : resolveClose())) };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const app = await createServer({ root: process.env.AGENT_PIP_ROOT });
+  console.log(`Agent Pip is awake at http://127.0.0.1:${app.port}`);
+  console.log(`Project: ${await realpath(process.env.AGENT_PIP_ROOT || process.cwd())}`);
+  if (!process.env.VENICE_API_KEY) console.log('Set VENICE_API_KEY before sending a prompt.');
+}

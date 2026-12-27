@@ -14,6 +14,7 @@ export class AgentEngine {
   private store: SessionStore;
   private transport: Transport;
   constructor(store: SessionStore, transport: Transport = streamVenice) { this.store = store; this.transport = transport; }
+  isBusy(sessionId: string) { return this.runs.has(sessionId); }
   pendingApprovals(sessionId: string) {
     return [...(this.runs.get(sessionId)?.approvals.values() || [])].map(({ id, kind, diff, prepared }) => ({ id, kind, diff, tool: prepared.name, args: prepared.args }));
   }

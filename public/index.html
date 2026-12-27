@@ -1,0 +1,48 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Agent Pip</title><link rel="stylesheet" href="/styles.css"></head><body>
+<main class="app">
+  <header class="topbar">
+    <div class="brand"><div class="brand-mark"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#efab77" d="M3 2h10v2h2v8h-2v2H3v-2H1V4h2z"/><path fill="#f4e5c8" d="M4 5h8v6H4z"/><path fill="#3d3540" d="M5 7h2v2H5zm4 0h2v2H9z"/><path fill="#efab77" d="M6 12h4v2H6z"/></svg></div><div><h1>Agent Pip</h1><p>A softer place to build things</p></div></div>
+    <div class="project"><span class="live"><i></i>Ready</span><span class="project-name">just-another-agent / home</span></div>
+  </header>
+  <div class="app-body">
+  <aside class="session-rail" aria-label="Sessions">
+    <nav class="rail-nav" aria-label="Workspace navigation">
+      <button class="rail-button active" type="button" id="home"><svg viewBox="0 0 16 16"><path d="m2 7 6-5 6 5M4 6v8h8V6M6 14v-5h4v5"/></svg><span class="rail-text">Home</span></button>
+      <button class="rail-button" type="button" id="search"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4"/><path d="m10 10 4 4"/></svg><span class="rail-text">Search sessions</span></button>
+      <button class="rail-button new-session" type="button" id="new-session"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg><span class="rail-text">New session</span></button>
+    </nav>
+    <div class="rail-label">Recent workshops</div>
+    <div class="session-list">
+      <button class="session active" type="button"><strong>A softer empty state</strong><span>Just now</span></button>
+      <button class="session" type="button"><strong>A very small API</strong><span>Yesterday</span></button>
+      <button class="session" type="button"><strong>Tea, then TypeScript</strong><span>Friday</span></button>
+    </div>
+    <div class="rail-footer"><i></i><span>Local workspace</span></div>
+  </aside>
+  <div class="workspace">
+    <section class="left" aria-label="Your companion's workshop">
+      <div class="room-wrap">
+        <canvas id="room" width="480" height="300" role="img" aria-label="A cosy pixel-art workshop. Pip, a small cat companion, moves between the bookshelf, workbench and terminal."></canvas>
+        <div class="scene-label"><strong>Pip’s workshop</strong><span class="weather"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M3 8h10M4 5l-1-2m5 2V2m4 3 1-2M4 11l-1 2m5-2v3m4-3 1 2"/></svg><span id="weather">rainy evening</span></span></div>
+        <div class="scene-badge"><i></i><span id="scene-state">asleep on the rug</span></div>
+        <div class="speech" id="speech">Zzz…</div>
+      </div>
+      <div class="room-bottom"><p class="room-caption">A tiny companion for <span>thoughtful work.</span></p><div class="time-controls" aria-label="Room lighting"><button type="button" data-time="day" aria-pressed="false">Daylight</button><button type="button" data-time="night" aria-pressed="true">Evening</button></div></div>
+      <div class="activity" aria-label="Preview Pip's activities">
+        <button type="button" data-action="read"><svg viewBox="0 0 16 16"><path d="M2 3h5v10H2zm7 0h5v10H9zM4 5h1m6 0h1M4 7h1m6 0h1"/></svg>Read files</button>
+        <button type="button" data-action="build"><svg viewBox="0 0 16 16"><path d="m3 12 8-8 2 2-8 8H3zm7-9 2-1 2 2-1 2M2 14h12"/></svg>Build</button>
+        <button type="button" data-action="test"><svg viewBox="0 0 16 16"><path d="M5 2h6v4l3 6H2l3-6zm1 6h4M5 2V1m6 1V1"/></svg>Run tests</button>
+        <button type="button" data-action="tea"><svg viewBox="0 0 16 16"><path d="M3 6h8v6H3zm8 1h2v3h-2M5 3V1m3 2V1M2 13h11"/></svg>Tea break</button>
+      </div>
+    </section>
+    <section class="conversation" aria-label="Agent conversation">
+      <div class="conversation-head"><h2>Let’s make something</h2><button id="reset" type="button">Reset demo</button></div>
+      <div class="messages" id="messages"></div>
+      <form class="composer" id="composer"><div class="composer-box"><textarea id="prompt" aria-label="Message Pip" placeholder="Ask Pip to make something…"></textarea><div class="composer-bottom"><span class="composer-hint">Review every edit and command</span><button class="send" type="submit">Send <span aria-hidden="true">↗</span></button></div></div><p class="footer-note">Arlen through Venice · your key stays on this machine.</p></form>
+    </section>
+  </div>
+  </div>
+  <p class="prototype-note">An interaction sketch, not the final art or architecture. Everything here runs locally.</p>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/room.js"></script><script src="/app.js"></script></body></html>
