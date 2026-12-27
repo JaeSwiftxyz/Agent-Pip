@@ -58,13 +58,14 @@ test('denied writes do not touch the file', async () => {
 });
 
 test('stop during streaming preserves partial text and stops later work', async () => {
+  let emitted = false;
   const transport = async (_m: unknown, _t: unknown, signal: AbortSignal, emit: Function) => {
-    emit({ type: 'text', text: 'Partial' });
+    emit({ type: 'text', text: 'Partial' }); emitted = true;
     await new Promise<void>((resolve, reject) => { signal.addEventListener('abort', () => reject(signal.reason), { once: true }); });
   };
   const { store, session, engine } = await setup(transport);
   const running = engine.prompt(session.id, 'Talk');
-  await new Promise(resolve => setTimeout(resolve, 20));
+  await waitFor(() => emitted);
   await engine.stop(session.id); await running;
   const saved = await store.get(session.id);
   assert.match(saved.messages.at(-1).content, /Partial/);

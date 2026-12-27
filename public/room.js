@@ -3,6 +3,8 @@
   const canvas = document.querySelector('#room');
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
+  // Constrained short-height layouts should show art, not canvas-background side bars.
+  canvas.style.objectFit = 'fill';
   const $ = s => document.querySelector(s);
   let action = 'idle', time = 'night', started = performance.now(), targetX = 210, toastTimer;
   const actor = {x:246, y:242, facing:1, walking:false, path:[], arrived:true, jump:null};
@@ -18,8 +20,11 @@
   function drawRoom(t){
     const W=canvas.width;
     ctx.clearRect(0,0,W,300);p(0,0,W,205,C.wall);p(0,0,W,12,'#29242f');p(0,204,W,96,C.floor);
-    // The old room sits centred in the wider 720px canvas; the alcoves complete it.
-    for(let y=213;y<300;y+=17){p(0,y,480,2,C.floorLine);for(let x=(y%34?30:110);x<480;x+=145)p(x,y-8,2,8,C.floorLine)}
+    // Continue the original plank pattern through the old 480px edge, without restarting it.
+    for(let y=213;y<300;y+=17){p(0,y,W,2,C.floorLine);for(let x=(y%34?30:110);x<W;x+=145)p(x,y-8,2,8,C.floorLine)}
+    // Matching wall boards and skirting tie the whole 720px room together.
+    for(let x=0;x<W;x+=48)p(x,12,1,193,'#42343b');
+    p(0,196,W,8,'#2e2931');p(0,196,W,2,'#6a4b3e');
     // rainy window
     rect(37,29,118,104,'#292d3d','#83614e');p(43,35,106,92,time==='night'?'#263443':'#78939a');p(96,33,4,96,C.wood);p(41,78,110,4,C.wood);p(33,24,126,5,C.woodDark);p(30,27,6,109,C.wood);p(155,27,6,109,C.wood);p(33,132,129,6,C.woodHi);
     if(time==='night'){p(126,45,9,9,'#d8c497');p(129,44,7,7,'#d8c497');p(123,45,4,4,'#263443')}else{p(123,44,11,11,'#e9c37e')}
@@ -50,23 +55,22 @@
     p(418,178,49,7,C.woodHi);p(423,185,5,46,C.wood);p(457,185,5,46,C.wood);p(425,153,35,26,'#5e5551');p(429,158,27,15,'#302e33');p(436,161,13,8,'#b9744c');p(438,163,9,5,'#dc9b5c');p(431,149,24,5,'#80716a');p(439,142,13,8,'#8b7e6b');p(441,139,9,3,'#c0a276');mug(405,170);
     // rug
     p(167,234,188,43,'#725047');p(174,239,174,33,'#a06c55');p(179,243,164,25,'#876252');for(let x=186;x<337;x+=16)p(x,252,8,8,'#b18160');p(167,238,3,35,'#b58b65');p(352,238,3,35,'#b58b65');
-    // New wide-room left alcove: a low shelf, a trailing plant, and a framed sketch.
-    p(196-160,90,124,5,C.woodDark);p(196-160,94,124,3,C.woodHi);p(196-160,87,3,28,C.woodDark);p(196-39,87,3,28,C.woodDark);
-    for(let i=0;i<7;i++)book(44+i*11,62-(i%3)*2,8,28+(i%3)*2,['#7e6c61','#61736a','#8d715d','#6d6779','#9a7a62','#607884','#8d6c63'][i]);
-    plant(46,226,1.15);p(44,270,29,4,'#68473e');
-    rect(251,32,64,57,'#725444','#a87551');p(257,38,52,45,'#bda078');p(263,60,39,17,'#657965');p(268,52,12,9,'#c18a69');p(286,48,8,20,'#7a8b6c');
-    // Right alcove: a second window catches the rain and glows beside the tea table.
-    rect(521,33,128,98,'#292d3d','#83614e');p(527,39,116,86,time==='night'?'#263443':'#78939a');p(583,37,4,90,C.wood);p(525,77,120,4,C.wood);p(517,28,136,5,C.woodDark);p(514,31,6,103,C.wood);p(639,31,6,103,C.wood);p(517,127,137,6,C.woodHi);
-    if(time==='night'){p(603,49,9,9,'#d8c497');p(606,48,7,7,'#d8c497');p(600,49,4,4,'#263443')}else{p(602,48,11,11,'#e9c37e')}
-    for(let i=0;i<24;i++){const x=530+(i*29%111),y=41+((i*17+t*.025)%79);p(x,y,1,4,'#73909988')}
-    p(518,38,5,89,'#694e50');p(513,38,5,97,'#805957');p(641,38,5,89,'#694e50');p(646,38,5,97,'#805957');
+    // Right alcove: the same window architecture, aligned with the original rather than patched over it.
+    rect(517,29,118,104,'#292d3d','#83614e');p(523,35,106,92,time==='night'?'#263443':'#78939a');p(576,33,4,96,C.wood);p(521,78,110,4,C.wood);p(513,24,126,5,C.woodDark);p(510,27,6,109,C.wood);p(635,27,6,109,C.wood);p(513,132,129,6,C.woodHi);
+    if(time==='night'){p(606,45,9,9,'#d8c497');p(609,44,7,7,'#d8c497');p(603,45,4,4,'#263443')}else{p(603,44,11,11,'#e9c37e')}
+    p(529,50,2,2,'#9da7a6');p(553,43,1,1,'#bbc0b0');p(591,61,1,1,'#bbc0b0');p(619,73,2,1,'#bbc0b0');
+    for(let i=0;i<22;i++){const x=525+(i*29%101),y=36+((i*17+t*.025)%87);p(x,y,1,4,'#73909988')}
+    p(511,34,5,91,'#694e50');p(506,34,5,99,'#805957');p(637,34,5,91,'#694e50');p(642,34,5,99,'#805957');
+    // A low bookcase belongs to the new alcove; it no longer overlaps the original window or shelves.
+    p(521,169,124,5,C.woodDark);p(521,173,124,3,C.woodHi);p(518,137,3,39,C.woodDark);p(643,137,3,39,C.woodDark);
+    for(let i=0;i<7;i++)book(529+i*15,141-(i%3)*2,9,28+(i%3)*2,['#7e6c61','#61736a','#8d715d','#6d6779','#9a7a62','#607884','#8d6c63'][i]);
     plant(662,236,1.45);p(657,274,32,4,'#68473e');
     // foreground plant
     plant(20,230,1.7);p(11,268,42,4,'#68473e');
     // warm pools
     if(time==='night'){glow(393,148,87,'#e8ae5422');glow(311,150,60,'#81a39a0b')}
     // dust motes
-    for(let i=0;i<10;i++){const x=(i*53+Math.sin(t/1700+i)*7)%440+20,y=105+(i*19%105);p(x,y,1,1,'#e0bb7344')}
+    for(let i=0;i<14;i++){const x=(i*53+Math.sin(t/1700+i)*7)%(W-40)+20,y=105+(i*19%105);p(x,y,1,1,'#e0bb7344')}
   }
   function catHead(t,look='forward'){
     // Layered silhouette, individual ear furnishings and a small cream bib.
