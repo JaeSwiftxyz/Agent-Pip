@@ -11,4 +11,6 @@ assert.ok(html.indexOf('class="session-rail"') < html.indexOf('class="workspace"
 assert.match(app, /#provider-status/);
 assert.match(app, /textContent/);
 assert.doesNotMatch(app, /innerHTML\s*=/);
+assert.match(app, /e\.type === 'approval'/);
+assert.match(app, /e\.type === 'permission' && !resolved/);
 console.log('Agent Pip browser contract checks passed.');

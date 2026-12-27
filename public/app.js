@@ -59,15 +59,16 @@
   }
   function renderSession(session) {
     current = session;
-    $('#messages').replaceChildren(...session.messages.filter(m => m.content || m.tool_calls).map(messageView));
+    const views = session.messages.filter(m => m.content || m.tool_calls).map(messageView);
+    const resolved = new Set(session.events.filter(e => e.type === 'approval').map(e => e.data?.id));
+    for (const event of session.events.filter(e => e.type === 'permission' && !resolved.has(e.data?.id))) {
+      const approval = approvalView(event); if (approval) views.push(approval);
+    }
+    $('#messages').replaceChildren(...views);
     $('#working-label').textContent = 'In your workshop';
     $('.project-name').textContent = session.root;
     document.title = `${session.title} · Agent Pip`;
     document.querySelectorAll('.session').forEach(button => button.classList.toggle('active', button.dataset.id === session.id));
-    const resolved = new Set(session.events.filter(e => e.type === 'approval').map(e => e.data?.id));
-    for (const event of session.events.filter(e => e.type === 'permission' && !resolved.has(e.data?.id))) {
-      const approval = approvalView(event); if (approval) $('#messages').append(approval);
-    }
   }
   async function openSession(id) {
     try { renderSession(await api(`/api/sessions/${id}`)); lastEvent = current.events.at(-1)?.id || 0; await loadEvents(); }
