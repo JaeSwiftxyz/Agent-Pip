@@ -33,6 +33,16 @@ test('serialises atomic appends without losing events', async () => {
   assert.equal(JSON.parse(files).events.length, 15);
 });
 
+test('lists healthy sessions despite one corrupt file and recovers a dead process lock', async () => {
+  const { dir, store } = await setup();
+  const session = await store.create(dir);
+  await writeFile(join(dir, 'sessions', 'damaged.json'), '{bad');
+  assert.equal((await store.list()).length, 1);
+  await writeFile(join(dir, 'sessions', `${session.id}.lock`), '999999');
+  await store.append(session.id, { type: 'text', text: 'recovered' });
+  assert.equal((await store.get(session.id)).events.length, 1);
+});
+
 test('reports malformed session JSON and locks a busy session', async () => {
   const { dir, store } = await setup();
   const session = await store.create(dir);

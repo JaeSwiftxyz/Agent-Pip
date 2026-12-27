@@ -19,6 +19,10 @@ export class SessionStore {
     finally { await handle.close(); }
     await rename(temporary, this.file(session.id));
   }
+  async snapshot(id: string): Promise<Session> {
+    await this.queues.get(id);
+    return this.get(id);
+  }
   async create(root: string): Promise<Session> {
     await mkdir(join(this.directory, 'sessions'), { recursive: true, mode: 0o700 });
     const now = new Date().toISOString();
@@ -38,7 +42,7 @@ export class SessionStore {
     const entries = await readdir(join(this.directory, 'sessions'), { withFileTypes: true }).catch(error => {
       if (error.code === 'ENOENT') return []; throw error;
     });
-    const sessions = await Promise.all(entries.filter(e => e.isFile() && e.name.endsWith('.json')).map(e => this.get(e.name.slice(0, -5))));
+    const sessions = (await Promise.all(entries.filter(e => e.isFile() && e.name.endsWith('.json')).map(e => this.get(e.name.slice(0, -5)).catch(() => null)))).filter(Boolean);
     const needle = query.toLowerCase();
     return sessions.filter(s => !needle || s.title.toLowerCase().includes(needle) || s.messages.some(m => m.content.toLowerCase().includes(needle))).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
@@ -49,8 +53,24 @@ export class SessionStore {
       const session = await this.get(id);
       const lock = join(this.directory, 'sessions', `${id}.lock`);
       let handle;
-      try { handle = await open(lock, 'wx', 0o600); await handle.writeFile(String(process.pid)); }
-      catch (error) { if (error.code === 'EEXIST') throw new Error('Session is busy in another client.'); throw error; }
+      let owned = false;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try { handle = await open(lock, 'wx', 0o600); await handle.writeFile(String(process.pid)); owned = true; break; }
+        catch (error) {
+          if (error.code !== 'EEXIST') throw error;
+          try {
+            const owner = Number(await readFile(lock, 'utf8'));
+            if (Number.isInteger(owner) && owner > 0) process.kill(owner, 0);
+            throw new Error('Session is busy in another client.');
+          } catch (probe) {
+            if (probe.code === 'ESRCH') { await unlink(lock).catch(() => {}); continue; }
+            if (probe.code === 'EPERM') throw new Error('Session is busy in another client.');
+            if (probe.code === 'ENOENT') continue;
+            throw probe;
+          }
+        }
+      }
+      if (!owned || !handle) throw new Error('Session is busy in another client.');
       try {
         const latest = await this.get(id);
         event = { ...entry, id: latest.events.length + 1, createdAt: new Date().toISOString() };

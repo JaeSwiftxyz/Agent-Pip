@@ -9,6 +9,7 @@ import { SessionStore } from '../src/store.ts';
 const call = (name: string, args: object) => ({ id: `call-${name}`, type: 'function' as const, function: { name, arguments: JSON.stringify(args) } });
 async function setup(transport: any) {
   const data = await mkdtemp(join(tmpdir(), 'agent-pip-engine-'));
+  process.env.AGENT_PIP_DATA_DIR = join(data, 'data');
   const root = join(data, 'project'); const { mkdir } = await import('node:fs/promises'); await mkdir(root);
   await writeFile(join(root, 'note.txt'), 'before\n');
   const store = new SessionStore(join(data, 'data'));
@@ -80,6 +81,16 @@ test('stop during approval rejects the pending approval', async () => {
   await engine.stop(session.id); await running;
   assert.equal(engine.pendingApprovals(session.id).length, 0);
   assert.ok(approval);
+});
+
+test('non-interactive CLI denies commands rather than waiting for an answer', async () => {
+  let turn = 0;
+  const transport = async () => ++turn === 1 ? { content: '', tool_calls: [call('run_command', { argv: ['/bin/echo', 'should-not-run'] })] } : { content: 'Denied.' };
+  const { store, session, engine } = await setup(transport);
+  const { runCli } = await import('../src/cli.ts');
+  const code = await runCli(['--session', session.id, 'Run'], { stdout: () => {}, stderr: s => { if (!/Workshop:|Project:/.test(s)) console.error(s.trim()); }, engineFactory: () => ({ prompt: (id: string, text: string, opts: object) => engine.prompt(id, text, opts), stop: (id: string) => engine.stop(id) }) });
+  assert.equal(code, 0);
+  assert.match((await store.get(session.id)).messages.find(m => m.role === 'tool').content, /denied/i);
 });
 
 test('caps repeated tool loops', async () => {

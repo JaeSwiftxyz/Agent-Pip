@@ -50,7 +50,7 @@
       const button = element('button', 'rail-button', label); button.type = 'button';
       button.addEventListener('click', async () => {
         button.disabled = true; pending.add(data.id);
-        try { await api(`/api/approvals/${data.id}`, { method: 'POST', body: JSON.stringify({ allow }) }); await loadEvents(); }
+        try { await api(`/api/approvals/${data.id}`, { method: 'POST', body: JSON.stringify({ allow }) }); pending.delete(data.id); await loadEvents(); }
         catch (error) { pending.delete(data.id); button.disabled = false; window.pipRoom.toast(error.message); }
       });
       controls.append(button);
@@ -62,8 +62,10 @@
     $('#messages').replaceChildren(...session.messages.filter(m => m.content || m.tool_calls).map(messageView));
     $('#working-label').textContent = 'In your workshop';
     $('.project-name').textContent = session.root;
+    document.title = `${session.title} · Agent Pip`;
     document.querySelectorAll('.session').forEach(button => button.classList.toggle('active', button.dataset.id === session.id));
-    for (const event of session.events.filter(e => e.type === 'permission')) {
+    const resolved = new Set(session.events.filter(e => e.type === 'approval').map(e => e.data?.id));
+    for (const event of session.events.filter(e => e.type === 'permission' && !resolved.has(e.data?.id))) {
       const approval = approvalView(event); if (approval) $('#messages').append(approval);
     }
   }
@@ -79,13 +81,14 @@
       for (const event of fresh) {
         if (event.type === 'activity') window.pipRoom.setAction(event.text);
         if (event.type === 'error') window.pipRoom.toast(event.text);
-        lastEvent = event.id;
+        if (typeof event.id === 'number') lastEvent = Math.max(lastEvent, event.id);
       }
       renderSession(session);
+      if (!pending.size) { $('#toast').textContent = ''; $('#toast').classList.remove('show'); }
       const lastUser = session.messages.findLastIndex(m => m.role === 'user');
       const lastActivity = session.events.findLast(e => e.type === 'activity');
       const lastMessageEvent = lastActivity ? session.events.findLastIndex(e => e.type === 'message') : -1;
-      if (lastMessageEvent < lastActivity?.id && lastActivity) window.pipRoom.setAction(lastActivity.text);
+      if (lastUser >= 0 && lastMessageEvent < lastActivity?.id && lastActivity) window.pipRoom.setAction(lastActivity.text);
       busy = session.events.at(-1)?.type !== 'done' && lastUser >= 0 && lastMessageEvent > lastUser;
       $('.send').textContent = busy ? 'Stop' : 'Send ↗';
     } catch (error) { window.pipRoom.toast(error.message); }
@@ -93,13 +96,14 @@
   $('#composer').addEventListener('submit', async event => {
     event.preventDefault();
     if (!current) await createSession();
-    if (busy) { await api(`/api/sessions/${current.id}/stop`, { method: 'POST' }); busy = false; return; }
+    if (busy) { await api(`/api/sessions/${current.id}/stop`, { method: 'POST', body: '{}' }); busy = false; return; }
     const text = $('#prompt').value.trim(); if (!text) return;
     $('.send').disabled = true;
     try {
+      busy = true; $('.send').textContent = 'Stop';
       await api(`/api/sessions/${current.id}/prompt`, { method: 'POST', body: JSON.stringify({ text }) });
-      $('#prompt').value = ''; busy = true; await loadEvents(); await refreshSessions();
-    } catch (error) { window.pipRoom.toast(error.message); }
+      $('#prompt').value = ''; await loadEvents(); await refreshSessions();
+    } catch (error) { busy = false; window.pipRoom.toast(error.message); }
     finally { $('.send').disabled = false; }
   });
   async function createSession() {
@@ -109,7 +113,7 @@
   $('#new-session').addEventListener('click', () => createSession().catch(error => window.pipRoom.toast(error.message)));
   $('#home').addEventListener('click', () => scrollTo({ top: 0, behavior: 'smooth' }));
   $('#search').addEventListener('click', () => { const query = prompt('Search your workshops'); if (query !== null) refreshSessions(query).catch(error => window.pipRoom.toast(error.message)); });
-  $('#reset').addEventListener('click', () => { window.pipRoom.setAction('idle'); window.pipRoom.toast('Animation preview reset. Your session is unchanged.'); });
+  $('#reset').addEventListener('click', () => { if (busy) { window.pipRoom.toast('Pip is still working. Stop the reply first.'); return; } window.pipRoom.setAction('idle'); window.pipRoom.toast('Rest time. Your session is unchanged.'); });
   setInterval(() => { if (current && busy) loadEvents(); }, 700);
   (async () => {
     try {

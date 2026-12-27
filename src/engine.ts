@@ -19,18 +19,19 @@ export class AgentEngine {
     return [...(this.runs.get(sessionId)?.approvals.values() || [])].map(({ id, kind, diff, prepared }) => ({ id, kind, diff, tool: prepared.name, args: prepared.args }));
   }
   private async activity(id: string, name: string) { await this.store.append(id, { type: 'activity', text: name }); }
-  async prompt(sessionId: string, text: string, options: { approveWrites?: boolean; approveCommands?: boolean } = {}) {
+  async prompt(sessionId: string, text: string, options: { approveWrites?: boolean; approveCommands?: boolean; interactive?: boolean } = {}) {
     if (this.runs.has(sessionId)) throw new Error('Session is already working.');
     if (!text.trim()) throw new Error('Prompt must not be empty.');
     const run: Run = { controller: new AbortController(), approvals: new Map(), busy: Promise.resolve() };
     this.runs.set(sessionId, run);
     run.busy = this.work(sessionId, text, run, options).finally(() => {
       for (const approval of run.approvals.values()) approval.settle(false);
-      run.approvals.clear(); this.runs.delete(sessionId);
+      run.approvals.clear();
+      if (this.runs.get(sessionId) === run) this.runs.delete(sessionId);
     });
     return run.busy;
   }
-  private async work(sessionId: string, text: string, run: Run, options: { approveWrites?: boolean; approveCommands?: boolean }) {
+  private async work(sessionId: string, text: string, run: Run, options: { approveWrites?: boolean; approveCommands?: boolean; interactive?: boolean }) {
     const { signal } = run.controller;
     let streamed = '';
     try {
@@ -42,8 +43,7 @@ export class AgentEngine {
         streamed = '';
         const assistant = await this.transport([{ role: 'system', content: system }, ...session.messages], toolDefinitions, signal, event => {
           streamed += event.text;
-          // Stream events are ephemeral; final messages/events are durable and replayable.
-          void this.store.append(sessionId, { type: 'text', text: event.text }).catch(() => {});
+          // Deltas stay ephemeral; final assistant messages are durable and replayable.
         });
         await this.store.append(sessionId, { type: 'message', data: { role: 'assistant', content: assistant.content, ...(assistant.tool_calls ? { tool_calls: assistant.tool_calls } : {}) } satisfies Message });
         if (!assistant.tool_calls?.length) break;
@@ -54,8 +54,9 @@ export class AgentEngine {
             await this.activity(sessionId, activity);
             if (prepared.approval) {
               const automatic = prepared.approval === 'write' ? options.approveWrites : options.approveCommands;
-              let allowed = Boolean(automatic);
-              if (!automatic) {
+              const interactive = options.interactive !== false;
+              let allowed = automatic === true;
+              if (!automatic && interactive) {
                 const id = randomUUID();
                 const approval: Approval = { id, kind: prepared.approval, prepared, diff: prepared.diff, settle: () => {} };
                 const decision = new Promise<boolean>(resolve => { approval.settle = resolve; });
@@ -63,6 +64,7 @@ export class AgentEngine {
                 await this.store.append(sessionId, { type: 'permission', data: { id, kind: prepared.approval, tool: prepared.name, args: prepared.args, diff: prepared.diff } });
                 allowed = await decision;
                 run.approvals.delete(id);
+                await this.store.append(sessionId, { type: 'approval', data: { id, allow: allowed }, text: allowed ? 'approved' : 'denied' });
               }
               if (!allowed) {
                 await this.store.append(sessionId, { type: 'message', data: { role: 'tool', tool_call_id: call.id, name: call.function.name, content: 'Permission denied; tool was not executed.' } satisfies Message });
@@ -79,12 +81,16 @@ export class AgentEngine {
         }
         if (iteration === 11) await this.store.append(sessionId, { type: 'message', data: { role: 'assistant', content: 'Stopped at the 12-step tool loop limit.' } satisfies Message });
       }
-      if (signal.aborted) await this.store.append(sessionId, { type: 'message', data: { role: 'assistant', content: 'Response stopped by user.' } satisfies Message });
+      if (signal.aborted) await this.store.append(sessionId, { type: 'message', data: { role: 'assistant', content: `${streamed ? `${streamed}\n` : ''}Response stopped by user.` } satisfies Message });
       await this.store.append(sessionId, { type: 'done' });
       await this.activity(sessionId, 'idle');
+      if (signal.aborted) {
+        for (const approval of run.approvals.values()) approval.settle(false);
+        run.approvals.clear();
+      }
     } catch (error) {
-      if (error.name === 'AbortError') await this.store.append(sessionId, { type: 'message', data: { role: 'assistant', content: `${streamed || ''}\nResponse stopped by user.` } satisfies Message });
-      await this.store.append(sessionId, { type: 'error', text: error instanceof Error ? error.message : String(error) });
+      if (error.name === 'AbortError') await this.store.append(sessionId, { type: 'message', data: { role: 'assistant', content: `${streamed ? `${streamed}\n` : ''}Response stopped by user.` } satisfies Message });
+      else await this.store.append(sessionId, { type: 'error', text: error instanceof Error ? error.message : String(error) });
       await this.store.append(sessionId, { type: 'done' });
       await this.activity(sessionId, 'idle');
     }

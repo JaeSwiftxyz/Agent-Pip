@@ -1,12 +1,12 @@
 import { spawn } from 'node:child_process';
-import { lstat, mkdir, readFile, readdir, realpath, stat } from 'node:fs/promises';
+import { chmod, lstat, readFile, readdir, realpath, rename, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { ToolCall } from './types.ts';
 import { createDiff } from './diff.ts';
 
 export type PreparedTool = {
   call: ToolCall; name: string; args: any; root: string;
-  approval: 'write' | 'command' | null; diff?: string; path?: string;
+  approval: 'write' | 'command' | null; diff?: string; path?: string; before?: string; mode?: number;
 };
 export type ToolResult = { content: string; activity: 'read' | 'build' | 'test' };
 
@@ -83,7 +83,8 @@ export async function prepareTool(call: ToolCall, root: string, signal = new Abo
     const before = await readText(path).catch(error => error.code === 'ENOENT' || /not found/i.test(error.message) ? '' : Promise.reject(error));
     if (typeof args.content !== 'string') throw new Error('write_file content must be a string.');
     if (args.content.length > 1_000_000) throw new Error('write_file content exceeds 1 MB.');
-    prepared.approval = 'write'; prepared.path = path;
+    prepared.approval = 'write'; prepared.path = path; prepared.before = before;
+    prepared.mode = await stat(path).then(info => info.mode & 0o777).catch(() => 0o600);
     prepared.diff = createDiff(relative(root, path), before, args.content);
   } else if (prepared.name === 'run_command') {
     if (!Array.isArray(args.argv) || !args.argv.length || args.argv.some((x: unknown) => typeof x !== 'string')) throw new Error('run_command argv must be a non-empty string array.');
@@ -94,20 +95,29 @@ export async function prepareTool(call: ToolCall, root: string, signal = new Abo
 
 async function command(prepared: PreparedTool, signal: AbortSignal): Promise<string> {
   const env = { ...process.env };
-  for (const key of Object.keys(env)) if (/^(VENICE_|.*(?:API_KEY|TOKEN|SECRET|PASSWORD))/.test(key)) delete env[key];
+  for (const key of Object.keys(env)) if (/^(VENICE_|.*(?:API_KEY|TOKEN|SECRET|PASSWORD|KEY|PAT|CREDENTIAL))/i.test(key) && !/^(PATH|XDG_|HOME|USER|SHELL|TERM)/i.test(key)) delete env[key];
   return new Promise(resolveResult => {
-    const child = spawn(prepared.args.argv[0], prepared.args.argv.slice(1), { cwd: prepared.root, env, shell: false });
+    const child = spawn(prepared.args.argv[0], prepared.args.argv.slice(1), { cwd: prepared.root, env, shell: false, detached: true });
     let output = '', settled = false;
-    const timeout = setTimeout(() => { output += '\nCommand timed out.'; child.kill('SIGTERM'); }, Math.min(Math.max(Number(prepared.args.timeoutMs) || 120_000, 1), 600_000));
-    const abort = () => { output += '\nCommand cancelled.'; child.kill('SIGTERM'); };
+    const terminate = () => {
+      if (!child.pid) return;
+      try { process.kill(-child.pid, 'SIGTERM'); } catch {}
+      const hard = setTimeout(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch {} }, 500);
+      hard.unref();
+    };
+    const timeout = setTimeout(() => { output += '\nCommand timed out.'; terminate(); }, Math.min(Math.max(Number(prepared.args.timeoutMs) || 120_000, 1), 600_000));
+    const abort = () => { output += '\nCommand cancelled.'; terminate(); };
     signal.addEventListener('abort', abort, { once: true });
     const append = (data: Buffer) => { if (output.length < 100_000) output += data.toString(); };
     child.stdout.on('data', append); child.stderr.on('data', append);
-    child.on('error', error => { output += `\n${error.message}`; });
-    child.on('close', code => {
+    let code: number | null = null;
+    const finish = () => {
       if (settled) return; settled = true; clearTimeout(timeout); signal.removeEventListener('abort', abort);
       resolveResult(`${output.trim()}\nExit code: ${code ?? 'cancelled'}`.trim());
-    });
+    };
+    child.on('error', error => { output += `\n${error.message}`; finish(); });
+    child.on('exit', exitCode => { code = exitCode; child.stdout.destroy(); child.stderr.destroy(); finish(); });
+    if (signal.aborted) abort();
   });
 }
 
@@ -132,10 +142,11 @@ export async function executePrepared(prepared: PreparedTool, signal: AbortSigna
   if (name === 'write_file') {
     const { path } = await contained(root, string(args.path), true);
     if (!(await stat(dirname(path))).isDirectory()) throw new Error('Parent is not a directory.');
-    const { writeFile } = await import('node:fs/promises');
+    const current = await readFile(path, 'utf8').catch(error => error.code === 'ENOENT' ? '' : Promise.reject(error));
+    if (current !== prepared.before) throw new Error('File changed since approval; review a new diff before writing.');
     const temporary = `${path}.${process.pid}.tmp`;
-    await writeFile(temporary, args.content, { flag: 'wx', mode: 0o600 });
-    const { rename } = await import('node:fs/promises');
+    await writeFile(temporary, args.content, { flag: 'wx', mode: prepared.mode ?? 0o600 });
+    await chmod(temporary, prepared.mode ?? 0o600);
     await rename(temporary, path);
     return { content: `Wrote ${relative(root, path)}.`, activity: 'build' };
   }

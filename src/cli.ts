@@ -33,19 +33,25 @@ export async function runCli(argv: string[], io: CliIO): Promise<number> {
     const engine = io.engineFactory ? io.engineFactory(store) : new AgentEngine(store);
     io.stderr(`Workshop: ${session.id}\nProject: ${session.root}\n`);
     let lastMessage = 0;
+    const stop = () => { void engine.stop(session.id); };
+    process.once('SIGINT', stop);
+    let watching = false;
     const timer = setInterval(async () => {
+      if (watching) return; watching = true;
       try {
-        const current = await store.get(session.id);
+        const current = await store.snapshot(session.id);
         for (const event of current.events.slice(lastMessage)) {
           if (event.type === 'activity') io.stderr(`Pip: ${event.text}\n`);
-          if (event.type === 'permission') io.stderr(`Approval needed: ${event.data.kind}. ${event.data.diff || event.data.tool}\n`);
+              if (event.type === 'permission') io.stderr(`Approval needed: ${event.data.kind}. ${event.data.diff || event.data.tool}\n`);
+          if (event.type === 'approval') io.stderr(`Approval ${event.data.allow ? 'allowed' : 'denied'}: ${event.data.id}\n`);
           lastMessage = event.id;
         }
       } catch { /* A concurrent final read must not fail a completed run. */ }
+      finally { watching = false; }
     }, 100);
     timer.unref();
-    await engine.prompt(session.id, prompt, { approveWrites, approveCommands });
-    clearInterval(timer);
+    await engine.prompt(session.id, prompt, { approveWrites, approveCommands, interactive: false });
+    process.removeListener('SIGINT', stop); clearInterval(timer);
     const saved = await store.get(session.id);
     const answer = [...saved.messages].reverse().find(m => m.role === 'assistant' && m.content);
     if (answer) io.stdout(`${answer.content}\n`);

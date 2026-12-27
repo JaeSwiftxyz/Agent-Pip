@@ -14,7 +14,7 @@ export type Message = {
 
 export type SessionEvent = {
   id: number;
-  type: 'text' | 'activity' | 'tool' | 'permission' | 'done' | 'error' | 'message';
+  type: 'text' | 'activity' | 'tool' | 'permission' | 'approval' | 'done' | 'error' | 'message';
   text?: string;
   data?: unknown;
   createdAt: string;

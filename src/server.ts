@@ -13,7 +13,9 @@ const json = (response: any, status: number, value: unknown) => {
 };
 async function body(request: any) {
   let text = '';
-  for await (const chunk of request) { text += chunk; if (text.length > 1_000_000) throw new Error('Request body is too large.'); }
+  const chunks: Buffer[] = []; let size = 0;
+  for await (const chunk of request) { const buffer = Buffer.from(chunk); size += buffer.length; if (size > 1_000_000) throw new Error('Request body is too large.'); chunks.push(buffer); }
+  text = Buffer.concat(chunks).toString('utf8');
   if (!text) return {};
   try { return JSON.parse(text); }
   catch { throw new Error('Request body must be valid JSON.'); }
@@ -26,8 +28,10 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
   const server: Server = createHttpServer(async (request, response) => {
     try {
       const url = new URL(request.url || '/', `http://${request.headers.host || '127.0.0.1'}`);
-      const origin = request.headers.origin;
-      if (origin && new URL(origin).host !== request.headers.host) return json(response, 403, { error: 'Cross-origin request rejected.' });
+      const host = request.headers.host || '', origin = request.headers.origin;
+      const localHost = /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host);
+      if (!localHost || (origin && new URL(origin).host !== host)) return json(response, 403, { error: 'Cross-origin request rejected.' });
+      if (request.method === 'POST' && !/^application\/json(?:\s*;|$)/.test(request.headers['content-type'] || '')) return json(response, 415, { error: 'JSON Content-Type required.' });
       if (url.pathname === '/api/config') return json(response, 200, { model: process.env.VENICE_MODEL || 'arlen-1', configured: Boolean(process.env.VENICE_API_KEY), root: defaultRoot });
       if (url.pathname === '/api/sessions' && request.method === 'GET') return json(response, 200, await store.list(url.searchParams.get('query') || ''));
       if (url.pathname === '/api/sessions' && request.method === 'POST') {
@@ -46,7 +50,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
           const data = await body(request);
           if (typeof data.text !== 'string' || !data.text.trim()) return json(response, 400, { error: 'Prompt must be a non-empty string.' });
           if (engine.isBusy(id)) return json(response, 409, { error: 'Pip is already working in this session.' });
-          await engine.prompt(id, data.text);
+          void engine.prompt(id, data.text).catch(() => {});
           return json(response, 202, { ok: true });
         }
         if (action === 'stop' && request.method === 'POST') { await engine.stop(id); return json(response, 200, { ok: true }); }

@@ -88,6 +88,32 @@ test('bad arguments and unknown tools become model-readable errors', async () =>
   await assert.rejects(prepareTool({ id: '1', type: 'function', function: { name: 'read_file', arguments: '{bad' } }, root), /arguments/);
 });
 
+test('preserves executable mode and refuses stale approval writes', async () => {
+  const { root } = await project();
+  const path = join(root, 'script.sh');
+  await writeFile(path, 'echo before\n', { mode: 0o755 });
+  const prepared = await prepareTool(call('write_file', { path: 'script.sh', content: 'echo after\n' }), root);
+  await writeFile(path, 'echo user edit\n');
+  await assert.rejects(executePrepared(prepared, new AbortController().signal), /changed/i);
+  assert.equal(await readFile(path, 'utf8'), 'echo user edit\n');
+  const second = await prepareTool(call('write_file', { path: 'script.sh', content: 'echo final\n' }), root);
+  await executePrepared(second, new AbortController().signal);
+  const { stat } = await import('node:fs/promises');
+  assert.equal((await stat(path)).mode & 0o777, 0o755);
+});
+
+test('command timeout and cancellation terminate a stubborn process group promptly', async () => {
+  const { root } = await project();
+  const started = Date.now();
+  const result = await executePrepared(await prepareTool(call('run_command', { argv: ['/bin/sh', '-c', 'trap "" TERM; (sleep 10) & wait'], timeoutMs: 100 }), root), new AbortController().signal);
+  assert.match(result.content, /timed out/);
+  assert.ok(Date.now() - started < 2000);
+  const controller = new AbortController();
+  const running = executePrepared(await prepareTool(call('run_command', { argv: ['/bin/sh', '-c', 'trap "" TERM; sleep 10'] }), root), controller.signal);
+  setTimeout(() => controller.abort(), 80);
+  assert.match((await running).content, /cancelled/);
+});
+
 test('createDiff identifies added and removed lines', () => {
   const diff = createDiff('a.txt', 'one\ntwo\n', 'one\nthree\n');
   assert.match(diff, /--- a\/a.txt/); assert.match(diff, /\+\+\+ b\/a.txt/);
