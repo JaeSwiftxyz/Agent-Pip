@@ -82,7 +82,11 @@
         lastEvent = event.id;
       }
       renderSession(session);
-      busy = session.events.at(-1)?.type !== 'done' && session.events.some(e => e.type === 'message');
+      const lastUser = session.messages.findLastIndex(m => m.role === 'user');
+      const lastActivity = session.events.findLast(e => e.type === 'activity');
+      const lastMessageEvent = lastActivity ? session.events.findLastIndex(e => e.type === 'message') : -1;
+      if (lastMessageEvent < lastActivity?.id && lastActivity) window.pipRoom.setAction(lastActivity.text);
+      busy = session.events.at(-1)?.type !== 'done' && lastUser >= 0 && lastMessageEvent > lastUser;
       $('.send').textContent = busy ? 'Stop' : 'Send ↗';
     } catch (error) { window.pipRoom.toast(error.message); }
   }
@@ -110,7 +114,7 @@
   (async () => {
     try {
       const config = await api('/api/config');
-      $('.live').lastChild.textContent = config.configured ? ` ${config.model}` : ' Venice key needed';
+      $('#provider-status').textContent = config.configured ? config.model : 'Venice key needed';
       if (!config.configured) window.pipRoom.toast('Set VENICE_API_KEY where you start Agent Pip.');
       await refreshSessions();
       const sessions = await api('/api/sessions'); if (sessions[0]) await openSession(sessions[0].id);

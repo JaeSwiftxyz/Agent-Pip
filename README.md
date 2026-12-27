@@ -1,0 +1,44 @@
+# Agent Pip
+
+A cosy local coding companion: a ginger cat in a rainy pixel workshop, driven by a real tool-using agent. This is an early working version, not a published desktop application.
+
+## Run
+
+Requires Node 26.13 or newer. There are no npm packages to install.
+
+```sh
+cd agent-pip
+export VENICE_API_KEY='…'
+npm start
+```
+
+Open the printed loopback URL. The default project root is the directory you started the server in. Set `AGENT_PIP_ROOT` to approve a different directory. Model default: **Arlen**, Venice ID `arlen-1`; override with `VENICE_MODEL`.
+
+The key stays in the Node server, not in browser code. A missing key is reported in the interface.
+
+## Command line
+
+```sh
+./bin/agent-pip run "Explain this project"
+./bin/agent-pip run --root /path/to/project "List the files"
+./bin/agent-pip run --session <id> "Continue here"
+```
+
+`--approve-writes` and `--approve-commands` explicitly allow those actions. Without either flag, those approvals are **denied** in the one-shot CLI. Replies go to stdout; workshop activity and errors go to stderr. Interactive CLI, desktop packaging, MCP, plugins and extra providers are deferred.
+
+## Boundaries and data
+
+Tools are confined to the session's approved project root, including symlinks. Reads and searches do not prompt; every edit shows a diff before changing a file; commands run as an argv array, without a shell, with a timeout and the Venice key removed from the child environment. Command approval is still a real trust decision: an allowlisted command runs with your user's normal privileges, so review its arguments.
+
+Sessions are JSON in `~/Library/Application Support/agent-pip` unless `AGENT_PIP_DATA_DIR` overrides it. Session content includes prompts, replies, tool arguments and results; the Venice API key is not saved there. No remote service is run by Agent Pip, no automatic publishing or git push is performed, and the HTTP server binds to `127.0.0.1` only.
+
+## Art and tests
+
+The current cat is hand-drawn animated canvas: walking, jumping, seated work, reading, hammering, typing, sipping and sleeping on the rug. Proper sprite production and Aseprite are planned separately; the art in this release is an interim implementation.
+
+```sh
+npm test
+node test/browser-check.ts
+```
+
+See `docs/superpowers/2026-12-27-agent-pip-design.md` and `docs/superpowers/plans/2026-12-27-agent-pip.md` for design and scope.
