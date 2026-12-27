@@ -1,0 +1,33 @@
+export type ToolCall = {
+  id: string;
+  type: 'function';
+  function: { name: string; arguments: string };
+};
+
+export type Message = {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content: string;
+  tool_calls?: ToolCall[];
+  tool_call_id?: string;
+  name?: string;
+};
+
+export type SessionEvent = {
+  id: number;
+  type: 'text' | 'activity' | 'tool' | 'permission' | 'done' | 'error' | 'message';
+  text?: string;
+  data?: unknown;
+  createdAt: string;
+};
+
+export type Session = {
+  id: string;
+  title: string;
+  root: string;
+  createdAt: string;
+  updatedAt: string;
+  messages: Message[];
+  events: SessionEvent[];
+};
+
+export type AssistantMessage = { content: string; tool_calls?: ToolCall[] };

@@ -1,0 +1,62 @@
+import type { AssistantMessage, Message, ToolCall } from './types.ts';
+
+export type VeniceEvent = { type: 'text'; text: string };
+
+export async function streamVenice(
+  messages: Message[],
+  tools: unknown[],
+  signal: AbortSignal,
+  onEvent: (event: VeniceEvent) => void,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AssistantMessage> {
+  if (signal.aborted) throw signal.reason;
+  const key = process.env.VENICE_API_KEY;
+  if (!key) throw new Error('Set VENICE_API_KEY in the environment before starting Agent Pip.');
+  const response = await fetchImpl('https://api.venice.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: process.env.VENICE_MODEL || 'arlen-1', messages, tools, stream: true }),
+    signal,
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(`Venice returned ${response.status}: ${detail.slice(0, 1000)}`);
+  }
+  if (!response.body) throw new Error('Venice returned an empty stream.');
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '', content = '';
+  const calls = new Map<number, ToolCall>();
+  const consume = (block: string) => {
+    const data = block.split('\n').filter(line => line.startsWith('data:')).map(line => line.slice(5).trim()).join('\n');
+    if (!data || data === '[DONE]') return;
+    const payload = JSON.parse(data);
+    const delta = payload.choices?.[0]?.delta;
+    if (typeof delta?.content === 'string' && delta.content) {
+      content += delta.content;
+      onEvent({ type: 'text', text: delta.content });
+    }
+    for (const part of delta?.tool_calls || []) {
+      const call = calls.get(part.index) || { id: '', type: 'function' as const, function: { name: '', arguments: '' } };
+      if (part.id) call.id = part.id;
+      if (part.type) call.type = part.type;
+      if (part.function?.name) call.function.name += part.function.name;
+      if (part.function?.arguments) call.function.arguments += part.function.arguments;
+      calls.set(part.index, call);
+    }
+  };
+  while (true) {
+    const { done, value } = await reader.read();
+    buffer += decoder.decode(value, { stream: !done });
+    let boundary;
+    while ((boundary = buffer.indexOf('\n\n')) >= 0) {
+      consume(buffer.slice(0, boundary)); buffer = buffer.slice(boundary + 2);
+    }
+    if (done) break;
+  }
+  if (buffer.trim()) consume(buffer);
+  const tool_calls = [...calls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call);
+  for (const call of tool_calls) JSON.parse(call.function.arguments || '{}');
+  return { content, ...(tool_calls.length ? { tool_calls } : {}) };
+}

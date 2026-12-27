@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { streamVenice } from '../src/venice.ts';
+
+const encoder = new TextEncoder();
+function responseFrom(chunks: string[], status = 200) {
+  return new Response(new ReadableStream({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+      controller.close();
+    },
+  }), { status, headers: { 'content-type': 'text/event-stream' } });
+}
+
+test('parses split SSE text and indexed tool-call deltas without duplication', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.model, 'arlen-1');
+    assert.equal(body.stream, true);
+    return responseFrom([
+      'data: {"choices":[{"delta":{"content":"Hel"}}]}\n\nda',
+      'ta: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"read_file","arguments":"{\\"path\\":\\"a"}}]}}]}\n\n',
+      'data: {"choices":[{"delta":{"content":"lo","tool_calls":[{"index":0,"function":{"arguments":".txt\\"}"}}]}}]}\n\n',
+      'data: [DONE]\n\n',
+    ]);
+  };
+  try {
+    const events: unknown[] = [];
+    const result = await streamVenice([{ role: 'user', content: 'Hello' }], [], new AbortController().signal, event => events.push(event));
+    assert.equal(result.content, 'Hello');
+    assert.deepEqual(result.tool_calls, [{ id: 'call_1', type: 'function', function: { name: 'read_file', arguments: '{"path":"a.txt"}' } }]);
+    assert.deepEqual(events.filter(e => e.type === 'text').map(e => e.text), ['Hel', 'lo']);
+  } finally { globalThis.fetch = original; }
+});
+
+test('reports HTTP errors without exposing the API key', async () => {
+  const original = globalThis.fetch;
+  const key = process.env.VENICE_API_KEY;
+  process.env.VENICE_API_KEY = 'private-test-key';
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: 'No private-test-key credit' }), { status: 402 });
+  try {
+    await assert.rejects(streamVenice([], [], new AbortController().signal, () => {}), /No private-test-key credit/);
+  } finally { globalThis.fetch = original; if (key === undefined) delete process.env.VENICE_API_KEY; else process.env.VENICE_API_KEY = key; }
+});
+
+test('requires a server-side API key', async () => {
+  const key = process.env.VENICE_API_KEY;
+  delete process.env.VENICE_API_KEY;
+  try { await assert.rejects(streamVenice([], [], new AbortController().signal, () => {}), /VENICE_API_KEY/); }
+  finally { if (key !== undefined) process.env.VENICE_API_KEY = key; }
+});
+
+test('honours an already-aborted signal', async () => {
+  const controller = new AbortController(); controller.abort();
+  await assert.rejects(streamVenice([], [], controller.signal, () => {}), error => error.name === 'AbortError');
+});

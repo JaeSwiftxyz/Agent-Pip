@@ -1,0 +1,70 @@
+import { mkdir, open, readFile, readdir, rename, unlink } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import type { Session, SessionEvent } from './types.ts';
+
+export class SessionStore {
+  readonly directory: string;
+  private queues = new Map<string, Promise<void>>();
+  constructor(directory = process.env.AGENT_PIP_DATA_DIR || join(homedir(), 'Library', 'Application Support', 'agent-pip')) {
+    this.directory = directory;
+  }
+  private file(id: string) { return join(this.directory, 'sessions', `${id}.json`); }
+  private async save(session: Session) {
+    const temporary = `${this.file(session.id)}.${process.pid}.${randomUUID()}.tmp`;
+    const handle = await open(temporary, 'wx', 0o600);
+    try { await handle.writeFile(JSON.stringify(session, null, 2)); await handle.sync(); }
+    finally { await handle.close(); }
+    await rename(temporary, this.file(session.id));
+  }
+  async create(root: string): Promise<Session> {
+    await mkdir(join(this.directory, 'sessions'), { recursive: true, mode: 0o700 });
+    const now = new Date().toISOString();
+    const session: Session = { id: randomUUID(), title: 'New workshop', root, createdAt: now, updatedAt: now, messages: [], events: [] };
+    await this.save(session);
+    return session;
+  }
+  async get(id: string): Promise<Session> {
+    try { return JSON.parse(await readFile(this.file(id), 'utf8')); }
+    catch (error) {
+      if (error.code === 'ENOENT') throw new Error('Session not found.');
+      if (error instanceof SyntaxError) throw new Error(`Invalid session JSON for ${id}.`);
+      throw error;
+    }
+  }
+  async list(query = ''): Promise<Session[]> {
+    const entries = await readdir(join(this.directory, 'sessions'), { withFileTypes: true }).catch(error => {
+      if (error.code === 'ENOENT') return []; throw error;
+    });
+    const sessions = await Promise.all(entries.filter(e => e.isFile() && e.name.endsWith('.json')).map(e => this.get(e.name.slice(0, -5))));
+    const needle = query.toLowerCase();
+    return sessions.filter(s => !needle || s.title.toLowerCase().includes(needle) || s.messages.some(m => m.content.toLowerCase().includes(needle))).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+  async append(id: string, entry: Partial<SessionEvent> & { type: SessionEvent['type'] }): Promise<SessionEvent> {
+    const previous = this.queues.get(id) || Promise.resolve();
+    let event!: SessionEvent;
+    const next = previous.then(async () => {
+      const session = await this.get(id);
+      const lock = join(this.directory, 'sessions', `${id}.lock`);
+      let handle;
+      try { handle = await open(lock, 'wx', 0o600); await handle.writeFile(String(process.pid)); }
+      catch (error) { if (error.code === 'EEXIST') throw new Error('Session is busy in another client.'); throw error; }
+      try {
+        const latest = await this.get(id);
+        event = { ...entry, id: latest.events.length + 1, createdAt: new Date().toISOString() };
+        latest.events.push(event); latest.updatedAt = event.createdAt;
+        if (event.type === 'message' && event.data && typeof event.data === 'object' && 'role' in event.data) {
+          latest.messages.push(event.data as never);
+          const first = latest.messages.find(m => m.role === 'user');
+          if (first && latest.title === 'New workshop') latest.title = first.content.slice(0, 60);
+        }
+        await this.save(latest);
+      } finally { await handle.close(); await unlink(lock); }
+    });
+    this.queues.set(id, next);
+    try { await next; }
+    finally { if (this.queues.get(id) === next) this.queues.delete(id); }
+    return event;
+  }
+}
