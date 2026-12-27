@@ -1,6 +1,7 @@
 import { mkdir, open, readFile, readdir, rename, unlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { resolve, join } from 'node:path';
+import { realpath } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import type { Session, SessionEvent } from './types.ts';
 
@@ -21,7 +22,7 @@ export class SessionStore {
   async create(root: string): Promise<Session> {
     await mkdir(join(this.directory, 'sessions'), { recursive: true, mode: 0o700 });
     const now = new Date().toISOString();
-    const session: Session = { id: randomUUID(), title: 'New workshop', root, createdAt: now, updatedAt: now, messages: [], events: [] };
+    const session: Session = { id: randomUUID(), title: 'New workshop', root: await realpath(resolve(root)), createdAt: now, updatedAt: now, messages: [], events: [] };
     await this.save(session);
     return session;
   }

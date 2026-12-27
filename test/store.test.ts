@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, unlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -11,10 +11,10 @@ async function setup() {
 }
 
 test('creates, restores and searches sessions with UUID identity', async () => {
-  const { store } = await setup();
-  const session = await store.create('/project with spaces');
+  const { dir, store } = await setup();
+  const session = await store.create(dir);
   assert.match(session.id, /^[0-9a-f-]{36}$/);
-  assert.equal(session.root, '/project with spaces');
+  assert.equal(session.root, await realpath(dir));
   await store.append(session.id, { type: 'message', data: { role: 'user', content: 'Find the cosy cat' } });
   assert.equal((await store.get(session.id)).events.length, 1);
   assert.equal((await store.list('cosy')).length, 1);
@@ -24,7 +24,7 @@ test('creates, restores and searches sessions with UUID identity', async () => {
 
 test('serialises atomic appends without losing events', async () => {
   const { dir, store } = await setup();
-  const session = await store.create('/project');
+  const session = await store.create(dir);
   await Promise.all(Array.from({ length: 15 }, (_, i) => store.append(session.id, { type: 'text', text: `part ${i}` })));
   const restored = await store.get(session.id);
   assert.equal(restored.events.length, 15);
@@ -35,7 +35,7 @@ test('serialises atomic appends without losing events', async () => {
 
 test('reports malformed session JSON and locks a busy session', async () => {
   const { dir, store } = await setup();
-  const session = await store.create('/project');
+  const session = await store.create(dir);
   await writeFile(join(dir, 'sessions', `${session.id}.lock`), String(process.pid), { flag: 'wx' });
   await assert.rejects(store.append(session.id, { type: 'text', text: 'busy' }), /busy/);
   await unlink(join(dir, 'sessions', `${session.id}.lock`));
