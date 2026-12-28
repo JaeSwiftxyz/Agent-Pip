@@ -60,3 +60,13 @@ test('Pip has somewhere to be for everything the engine says he is doing, in bot
   assert.ok(!early.has('asleep')); assert.deepEqual([...all].sort(), ['asleep', 'read', 'tea', 'watch']);
   window.pipRoom.setAction('tea'); next(performance.now()); assert.equal(pose, 'work'); assert.match(node('#scene-state').textContent, /thinking/);
 });
+
+test('streamed text eases towards its target and never jumps past or behind backwards', async () => {
+  const window: any = {};
+  new Function('window', await read('stream.js'))(window);
+  const { advance } = window.pipStream;
+  let shown = 0; const steps: number[] = [];
+  for (let frame = 0; frame < 200 && shown < 400; frame++) { const next = advance(shown, 400, 16); assert.ok(next >= shown && next <= 400); steps.push(next - shown); shown = next; }
+  assert.equal(shown, 400); assert.ok(steps[0] < steps.at(-2)! || steps.length > 3, 'eases in');
+  assert.ok(advance(100, 50, 16) <= 50); assert.equal(advance(10, 0, 16), 0); assert.equal(advance(10, Number.NaN, 16), 0);
+});

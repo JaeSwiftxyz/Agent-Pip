@@ -112,8 +112,9 @@
     $('#scene-state').textContent=asking?'waiting for your answer':state.label;
   }
   function arrive(){actor.arrived=true;actor.since=performance.now();speak()}
-  let previousFrame=0;
+  let previousFrame=0,animations=true,stillDrawn=false;
   function draw(t){
+    if(!animations){if(stillDrawn){previousFrame=t;return requestAnimationFrame(draw)}stillDrawn=true}else stillDrawn=false;
     const dt=Math.min((t-previousFrame)/1000,.04);previousFrame=t;
     if(actor.jump){
       actor.jump.elapsed+=dt;const j=actor.jump,progress=Math.min(j.elapsed/.55,1);
@@ -185,6 +186,7 @@
     setAsking(on){if(asking!==on){asking=on;speak();}},
     toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').classList.add('show');toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),2500)}
   };
+  window.pipRoom.setAnimations=on=>{animations=!!on};
   function setTime(next){
     time=next;$('#weather').textContent=time==='night'?'rainy evening':'soft daylight';
     document.querySelectorAll('[data-time]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.time===time)));

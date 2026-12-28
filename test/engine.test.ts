@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { AgentEngine } from '../src/engine.ts';
 import { SessionStore } from '../src/store.ts';
-import { contextOf, withImages } from '../src/context.ts';
+import { compactionCeiling, contextOf, withImages } from '../src/context.ts';
+import { matchPermission } from '../src/settings.ts';
 import { checkBrowserAction, pageText } from '../src/browser.ts';
 import { screenAction } from '../src/screen.ts';
 
@@ -99,15 +100,20 @@ test('non-interactive CLI denies commands rather than waiting for an answer', as
   assert.match((await store.get(session.id)).messages.find(m => m.role === 'tool').content, /denied/i);
 });
 
-test('stops at the step limit and marks the reply as unfinished', async () => {
+test('has no step limit by default, and with a limit wraps up in text without tools on the last step', async () => {
   let steps = 0;
-  const transport = async () => { steps++; return { content: '', tool_calls: [call('read_file', { path: 'note.txt' })] }; };
-  const { store, session, engine } = await setup(transport);
-  await engine.prompt(session.id, 'Keep reading');
-  const saved = await store.get(session.id);
-  assert.equal(steps, 50);
-  assert.match(saved.messages.at(-1).content, /50-step limit/);
-  assert.equal(saved.events.findLast(e => e.type === 'done').text, 'limit');
+  const noLimit = await setup(async () => ++steps <= 55 ? { content: '', tool_calls: [call('read_file', { path: 'note.txt' })] } : { content: 'Finished.' });
+  await noLimit.engine.prompt(noLimit.session.id, 'Keep reading');
+  assert.equal(steps, 56); assert.equal((await noLimit.store.get(noLimit.session.id)).messages.at(-1).content, 'Finished.');
+
+  let calls = 0; const toolCounts: number[] = [];
+  const limited = await setup(async (_m: unknown, tools: unknown[]) => { calls++; toolCounts.push(tools.length); return { content: tools.length ? '' : 'Here is where I got to.', tool_calls: tools.length ? [call('read_file', { path: 'note.txt' })] : undefined }; });
+  await limited.store.saveSettings({ maxSteps: 3 });
+  await limited.engine.prompt(limited.session.id, 'Work');
+  assert.equal(calls, 3); assert.ok(toolCounts[0] > 0 && toolCounts[1] > 0 && toolCounts[2] === 0);
+  const saved = await limited.store.get(limited.session.id);
+  assert.equal(saved.messages.filter(m => m.role === 'tool').length, 2); assert.equal(saved.messages.at(-1).content, 'Here is where I got to.');
+  assert.equal(saved.events.findLast(e => e.type === 'done').text, undefined);
 });
 
 test('stopAll ends running commands, including ones that ignore the first signal', async () => {
@@ -154,7 +160,8 @@ test('compacts a long conversation, then sends the summary and recent messages',
   const sent: any[][] = [];
   const transport = async (messages: any[]) => { sent.push(messages); return { content: sent.length === 1 ? 'We chose oolong.' : 'Carrying on.' }; };
   const { store, session, engine } = await setup(transport);
-  await store.append(session.id, long('OLDEST', 140_000)); await store.append(session.id, long('NEWER', 12_000));
+  await store.saveModel({ id: 'mid', name: 'Mid', images: 0, context: 200_000, private: true });
+  await store.append(session.id, long('OLDEST', 175_000)); await store.append(session.id, long('NEWER', 10_000));
   await engine.prompt(session.id, 'What next?');
   assert.equal(sent.length, 2);
   assert.match(JSON.stringify(sent[0]), /OLDEST/); assert.match(sent[0].at(-1).content, /summary/i);
@@ -172,7 +179,8 @@ test('a failed summary keeps the full history and is tried once per reply', asyn
     return ++replies === 1 ? { content: '', tool_calls: [call('read_file', { path: 'note.txt' })] } : { content: 'Fine.' };
   };
   const { store, session, engine } = await setup(transport);
-  await store.append(session.id, long('OLDEST', 160_000));
+  await store.saveModel({ id: 'mid', name: 'Mid', images: 0, context: 200_000, private: true });
+  await store.append(session.id, long('OLDEST', 175_000));
   await engine.prompt(session.id, 'Go on');
   assert.equal(summaries, 1); assert.equal((await store.get(session.id)).messages.at(-1).content, 'Fine.');
 });
@@ -186,6 +194,62 @@ test('compacts on request, and reports when there is nothing to compact', async 
   const saved = await store.get(session.id);
   assert.equal(saved.events.findLast(e => e.type === 'compact').text, 'Short version.');
   assert.equal(contextOf(saved).canCompact, false); assert.ok(contextOf(saved).tokens < 1000);
+});
+
+test('compacts when the context window has only the buffer left, as OpenCode does, unless turned off', async () => {
+  assert.equal(compactionCeiling(1_000_000), 850_000); assert.equal(compactionCeiling(200_000), 170_000);
+  assert.equal(compactionCeiling(100_000), 84_000); assert.equal(compactionCeiling(20_000), 17_000);
+  assert.equal(compactionCeiling(200_000, 25), 150_000); assert.equal(compactionCeiling(0), Number.POSITIVE_INFINITY);
+  const context = await setup(async (messages: any[]) => ({ content: messages.at(-1).content.includes('summary') ? 'Summary.' : 'Answer.' }));
+  await context.store.saveModel({ id: 'mid', name: 'Mid', images: 0, context: 200_000, private: true });
+  // 130k tokens fits comfortably inside a 200k window now, where the old 150k cap allowed it too, and also fits inside 170k.
+  await context.store.append(context.session.id, long('SOMEWHAT LONG', 130_000));
+  await context.engine.prompt(context.session.id, 'Go');
+  assert.ok(!(await context.store.get(context.session.id)).events.some(e => e.type === 'compact' && e.text));
+  await context.store.saveSettings({ compactionBuffer: 45 });
+  await context.engine.prompt(context.session.id, 'Again');
+  assert.ok((await context.store.get(context.session.id)).events.some(e => e.type === 'compact' && e.text), 'compacts once only 45% room is asked for');
+
+  const manualOnly = await setup(async () => ({ content: 'Answer.' }));
+  await manualOnly.store.saveModel({ id: 'small', name: 'Small', images: 0, context: 200_000, private: true });
+  await manualOnly.store.saveSettings({ compactionAuto: false });
+  await manualOnly.store.append(manualOnly.session.id, long('HUGE', 190_000));
+  await manualOnly.engine.prompt(manualOnly.session.id, 'Go');
+  assert.ok(!(await manualOnly.store.get(manualOnly.session.id)).events.some(e => e.type === 'compact'));
+});
+
+test('permission rules allow, ask or deny commands with last match winning, and personal instructions reach the model', async () => {
+  const rules = [{ pattern: 'echo *', effect: 'allow' as const }, { pattern: 'echo secret*', effect: 'deny' as const }, { pattern: 'echo always', effect: 'ask' as const }];
+  assert.equal(matchPermission(rules, 'echo hi')?.effect, 'allow'); assert.equal(matchPermission(rules, 'echo secret plan')?.effect, 'deny');
+  assert.equal(matchPermission(rules, 'echo always')?.effect, 'ask'); assert.equal(matchPermission(rules, 'git push') , null);
+  assert.equal(matchPermission([{ pattern: '***a***', effect: 'allow' }], 'bbb'), null);
+
+  let seenSystem = '';
+  const { store, session, engine, root } = await setup(async (messages: any[]) => {
+    seenSystem = messages[0].content;
+    if (messages.filter(m => m.role === 'user').length === 1 && !messages.some(m => m.role === 'tool')) return { content: '', tool_calls: [call('run_command', { argv: ['echo', 'hi'] }), call('run_command', { argv: ['echo', 'secret plan'] }), call('run_command', { argv: ['echo', 'always'] })] };
+    return { content: 'Done.' };
+  });
+  await store.allowCommand(root, ['echo', 'always']);
+  await store.saveSettings({ permissions: rules, instructions: 'Always call me Jae.' });
+  const running = engine.prompt(session.id, 'Run them');
+  await waitFor(() => engine.pendingApprovals(session.id).length === 1);
+  const waiting = engine.pendingApprovals(session.id);
+  assert.equal(waiting.length, 1); assert.deepEqual(waiting[0].args, { argv: ['echo', 'always'] });
+  await engine.respond(waiting[0].id, true); await running;
+  const results = (await store.get(session.id)).messages.filter(m => m.role === 'tool').map(m => m.content);
+  assert.equal(results.length, 3); assert.match(results[0], /hi/); assert.match(results[1], /Blocked by your permission rule/); assert.match(results[2], /always/);
+  assert.match(seenSystem, /Always call me Jae/);
+
+  await store.saveSettings({ instructions: '' });
+  await engine.prompt(session.id, 'Second');
+  assert.doesNotMatch(seenSystem, /Always call me Jae/);
+
+  const own = await setup(async (messages: any[]) => messages.filter(m => m.role === 'tool').length ? { content: 'Ok.' } : { content: '', tool_calls: [call('run_command', { argv: ['echo', 'secret plan'] })] });
+  own.engine.ownComputer = true;
+  await own.store.saveSettings({ permissions: [{ pattern: 'echo *', effect: 'deny' }] });
+  await own.engine.prompt(own.session.id, 'Go');
+  assert.match((await own.store.get(own.session.id)).messages.find(m => m.role === 'tool')!.content, /secret plan/);
 });
 
 test('compacting never separates a tool call from its result', async () => {

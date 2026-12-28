@@ -71,7 +71,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
       const localHost = /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host);
       if (!localHost || (origin && new URL(origin).host !== host)) return json(response, 403, { error: 'Cross-origin request rejected.' });
       if (request.method === 'POST' && !/^application\/json(?:\s*;|$)/.test(request.headers['content-type'] || '')) return json(response, 415, { error: 'JSON Content-Type required.' });
-      if (url.pathname === '/api/config') return json(response, 200, { model: await store.model(), configured: Boolean(process.env.VENICE_API_KEY), root: defaultRoot, canChooseFolder: Boolean(options.chooseFolder) || process.platform === 'darwin', canSaveKey: Boolean(options.saveKey), ownComputer: engine.ownComputer });
+      if (url.pathname === '/api/config') return json(response, 200, { model: await store.model(), settings: await store.settings(), home: homedir(), configured: Boolean(process.env.VENICE_API_KEY), root: defaultRoot, canChooseFolder: Boolean(options.chooseFolder) || process.platform === 'darwin', canSaveKey: Boolean(options.saveKey), ownComputer: engine.ownComputer });
       if (url.pathname === '/api/models' && request.method === 'GET') return json(response, 200, await (options.models || listModels)());
       if (url.pathname === '/api/model' && request.method === 'POST') {
         const { id } = await body(request);
@@ -92,13 +92,17 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         await options.saveKey(key.trim()); return json(response, 200, { ok: true });
       }
       if (url.pathname === '/api/pc' && request.method === 'POST' && options.savePc) { await options.savePc(await body(request)); return json(response, 200, { ok: true }); }
+      if (url.pathname === '/api/settings' && request.method === 'GET') return json(response, 200, await store.settings());
+      if (url.pathname === '/api/settings' && request.method === 'POST') return json(response, 200, await store.saveSettings(await body(request)));
       if (url.pathname === '/api/states' && request.method === 'GET') return json(response, 200, engine.states());
       if (url.pathname === '/api/sessions' && request.method === 'GET') return json(response, 200, await store.list(url.searchParams.get('query') || ''));
       if (url.pathname === '/api/sessions' && request.method === 'POST') {
         const data = await body(request);
         const root = typeof data.root === 'string' ? await projectRoot(data.root) : defaultRoot;
         if (!root) return json(response, 400, { error: 'Choose a project folder.' });
-        return json(response, 201, await describe(await store.create(root)));
+        const created = await store.create(root);
+        if ((await store.settings()).autoEdits) await store.setAutoEdits(created.id, true);
+        return json(response, 201, await describe(await store.get(created.id)));
       }
       if (url.pathname === '/api/choose-folder' && request.method === 'POST') return json(response, 200, { root: await (options.chooseFolder || chooseFolderOnMac)() });
       const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|compact|undo|disallow|withdraw|rename|auto-edits|commands|files|end-command|delete|stop|events|live))?$/);

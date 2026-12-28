@@ -3,11 +3,16 @@ import type { Message, Model, Session } from './types.ts';
 // shortcut: four characters per token is a rough guess, use the provider's reported usage if the threshold ever needs to be exact.
 const IMAGE_TOKENS = 1_500;
 const tokensIn = (messages: Message[]) => Math.ceil(JSON.stringify(messages).length / 4) + IMAGE_TOKENS * messages.flatMap(message => message.images || []).length;
-const KEEP_TOKENS = 20_000;
-export const COMPACT_AT_TOKENS = 150_000;
+export const KEEP_TOKENS = 15_000;
+/** Tokens at which automatic compaction starts, as OpenCode does: the window less a buffer (15% or 16k tokens, whichever is larger, by default). */
+export function compactionCeiling(contextWindow: number, bufferPercent = 15) {
+  if (!Number.isFinite(contextWindow) || contextWindow <= 0) return Number.POSITIVE_INFINITY;
+  const reserve = Math.max(Math.floor(contextWindow * bufferPercent / 100), contextWindow >= 32_000 ? 16_000 : 0);
+  return contextWindow - reserve;
+}
 
 /** What the model is sent for this session, and where the next compaction would cut it. */
-export function contextOf(session: Session) {
+export function contextOf(session: Session, keepTokens = KEEP_TOKENS) {
   const compacted = session.events.findLast(event => event.type === 'compact' && event.text);
   const from: number = compacted ? (compacted.data as any).from : 0;
   const summary: Message[] = compacted ? [{ role: 'user', content: `Summary of our earlier conversation:\n\n${compacted.text}` }] : [];
@@ -15,7 +20,7 @@ export function contextOf(session: Session) {
   let cut = session.messages.length;
   for (let index = cut - 1, size = 0; index >= from; index--) {
     size += tokensIn([session.messages[index]]);
-    if (size > KEEP_TOKENS && cut < session.messages.length) break;
+    if (size > keepTokens && cut < session.messages.length) break;
     // Tool results must stay with the message that asked for them.
     if (session.messages[index].role !== 'tool') cut = index;
   }

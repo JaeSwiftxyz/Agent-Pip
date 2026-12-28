@@ -5,6 +5,7 @@ import { realpath } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Cost, Model, Session, SessionEvent } from './types.ts';
 import { DEFAULT_MODEL } from './venice.ts';
+import { cleanSettings, DEFAULT_SETTINGS, type Settings } from './settings.ts';
 
 export const sameCommand = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b);
 export const fingerprint = (text: string | Buffer) => createHash('sha256').update(text).digest('hex');
@@ -20,6 +21,7 @@ export class SessionStore {
   readonly directory: string;
   private queues = new Map<string, Promise<void>>();
   private allowing: Promise<void> = Promise.resolve();
+  private savingSettings: Promise<unknown> = Promise.resolve();
   constructor(directory = dataDirectory()) {
     this.directory = directory;
   }
@@ -77,6 +79,21 @@ export class SessionStore {
     });
     this.allowing = change.catch(() => {});
     return change;
+  }
+  /** Preferences and behaviour settings, kept in one file for this data folder. */
+  async settings(): Promise<Settings> {
+    try { return cleanSettings(JSON.parse(await readFile(join(this.directory, 'settings.json'), 'utf8'))); }
+    catch { return structuredClone(DEFAULT_SETTINGS); }
+  }
+  saveSettings(patch: any): Promise<Settings> {
+    const next = this.savingSettings.then(async () => {
+      const settings = cleanSettings(patch, await this.settings());
+      await mkdir(this.directory, { recursive: true, mode: 0o700 });
+      await this.write(join(this.directory, 'settings.json'), JSON.stringify(settings, null, 2));
+      return settings;
+    });
+    this.savingSettings = next.catch(() => {});
+    return next;
   }
   readBackup(name: string) { return readFile(join(this.directory, 'backups', name), 'utf8'); }
   async snapshot(id: string): Promise<Session> {

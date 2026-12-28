@@ -105,8 +105,14 @@ function showWindow(sessionId) {
   // Loading the address it already has would reload the page and lose a half-typed message.
   if (sessionId && window.webContents.getURL() !== address) void window.loadURL(address);
 }
-function notify({ sessionId, title, kind }) {
-  if (window?.isFocused()) return;
+let settingsAt = 0, notifyOn = true;
+async function notify({ sessionId, title, kind }) {
+  if (window?.isFocused() || !pip) return;
+  if (Date.now() - settingsAt > 5000) {
+    settingsAt = Date.now();
+    notifyOn = await fetch(`http://127.0.0.1:${pip.port}/api/settings`).then(reply => reply.json()).then(settings => settings.notifications !== false).catch(() => true);
+  }
+  if (!notifyOn || window?.isFocused()) return;
   notices.get(sessionId)?.close();
   const notice = new Notification({ title: headlines[kind], body: title });
   notice.on('click', () => { showWindow(sessionId); app.focus({ steal: true }); });

@@ -1,7 +1,7 @@
 {
   "name": "agent-pip",
   "productName": "Agent Pip",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "A cosy local coding companion",
   "author": "Jae",
   "license": "MIT",
@@ -12,7 +12,7 @@
     "node": ">=24.24.0"
   },
   "scripts": {
-    "test": "node --test test/*.test.ts",
+    "test": "node --test --test-timeout=60000 test/*.test.ts",
     "start": "node src/server.ts",
     "app": "electron .",
     "dist": "electron-builder --mac"

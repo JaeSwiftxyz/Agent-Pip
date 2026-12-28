@@ -1,7 +1,11 @@
 (() => {
   const $ = selector => document.querySelector(selector);
   let current = null, lastEvent = 0, busy = false, rendered = '', defaultRoot = null, live = {}, polling = false, config = null, attached = [], mode = 'build', commands = [];
+  const FACTORY_SETTINGS = { sendOnEnter: true, composerHints: true, thinking: 'collapsed', toolCalls: 'collapsed', submitScroll: 'bottom', animations: true, fontSize: 'normal', notifications: true, sound: false, defaultMode: 'build', autoEdits: false, maxSteps: 0, compactionAuto: true, compactionBuffer: 15, instructions: '', permissions: [] };
+  let settings = structuredClone(FACTORY_SETTINGS), toggles = new Map(), wasAsking = false;
   const folderName = root => root.split('/').filter(Boolean).at(-1) || root;
+  const projectLabel = root => root && config && root === config.home ? 'Home' : folderName(root);
+  const isMac = navigator.platform.startsWith('Mac'), isApp = navigator.userAgent.includes('Electron/');
   const commandText = argv => argv.map(part => /^[^\s"'\\]+$/.test(part) ? part : JSON.stringify(part)).join(' ');
   const report = error => window.pipRoom.toast(error.message);
   async function api(path, options = {}) {
@@ -21,7 +25,7 @@
     for (const session of sessions) {
       const button = element('button', `session${session.id === current?.id ? ' active' : ''}`);
       button.type = 'button'; button.dataset.id = session.id;
-      const about = element('span'); about.dataset.about = `${folderName(session.root)} · ${new Date(session.updatedAt).toLocaleDateString()}`;
+      const about = element('span'); about.dataset.about = `${projectLabel(session.root)} · ${new Date(session.updatedAt).toLocaleDateString()}`;
       button.append(element('strong', '', session.title), about);
       button.addEventListener('click', () => openSession(session.id));
       const row = element('div', 'session-row'), options = element('button', 'session-options', '⋯'); options.type = 'button';
@@ -101,12 +105,11 @@
       return Array.isArray(args.argv) ? `${commandText(args.argv)}${args.background ? ' (in the background)' : ''}` : args.actions || args.action ? (args.actions || [args]).map(actionText).join(', ') : args.id ? `Command ${args.id}` : [args.query, args.path, args.url].filter(Boolean).join(' in ');
     } catch { return call.function.arguments; }
   }
-  const opened = new Set();
-  /** A closed line that opens to show the rest, and stays open when the chat is drawn again. */
-  function foldedView(id, title, ...content) {
+  /** A line that opens to show the rest. Whatever you choose for it wins over the default until you close or reopen it. */
+  function foldedView(id, title, defaultOpen, ...content) {
     const box = element('details', 'tool-call thinking'), key = `${current.id} ${id}`;
-    box.open = opened.has(key);
-    box.addEventListener('toggle', () => { if (box.open) opened.add(key); else opened.delete(key); });
+    box.open = toggles.has(key) ? toggles.get(key) : defaultOpen;
+    box.addEventListener('toggle', () => toggles.set(key, box.open));
     box.append(element('summary', 'tool-call-head', title), ...content);
     return box;
   }
@@ -130,12 +133,12 @@
     meta.append(element('strong', '', message.role === 'user' ? 'You' : message.role === 'tool' ? 'Workshop' : 'Pip'));
     if (message.mode === 'plan') meta.append(element('span', '', 'Plan'));
     if (message.role === 'tool') meta.append(element('span', '', message.name || 'Tool result'));
-    article.append(meta, ...(event.text ? [foldedView(event.id, 'Thinking', element('pre', '', event.text))] : []));
+    article.append(meta, ...(event.text && settings.thinking !== 'hidden' ? [foldedView(event.id, 'Thinking', settings.thinking === 'expanded', element('pre', '', event.text))] : []));
     if (message.content) article.append(message.role === 'assistant' ? markdownView(message.content) : element('p', '', message.content));
     // His own screenshots are for him; his desktop is right there to watch.
     if (message.images && message.role === 'user') article.append(imagesView(message.images));
     (message.tool_calls || []).forEach((call, index) => {
-      const summary = callSummary(call), tool = foldedView(`${event.id} ${index}`, [call.function.name, summary].filter(Boolean).join(' · '), ...(summary ? [element('pre', '', summary)] : []));
+      const summary = callSummary(call), tool = foldedView(`${event.id} ${index}`, [call.function.name, summary].filter(Boolean).join(' · '), settings.toolCalls === 'expanded', ...(summary ? [element('pre', '', summary)] : []));
       calls.set(call.id, tool); article.append(tool);
     });
     return article;
@@ -191,25 +194,45 @@
   }));
   const pendingList = element('div');
   const atEnd = list => list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+  let revealed = '', revealFrame = 0, lastTick = 0, lastPaint = 0;
+  function paintText(text) {
+    const list = $('#messages'), follow = atEnd(list);
+    if (liveParts.text.body.dataset.painted !== text) { liveParts.text.body.replaceChildren(markdownView(text)); liveParts.text.body.dataset.painted = text; }
+    liveParts.text.part.hidden = !(live.text || text);
+    liveParts.text.part.classList.toggle('streaming', Boolean(busy && live.text && settings.animations));
+    if (follow) list.scrollTop = list.scrollHeight;
+  }
+  function revealTick(now) {
+    revealFrame = 0;
+    const dt = lastTick ? Math.min(now - lastTick, 100) : 16, target = live.text || ''; lastTick = now;
+    const length = window.pipStream.advance(revealed.length, target.length, dt);
+    revealed = target.slice(0, length);
+    if (now - lastPaint >= 30 || length >= target.length) { lastPaint = now; paintText(revealed); }
+    if (length < target.length) revealFrame = requestAnimationFrame(revealTick);
+  }
+  function resetReveal() { if (revealFrame) cancelAnimationFrame(revealFrame); revealFrame = 0; lastTick = 0; revealed = ''; delete liveParts.text.body.dataset.painted; }
   function renderLive() {
     const list = $('#messages'), follow = atEnd(list);
     // The arguments arrive as unfinished JSON, so this is a readable preview rather than a parsed value.
     const preview = live.tool?.arguments.replaceAll('\\n', '\n').replaceAll('\\"', '"');
     if (live.tool) liveParts.tool.head.textContent = `Preparing ${live.tool.name}`;
-    for (const [name, text] of Object.entries({ reasoning: live.reasoning, text: live.text, tool: preview, output: live.output })) {
-      const { part, body } = liveParts[name];
-      part.hidden = !text;
+    for (const name of ['reasoning', 'tool', 'output']) {
+      const text = { reasoning: live.reasoning, tool: preview, output: live.output }[name], { part, body } = liveParts[name];
+      part.hidden = !text || (name === 'reasoning' && settings.thinking === 'hidden');
       if (part.shown === text) continue;
-      part.shown = text;
-      if (name === 'text') body.replaceChildren(markdownView(text || ''));
-      else { body.textContent = text || ''; body.scrollTop = body.scrollHeight; }
+      part.shown = text; body.textContent = text || ''; body.scrollTop = body.scrollHeight;
     }
-    liveView.hidden = !busy || !(live.reasoning || live.text || live.tool || live.output);
+    const target = live.text || '';
+    if (!target.startsWith(revealed)) resetReveal();
+    if (!settings.animations || !target) { if (revealFrame) cancelAnimationFrame(revealFrame); revealFrame = 0; revealed = target; paintText(target); }
+    else if (!revealFrame) revealFrame = requestAnimationFrame(revealTick);
+    liveView.hidden = !busy || !(live.text || live.tool || live.output || (live.reasoning && settings.thinking !== 'hidden'));
     const pending = live.pending || [], waiting = pending.map(message => message.id).join();
     if (pendingList.shown !== waiting) { pendingList.shown = waiting; pendingList.replaceChildren(...pending.map(pendingView)); }
     $('#working').hidden = !busy;
     if (busy) { const status = statusText(current); $('#working-text').textContent = status; $('#working').title = status; $('#working').classList.toggle('waiting', status === 'Waiting for your answer'); }
-    $('#composer-hint').textContent = `Enter to send · @ to point at a file${current.instructions.length ? ' · following AGENTS.md' : ''}`; $('#composer-hint').title = current.instructions.join('\n');
+    const sendKey = settings.sendOnEnter ? 'Enter' : `${isMac ? 'Cmd' : 'Ctrl'}+Enter`;
+    $('#composer-hint').textContent = `${sendKey} to send · @ to point at a file${current?.instructions.length ? ' · following AGENTS.md' : ''}`; $('#composer-hint').title = (current?.instructions || []).join('\n');
     if (follow) list.scrollTop = list.scrollHeight;
   }
   function writes(session) {
@@ -226,7 +249,8 @@
     const switched = session.id !== current?.id;
     if (switched) history.replaceState(null, '', `#${session.id}`);
     current = session; busy = session.busy; if (switched || !busy) live = {};
-    setMode(switched && session.messages.findLast(message => message.mode)?.mode || mode);
+    if (switched || !busy) resetReveal();
+    setMode(switched ? session.messages.findLast(message => message.mode)?.mode || settings.defaultMode : mode);
     $('#stop').hidden = !busy;
     renderLive();
     $('#auto-edits').hidden = config.ownComputer; $('#auto-edits').setAttribute('aria-checked', String(Boolean(session.autoEdits)));
@@ -236,8 +260,10 @@
     $('#allowed').hidden = !session.allowed.length; $('#allowed').textContent = `Always allowed (${session.allowed.length})`;
     const resolved = new Set(session.events.filter(e => e.type === 'approval').map(e => e.data?.id)), questions = busy ? session.events.filter(e => e.type === 'permission' && !resolved.has(e.data?.id)) : [];
     window.pipRoom.setAsking(questions.length > 0);
+    if (!switched && questions.length && !wasAsking) alertMe('Pip needs your approval', session.title);
+    wasAsking = questions.length > 0;
     // Rebuilding when nothing changed would swallow clicks on the approval buttons.
-    const key = `${session.id} ${session.events.length} ${session.busy}`;
+    const key = `${session.id} ${session.events.length} ${session.busy} ${settings.thinking} ${settings.toolCalls}`;
     if (switched) { commands = []; renderCommands(); refreshCommands(); }
     if (key === rendered) return;
     rendered = key;
@@ -258,7 +284,7 @@
     const files = writes(session).size;
     $('#changes').hidden = !files; $('#changes').textContent = `Changes (${files})`;
     $('#compact').hidden = busy || !session.canCompact; $('#compact').title = `About ${Math.round(session.tokens / 1000)}k tokens are sent with each step. Compacting replaces the older part with a summary; your chat stays here.`;
-    $('.project-name').textContent = folderName(session.root); $('.project-name').title = session.root;
+    $('.project-name').textContent = projectLabel(session.root); $('.project-name').title = session.root;
     document.title = `${session.title} · Agent Pip`;
     document.querySelectorAll('.session').forEach(button => button.classList.toggle('active', button.dataset.id === session.id));
   }
@@ -281,7 +307,7 @@
       if (activity) window.pipRoom.setAction(activity.text);
       if (failure) window.pipRoom.toast(failure.text);
       renderSession(session);
-      if (wasBusy && !busy) { await refreshSessions(); await refreshCommands(); }
+      if (wasBusy && !busy) { alertMe('Pip has finished', session.title); await refreshSessions(); await refreshCommands(); }
     } catch (error) { report(error); }
   }
   function renderAttached() {
@@ -346,7 +372,7 @@
     if (!current) { if (!empty) openPicker(); return; }
     if (empty) return;
     $('#send').disabled = true;
-    try { $('#prompt').value = ''; attached = []; renderAttached(); await sendPrompt(text, images); }
+    try { $('#prompt').value = ''; attached = []; renderAttached(); await sendPrompt(text, images); if (settings.submitScroll === 'bottom') { const list = $('#messages'); list.scrollTop = list.scrollHeight; } }
     catch (error) { if (!$('#prompt').value && !attached.length) { $('#prompt').value = text; attached = images; renderAttached(); } report(error); }
     finally { $('#send').disabled = false; }
   });
@@ -375,6 +401,27 @@
     catch (error) { report(error); }
   });
   $('#prompt').addEventListener('blur', hideFiles);
+  function chime() {
+    if (!settings.sound) return;
+    try {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) return;
+      chime.context ||= new Audio();
+      const context = chime.context; if (context.state === 'suspended') context.resume();
+      const now = context.currentTime;
+      [660, 880].forEach((freq, index) => {
+        const tone = context.createOscillator(), volume = context.createGain(), start = now + index * 0.13;
+        tone.type = 'sine'; tone.frequency.value = freq;
+        volume.gain.setValueAtTime(0, start); volume.gain.linearRampToValueAtTime(0.06, start + 0.02); volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.38);
+        tone.connect(volume).connect(context.destination); tone.start(start); tone.stop(start + 0.42);
+      });
+    } catch {}
+  }
+  function alertMe(title, text) {
+    chime();
+    if (!settings.notifications || isApp || !('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
+    try { new Notification(title, { body: text || '' }); } catch {}
+  }
   $('#prompt').addEventListener('keydown', event => {
     if (files.length && !event.isComposing) {
       const move = { ArrowDown: 1, ArrowUp: -1 }[event.key];
@@ -382,7 +429,9 @@
       if (event.key === 'Escape') { event.preventDefault(); return hideFiles(); }
       if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) { event.preventDefault(); return addFile(files[picked]); }
     }
-    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+    if (event.key !== 'Enter' || event.isComposing) return;
+    const send = settings.sendOnEnter ? !event.shiftKey : event.metaKey || event.ctrlKey;
+    if (!send) return;
     event.preventDefault();
     if (!$('#send').disabled) $('#composer').requestSubmit();
   });
@@ -400,13 +449,14 @@
       const recent = [...new Set((await api('api/sessions')).map(session => session.root))].slice(0, 6);
       $('#recent-projects').replaceChildren(...[...new Set([...recent, defaultRoot].filter(Boolean))].map(root => {
         const button = element('button', 'project-option'); button.type = 'button'; button.title = root;
-        button.append(element('strong', '', folderName(root)), element('span', '', root));
+        button.append(element('strong', '', projectLabel(root)), element('span', '', root));
         button.addEventListener('click', () => startSession(root)); return button;
       }));
       $('#project-error').textContent = ''; $('#project-dialog').showModal();
     } catch (error) { report(error); }
   }
   $('#new-session').addEventListener('click', openPicker);
+  document.querySelector('.project-name').addEventListener('click', openPicker);
   $('#project-form').addEventListener('submit', event => { event.preventDefault(); startSession($('#project-path').value); });
   $('#choose-folder').addEventListener('click', async () => {
     $('#choose-folder').disabled = true; $('#project-error').textContent = '';
@@ -511,6 +561,7 @@
   $('#full-screen').addEventListener('click', () => $('#desktop').requestFullscreen().catch(report));
   async function showProvider() {
     config = await api('api/config');
+    if (config.settings) { settings = { ...settings, ...config.settings }; applySettings(); }
     defaultRoot = config.root; $('#choose-folder').hidden = !config.canChooseFolder; $('#change-key').hidden = !config.canSaveKey; $('#provider').disabled = false;
     $('#this-computer').setAttribute('aria-pressed', String(!config.ownComputer)); $('#pips-pc').setAttribute('aria-pressed', String(config.ownComputer));
     $('#provider-status').textContent = config.configured ? config.model.name : 'Venice key needed';
@@ -578,6 +629,78 @@
     } catch (error) { report(error); }
     finally { polling = false; }
   }
+  function applySettings() {
+    document.body.classList.toggle('size-small', settings.fontSize === 'small');
+    document.body.classList.toggle('size-large', settings.fontSize === 'large');
+    document.body.classList.toggle('no-motion', !settings.animations);
+    window.pipRoom?.setAnimations?.(settings.animations);
+    liveParts.reasoning.part.open = settings.thinking === 'expanded';
+    liveParts.tool.part.open = settings.toolCalls === 'expanded';
+    $('#composer-hint').hidden = !settings.composerHints;
+    rendered = '';
+    if (current) renderSession(current); else renderLive();
+  }
+  let saveChain = Promise.resolve(), instructionTimer = 0;
+  function saveSettingsPatch(patch) {
+    $('#settings-status').textContent = 'Saving…'; $('#settings-error').textContent = '';
+    saveChain = saveChain.then(() => api('api/settings', { method: 'POST', body: JSON.stringify(patch) })).then(saved => {
+      settings = saved; applySettings(); fillSettingsValues(); renderPermRules(); $('#settings-status').textContent = 'Saved';
+    }).catch(error => { $('#settings-error').textContent = error.message; fillSettingsValues(); renderPermRules(); });
+    return saveChain;
+  }
+  function fillSettingsValues() {
+    for (const key of ['sendOnEnter', 'composerHints', 'animations', 'notifications', 'sound', 'compactionAuto', 'autoEdits']) document.querySelector(`#set-${key}`).checked = Boolean(settings[key]);
+    for (const key of ['thinking', 'toolCalls', 'submitScroll', 'fontSize', 'defaultMode']) document.querySelector(`#set-${key}`).value = settings[key];
+    for (const id of ['#set-maxSteps', '#set-compactionBuffer', '#set-instructions']) {
+      // Never overwrite a box the user is in the middle of typing into.
+      if (document.activeElement !== document.querySelector(id)) document.querySelector(id).value = settings[id.slice(5)];
+    }
+    $('#settings-key').hidden = !config?.canSaveKey;
+    $('#auto-edits-setting').title = config?.ownComputer ? 'On Pip’s PC he never asks, whatever this says.' : '';
+  }
+  function renderPermRules() {
+    $('#perm-rules').replaceChildren(...settings.permissions.map((rule, index) => {
+      const row = element('div', 'perm-row'), effect = element('select'), remove = element('button', 'rail-button', 'Remove');
+      effect.setAttribute('aria-label', `Effect for ${rule.pattern}`);
+      for (const name of ['allow', 'ask', 'deny']) { const option = element('option', '', { allow: 'Allow', ask: 'Ask', deny: 'Deny' }[name]); option.value = name; effect.append(option); }
+      effect.value = rule.effect;
+      effect.addEventListener('change', () => { const next = settings.permissions.map((r, i) => i === index ? { ...r, effect: effect.value } : r); saveSettingsPatch({ permissions: next }); });
+      remove.type = 'button'; remove.addEventListener('click', () => saveSettingsPatch({ permissions: settings.permissions.filter((_, i) => i !== index) }));
+      row.append(element('code', '', rule.pattern), effect, remove); return row;
+    }));
+  }
+  $('#settings').addEventListener('click', () => { fillSettingsValues(); renderPermRules(); $('#settings-error').textContent = ''; $('#settings-status').textContent = ''; $('#settings-dialog').showModal(); });
+  addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && event.key === ',') { event.preventDefault(); $('#settings').click(); } });
+  for (const key of ['sendOnEnter', 'composerHints', 'animations', 'notifications', 'sound', 'compactionAuto', 'autoEdits']) {
+    document.querySelector(`#set-${key}`).addEventListener('change', async () => {
+      const field = document.querySelector(`#set-${key}`);
+      if (key === 'notifications' && field.checked && !isApp && 'Notification' in window && Notification.permission === 'default') {
+        try { await Notification.requestPermission(); } catch {}
+      }
+      saveSettingsPatch({ [key]: field.checked }).then(() => { if (key === 'sound' && field.checked) chime(); });
+    });
+  }
+  for (const key of ['thinking', 'toolCalls', 'submitScroll', 'fontSize', 'defaultMode']) {
+    document.querySelector(`#set-${key}`).addEventListener('change', event => saveSettingsPatch({ [key]: event.target.value }));
+  }
+  $('#set-maxSteps').addEventListener('change', () => saveSettingsPatch({ maxSteps: Number($('#set-maxSteps').value) }));
+  $('#set-compactionBuffer').addEventListener('change', () => saveSettingsPatch({ compactionBuffer: Number($('#set-compactionBuffer').value) }));
+  $('#set-instructions').addEventListener('input', () => {
+    clearTimeout(instructionTimer); const text = $('#set-instructions').value;
+    instructionTimer = setTimeout(() => saveSettingsPatch({ instructions: text }), 500);
+  });
+  $('#set-instructions').addEventListener('blur', () => { if ($('#set-instructions').value !== settings.instructions) saveSettingsPatch({ instructions: $('#set-instructions').value }); });
+  $('#perm-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const pattern = $('#perm-pattern').value.trim(), effect = $('#perm-effect').value;
+    if (!pattern) return;
+    if (settings.permissions.length >= 100) { $('#settings-error').textContent = 'That is 100 rules, the most there is room for.'; return; }
+    $('#perm-pattern').value = ''; saveSettingsPatch({ permissions: [...settings.permissions, { pattern, effect }] });
+  });
+  $('#settings-reset').addEventListener('click', () => saveSettingsPatch(structuredClone(FACTORY_SETTINGS)).then(() => window.pipRoom.toast('Settings reset to defaults.')));
+  $('#settings-model').addEventListener('click', () => { $('#settings-dialog').close(); openModels(); });
+  $('#settings-key').addEventListener('click', () => { $('#settings-dialog').close(); openKey(); });
+
   addEventListener('hashchange', () => openSession(location.hash.slice(1)));
   setInterval(poll, 150);
   setInterval(refreshStates, 1500);
@@ -585,6 +708,7 @@
   (async () => {
     try {
       await showProvider();
+      setMode(settings.defaultMode);
       if (config.ownComputer) { document.body.classList.add('own'); $('#views').hidden = false; showView(localStorage.getItem('pip-view') || (innerWidth > 650 ? 'both' : 'pip')); }
       if (location.search === '?pc') { history.replaceState(null, '', location.pathname + location.hash); $('#pc-dialog').showModal(); }
       else if (!config.configured) { if (config.canSaveKey) openKey(); else window.pipRoom.toast('Set VENICE_API_KEY where you start Agent Pip.'); }
