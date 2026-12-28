@@ -36,7 +36,7 @@ Sessions are JSON in `~/Library/Application Support/agent-pip` unless `AGENT_PIP
 
 ## Art and tests
 
-The current cat is hand-drawn animated canvas: walking, jumping, seated work, reading, hammering, typing, sipping and sleeping on the rug. Proper sprite production and Aseprite are planned separately; the art in this release is an interim implementation.
+Pip is a sprite sheet, `public/pip.png`: sleeping, walking, jumping, hammering, typing, reading and drinking tea. `docs/art/make-sprites.py` builds it from the chosen concept picture in `docs/art/concepts` (needs Python with Pillow and numpy; running the app does not). The room is drawn in code.
 
 ```sh
 npm test
