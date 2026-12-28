@@ -1,6 +1,6 @@
 export function createDiff(path: string, before: string, after: string): string {
   const oldLines = before.split('\n'), newLines = after.split('\n');
-  const lines: string[] = [`--- a/${path}`, `+++ b/${path}`, '@@'];
+  const lines: string[] = [];
   let i = 0, j = 0;
   // A compact LCS is sufficient for the small files reviewed in this version.
   const table = Array.from({ length: oldLines.length + 1 }, () => new Uint16Array(newLines.length + 1));
@@ -9,8 +9,17 @@ export function createDiff(path: string, before: string, after: string): string 
   }
   while (i < oldLines.length || j < newLines.length) {
     if (i < oldLines.length && j < newLines.length && oldLines[i] === newLines[j]) { lines.push(` ${oldLines[i++]}`); j++; }
-    else if (j < newLines.length && (i === oldLines.length || table[i][j + 1] >= table[i + 1][j])) lines.push(`+${newLines[j++]}`);
+    else if (j < newLines.length && (i === oldLines.length || table[i][j + 1] > table[i + 1][j])) lines.push(`+${newLines[j++]}`);
     else lines.push(`-${oldLines[i++]}`);
   }
-  return lines.join('\n');
+  const shown = [`--- a/${path}`, `+++ b/${path}`];
+  let lineNumber = 1, previous = -2;
+  lines.forEach((line, index) => {
+    if (lines.slice(Math.max(0, index - 3), index + 4).some(near => near[0] !== ' ')) {
+      if (index !== previous + 1) shown.push(`@@ line ${lineNumber} @@`);
+      shown.push(line); previous = index;
+    }
+    if (line[0] !== '-') lineNumber++;
+  });
+  return shown.join('\n');
 }

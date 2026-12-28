@@ -41,6 +41,7 @@ test('runs a tool only after approval and returns its result to the model', asyn
   assert.equal(await readFile(join(root, 'note.txt'), 'utf8'), 'after\n');
   assert.equal(saved.messages.at(-1).content, 'All cosy.');
   assert.ok(saved.events.some(e => e.type === 'permission'));
+  assert.match(saved.events.find(e => e.type === 'tool').data.diff, /-before\n\+after/);
   assert.ok(saved.events.some(e => e.type === 'activity' && e.text === 'build'));
   assert.ok(saved.events.some(e => e.type === 'activity' && e.text === 'idle'));
 });
@@ -101,4 +102,16 @@ test('caps repeated tool loops', async () => {
   const saved = await store.get(session.id);
   assert.ok(saved.messages.filter(m => m.role === 'tool').length <= 12);
   assert.match(saved.messages.at(-1).content, /tool loop/i);
+});
+
+test('stopAll ends running commands, including ones that ignore the first signal', async () => {
+  const transport = async () => ({ content: '', tool_calls: [call('run_command', { argv: ['/bin/sh', '-c', 'trap "" TERM; echo $$ > pid; while :; do sleep 0.1; done'] })] });
+  const { session, engine, root } = await setup(transport);
+  const running = engine.prompt(session.id, 'Wait', { approveCommands: true });
+  let pid = 0;
+  for (let i = 0; i < 200 && !pid; i++) { pid = Number(await readFile(join(root, 'pid'), 'utf8').catch(() => '')); await new Promise(resolve => setTimeout(resolve, 10)); }
+  assert.ok(pid);
+  await engine.stopAll(); await running;
+  assert.equal(engine.isBusy(session.id), false);
+  assert.throws(() => process.kill(pid, 0), /ESRCH/);
 });

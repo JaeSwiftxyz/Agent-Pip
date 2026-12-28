@@ -12,7 +12,7 @@ export VENICE_API_KEY='…'
 npm start
 ```
 
-Open the printed loopback URL. The default project root is the directory you started the server in. Set `AGENT_PIP_ROOT` to approve a different directory. Model default: **Arlen**, Venice ID `arlen-1`; override with `VENICE_MODEL`.
+Open the printed loopback URL. **New session** asks which folder Pip should work in: a recent one, the macOS folder chooser, or a typed path. A session stays with its folder. The folder you started the server in (or `AGENT_PIP_ROOT`) is always offered. Model default: **Arlen**, Venice ID `arlen-1`; override with `VENICE_MODEL`.
 
 The key stays in the Node server, not in browser code. A missing key is reported in the interface.
 
@@ -30,6 +30,8 @@ The key stays in the Node server, not in browser code. A missing key is reported
 
 Tools are confined to the session's approved project root, including symlinks. Reads and searches do not prompt; every edit shows a diff before changing a file; commands run as an argv array, without a shell, with a timeout and the Venice key removed from the child environment. Command approval is still a real trust decision: the approved command runs with your user's normal privileges, so review its arguments. The one-shot CLI denies both categories unless explicitly allowed; the browser waits for your answer in its approval card.
 
+What Pip reads is sent to Venice, so choose a project folder rather than your home folder. **Changes** lists the edits Pip wrote in a session; files altered by an approved command are not tracked. **Stop** ends the reply and any command it started, and quitting the server does the same.
+
 Sessions are JSON in `~/Library/Application Support/agent-pip` unless `AGENT_PIP_DATA_DIR` overrides it. Session content includes prompts, replies, tool arguments and results; the Venice API key is not saved there. No remote service is run by Agent Pip, no automatic publishing or git push is performed, and the HTTP server binds to `127.0.0.1` only.
 
 ## Art and tests
@@ -38,7 +40,6 @@ The current cat is hand-drawn animated canvas: walking, jumping, seated work, re
 
 ```sh
 npm test
-node test/browser-check.ts
 ```
 
 See `docs/superpowers/2026-12-27-agent-pip-design.md` and `docs/superpowers/plans/2026-12-27-agent-pip.md` for design and scope.

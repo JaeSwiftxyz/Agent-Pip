@@ -119,3 +119,13 @@ test('createDiff identifies added and removed lines', () => {
   assert.match(diff, /--- a\/a.txt/); assert.match(diff, /\+\+\+ b\/a.txt/);
   assert.match(diff, /-two/); assert.match(diff, /\+three/);
 });
+
+test('createDiff shows changed lines with nearby context, not the whole file', () => {
+  const before = Array.from({ length: 40 }, (_, i) => `line ${i + 1}`);
+  const after = before.with(9, 'ten').with(29, 'thirty');
+  const diff = createDiff('a.txt', before.join('\n'), after.join('\n')).split('\n');
+  assert.ok(diff.includes('@@ line 7 @@')); assert.ok(diff.includes('@@ line 27 @@'));
+  assert.ok(diff.includes(' line 7')); assert.ok(diff.includes(' line 13'));
+  assert.ok(!diff.includes(' line 6')); assert.ok(!diff.includes(' line 20'));
+  assert.ok(diff.includes('-line 10')); assert.ok(diff.includes('+thirty'));
+});

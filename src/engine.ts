@@ -72,7 +72,7 @@ export class AgentEngine {
               }
             }
             const result = await executePrepared(prepared, signal);
-            await this.store.append(sessionId, { type: 'tool', data: { tool: prepared.name, args: prepared.args, result: result.content } });
+            await this.store.append(sessionId, { type: 'tool', data: { tool: prepared.name, args: prepared.args, diff: prepared.diff, result: result.content } });
             await this.store.append(sessionId, { type: 'message', data: { role: 'tool', tool_call_id: call.id, name: call.function.name, content: result.content } satisfies Message });
           } catch (error) {
             const message = error.name === 'AbortError' ? 'Cancelled by user.' : error instanceof Error ? error.message : String(error);
@@ -107,5 +107,8 @@ export class AgentEngine {
     if (!run) return;
     run.controller.abort(new DOMException('Stopped by user.', 'AbortError'));
     for (const approval of run.approvals.values()) approval.settle(false);
+  }
+  async stopAll() {
+    await Promise.all([...this.runs].map(async ([id, run]) => { await this.stop(id); await run.busy; }));
   }
 }

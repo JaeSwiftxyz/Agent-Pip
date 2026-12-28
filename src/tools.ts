@@ -102,8 +102,8 @@ async function command(prepared: PreparedTool, signal: AbortSignal): Promise<str
     const terminate = () => {
       if (!child.pid) return;
       try { process.kill(-child.pid, 'SIGTERM'); } catch {}
-      const hard = setTimeout(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch {} }, 500);
-      hard.unref();
+      // Not unref'd: a quitting server must live long enough to finish this.
+      setTimeout(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch {} }, 500);
     };
     const timeout = setTimeout(() => { output += '\nCommand timed out.'; terminate(); }, Math.min(Math.max(Number(prepared.args.timeoutMs) || 120_000, 1), 600_000));
     const abort = () => { output += '\nCommand cancelled.'; terminate(); };

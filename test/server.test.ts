@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, realpath } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createServer } from '../src/server.ts';
 import { SessionStore } from '../src/store.ts';
 
 import { AgentEngine } from '../src/engine.ts';
-async function setup(transport?: any) {
+async function setup(transport?: any, chooseFolder?: () => Promise<string | null>) {
   const root = await mkdtemp(join(tmpdir(), 'agent-pip-http-'));
   const store = new SessionStore(join(root, 'data'));
-  const app = await createServer({ store, engine: transport ? new AgentEngine(store, transport) : undefined, port: 0, root: await realpath(root) });
+  const app = await createServer({ store, engine: transport ? new AgentEngine(store, transport) : undefined, port: 0, root: await realpath(root), chooseFolder });
   const base = `http://127.0.0.1:${app.port}`;
   return { app, store, base, root };
 }
@@ -89,5 +89,44 @@ test('validates prompts, approvals and stop routes', async () => {
     assert.equal(bad.status, 400);
     const approval = await fetch(`${base}/api/approvals/nope`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ allow: true }) });
     assert.equal(approval.status, 404);
+  } finally { await app.close(); }
+});
+
+const post = (url: string, value: object) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(value) });
+
+test('starts sessions only in real, absolute folders', async () => {
+  const { app, base, root } = await setup();
+  try {
+    assert.equal((await (await post(`${base}/api/sessions`, { root })).json()).root, await realpath(root));
+    assert.equal((await (await post(`${base}/api/sessions`, { root: '~' })).json()).root, await realpath(homedir()));
+    const missing = await post(`${base}/api/sessions`, { root: join(root, 'missing') });
+    assert.equal(missing.status, 404); assert.match((await missing.json()).error, /^Folder not found/);
+    const relative = await post(`${base}/api/sessions`, { root: 'src' });
+    assert.equal(relative.status, 400); assert.match((await relative.json()).error, /full path/);
+  } finally { await app.close(); }
+});
+
+test('returns the chosen folder, or null when the chooser is cancelled', async () => {
+  let answer: string | null = '/chosen/project';
+  const { app, base } = await setup(undefined, async () => answer);
+  try {
+    assert.deepEqual(await (await post(`${base}/api/choose-folder`, {})).json(), { root: '/chosen/project' });
+    answer = null;
+    assert.deepEqual(await (await post(`${base}/api/choose-folder`, {})).json(), { root: null });
+  } finally { await app.close(); }
+});
+
+test('reports a session as busy only while Pip is working', async () => {
+  let finish!: () => void;
+  const { app, base, store, root } = await setup(() => new Promise(resolve => { finish = () => resolve({ content: 'Done.' }); }));
+  const session = await store.create(root);
+  const busy = async () => (await (await fetch(`${base}/api/sessions/${session.id}`)).json()).busy;
+  const until = async (check: () => unknown) => { for (let i = 0; i < 200; i++) { if (await check()) return; await new Promise(resolve => setTimeout(resolve, 10)); } throw new Error('Timed out.'); };
+  try {
+    assert.equal(await busy(), false);
+    await post(`${base}/api/sessions/${session.id}/prompt`, { text: 'Hello' });
+    assert.equal(await busy(), true);
+    await until(() => finish); finish();
+    await until(async () => !(await busy()));
   } finally { await app.close(); }
 });

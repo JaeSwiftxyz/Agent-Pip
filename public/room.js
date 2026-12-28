@@ -3,8 +3,6 @@
   const canvas = document.querySelector('#room');
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
-  // Constrained short-height layouts should show art, not canvas-background side bars.
-  canvas.style.objectFit = 'fill';
   const $ = s => document.querySelector(s);
   let action = 'idle', time = 'night', started = performance.now(), targetX = 210, toastTimer;
   const actor = {x:246, y:242, facing:1, walking:false, path:[], arrived:true, jump:null};
@@ -190,17 +188,24 @@
     }else drawCat(actor.x,actor.y,t,actor.jump?'jump':actor.walking?'walk':action);
     if(action==='tea'&&actor.arrived){const rise=(t/40)%13;p(430,130-rise,2,4,'#d7c6a077');p(434,124-rise,2,4,'#d7c6a055')}
     if(action==='build'&&actor.arrived&&Math.floor(t/260)%3===0){p(269,150,2,2,C.gold);p(273,153,1,1,C.gold);p(266,153,1,1,'#efd39a')}
+    placeSpeech();
     requestAnimationFrame(draw)
   }
+  function placeSpeech(){
+    const speech=$('#speech'),scale=canvas.offsetWidth/canvas.width,asleep=action==='idle'&&actor.arrived;
+    const half=speech.offsetWidth/2+6,x=(actor.x+(asleep?10:0))*scale;
+    speech.style.left=`${Math.round(canvas.offsetLeft+Math.min(Math.max(x,half),canvas.offsetWidth-half))}px`;
+    speech.style.top=`${Math.round(canvas.offsetTop+(actor.y+(asleep?2:-20))*scale)}px`;
+  }
   const states={
-    idle:{label:'asleep on the rug',speech:'Zzz…',working:'Having a little nap',reply:'Nothing to do right now. Pip is curled up on the rug until you need him.'},
-    read:{label:'reading project files',speech:'Let’s see what we’ve got…',working:'Reading the project',reply:'Pip pads over to the reading nook, opens a project file and gets comfortable.'},
-    build:{label:'at the workbench',speech:'A little tap here…',working:'Making a careful change',reply:'At the workbench, Pip turns the model’s edit into a tiny, very serious construction job.'},
-    test:{label:'running the tests',speech:'Moment of truth.',working:'Checking the result',reply:'The terminal wakes up. Pip runs the checks and watches for that lovely little green tick.'},
-    tea:{label:'taking a tea break',speech:'You should have one too.',working:'Waiting for you',reply:'When the work is done, the room settles down. Tea, rain, no confetti cannon.'}
+    idle:{label:'asleep on the rug',speech:'Zzz…'},
+    read:{label:'reading project files',speech:'Let’s see what we’ve got…'},
+    build:{label:'at the workbench',speech:'A little tap here…'},
+    test:{label:'running the tests',speech:'Moment of truth.'},
+    tea:{label:'taking a tea break',speech:'You should have one too.'}
   };
   window.pipRoom={
-    setAction(name){action=name;const s=states[name]||states.idle;$('#scene-state').textContent=s.label;$('#working-label').textContent=s.working;$('#reply').textContent=s.reply;document.querySelectorAll('[data-action]').forEach(b=>b.classList.toggle('active',b.dataset.action===name));walkTo(states[name]?name:'idle');},
+    setAction(name){action=name;const s=states[name]||states.idle;$('#scene-state').textContent=s.label;document.querySelectorAll('[data-action]').forEach(b=>b.classList.toggle('active',b.dataset.action===name));walkTo(states[name]?name:'idle');},
     toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').classList.add('show');toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),2500)}
   };
   document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>window.pipRoom.setAction(b.dataset.action)));

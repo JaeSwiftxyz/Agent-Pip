@@ -1,6 +1,8 @@
+import { execFile } from 'node:child_process';
 import { createServer as createHttpServer, type Server } from 'node:http';
 import { readFile, realpath, stat } from 'node:fs/promises';
-import { dirname, extname, join, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AgentEngine } from './engine.ts';
 import { SessionStore } from './store.ts';
@@ -20,8 +22,23 @@ async function body(request: any) {
   try { return JSON.parse(text); }
   catch { throw new Error('Request body must be valid JSON.'); }
 }
+async function projectRoot(input: string) {
+  const path = input.trim().replace(/^~(?=\/|$)/, homedir());
+  if (!isAbsolute(path)) throw new Error('Use the full path to the folder, starting with / or ~.');
+  const info = await stat(path).catch(error => { throw error.code === 'ENOENT' ? new Error(`Folder not found: ${path}`) : error; });
+  if (!info.isDirectory()) throw new Error('That is a file. Choose a folder.');
+  return path;
+}
+function chooseFolderOnMac(): Promise<string | null> {
+  const script = ['-e', 'tell me to activate', '-e', 'POSIX path of (choose folder with prompt "Choose a project for Pip")'];
+  return new Promise((resolveChoice, reject) => execFile('/usr/bin/osascript', script, { timeout: 300_000 }, (error, stdout, stderr) => {
+    if (!error) resolveChoice(stdout.replace(/\n$/, ''));
+    else if (error.killed || stderr.includes('-128')) resolveChoice(null);
+    else reject(new Error('The folder chooser could not open. Type the path instead.'));
+  }));
+}
 
-export async function createServer(options: { store?: SessionStore; engine?: AgentEngine; port?: number; root?: string } = {}) {
+export async function createServer(options: { store?: SessionStore; engine?: AgentEngine; port?: number; root?: string; chooseFolder?: () => Promise<string | null> } = {}) {
   const store = options.store || new SessionStore();
   const engine = options.engine || new AgentEngine(store);
   const defaultRoot = options.root ? await realpath(resolve(options.root)) : await realpath(process.cwd());
@@ -32,20 +49,19 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
       const localHost = /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host);
       if (!localHost || (origin && new URL(origin).host !== host)) return json(response, 403, { error: 'Cross-origin request rejected.' });
       if (request.method === 'POST' && !/^application\/json(?:\s*;|$)/.test(request.headers['content-type'] || '')) return json(response, 415, { error: 'JSON Content-Type required.' });
-      if (url.pathname === '/api/config') return json(response, 200, { model: process.env.VENICE_MODEL || 'arlen-1', configured: Boolean(process.env.VENICE_API_KEY), root: defaultRoot });
+      if (url.pathname === '/api/config') return json(response, 200, { model: process.env.VENICE_MODEL || 'arlen-1', configured: Boolean(process.env.VENICE_API_KEY), root: defaultRoot, canChooseFolder: process.platform === 'darwin' });
       if (url.pathname === '/api/sessions' && request.method === 'GET') return json(response, 200, await store.list(url.searchParams.get('query') || ''));
       if (url.pathname === '/api/sessions' && request.method === 'POST') {
         const data = await body(request);
-        const root = typeof data.root === 'string' ? data.root : defaultRoot;
-        const info = await stat(root);
-        if (!info.isDirectory()) return json(response, 400, { error: 'Project root must be a directory.' });
-        return json(response, 201, await store.create(root));
+        const root = typeof data.root === 'string' ? await projectRoot(data.root) : defaultRoot;
+        return json(response, 201, { ...await store.create(root), busy: false });
       }
+      if (url.pathname === '/api/choose-folder' && request.method === 'POST') return json(response, 200, { root: await (options.chooseFolder || chooseFolderOnMac)() });
       const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|stop|events))?$/);
       if (match) {
         const id = match[1], action = match[2];
         const session = await store.get(id);
-        if (!action && request.method === 'GET') return json(response, 200, session);
+        if (!action && request.method === 'GET') return json(response, 200, { ...session, busy: engine.isBusy(id) });
         if (action === 'prompt' && request.method === 'POST') {
           const data = await body(request);
           if (typeof data.text !== 'string' || !data.text.trim()) return json(response, 400, { error: 'Prompt must be a non-empty string.' });
@@ -81,7 +97,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
   });
   await new Promise<void>(resolveListen => server.listen(options.port ?? 4173, '127.0.0.1', resolveListen));
   const address = server.address();
-  return { server, port: typeof address === 'object' && address ? address.port : 0, close: () => new Promise<void>((resolveClose, reject) => server.close(error => error ? reject(error) : resolveClose())) };
+  return { server, engine, port: typeof address === 'object' && address ? address.port : 0, close: () => new Promise<void>((resolveClose, reject) => server.close(error => error ? reject(error) : resolveClose())) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -89,4 +105,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   console.log(`Agent Pip is awake at http://127.0.0.1:${app.port}`);
   console.log(`Project: ${await realpath(process.env.AGENT_PIP_ROOT || process.cwd())}`);
   if (!process.env.VENICE_API_KEY) console.log('Set VENICE_API_KEY before sending a prompt.');
+  // Commands run in their own process groups, so quitting has to stop them explicitly.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, async () => {
+    void app.close(); app.server.closeAllConnections();
+    await app.engine.stopAll();
+  });
 }
