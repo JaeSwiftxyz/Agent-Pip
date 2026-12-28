@@ -6,7 +6,9 @@ import { dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { contextOf } from './context.ts';
 import { AgentEngine } from './engine.ts';
+import { loadInstructions } from './instructions.ts';
 import { SessionStore } from './store.ts';
+import type { Session } from './types.ts';
 
 const publicDirectory = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
@@ -43,6 +45,11 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
   const store = options.store || new SessionStore();
   const engine = options.engine || new AgentEngine(store);
   const defaultRoot = options.root === null ? null : await realpath(resolve(options.root || process.cwd()));
+  const describe = async (session: Session) => {
+    const { tokens, canCompact } = contextOf(session);
+    const [rules, allowed] = await Promise.all([loadInstructions(session.root, store.directory), store.allowedCommands(session.root)]);
+    return { ...session, busy: engine.isBusy(session.id), tokens, canCompact, instructions: rules.map(rule => rule.path), allowed };
+  };
   const server: Server = createHttpServer(async (request, response) => {
     try {
       const url = new URL(request.url || '/', `http://${request.headers.host || '127.0.0.1'}`);
@@ -61,18 +68,15 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         const data = await body(request);
         const root = typeof data.root === 'string' ? await projectRoot(data.root) : defaultRoot;
         if (!root) return json(response, 400, { error: 'Choose a project folder.' });
-        return json(response, 201, { ...await store.create(root), busy: false });
+        return json(response, 201, await describe(await store.create(root)));
       }
       if (url.pathname === '/api/choose-folder' && request.method === 'POST') return json(response, 200, { root: await (options.chooseFolder || chooseFolderOnMac)() });
-      const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|compact|undo|stop|events|live))?$/);
+      const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|compact|undo|disallow|stop|events|live))?$/);
       if (match) {
         const id = match[1], action = match[2];
         if (action === 'live' && request.method === 'GET') return json(response, 200, engine.live(id));
         const session = await store.get(id);
-        if (!action && request.method === 'GET') {
-          const { tokens, canCompact } = contextOf(session);
-          return json(response, 200, { ...session, busy: engine.isBusy(id), tokens, canCompact });
-        }
+        if (!action && request.method === 'GET') return json(response, 200, await describe(session));
         if (action === 'prompt' && request.method === 'POST') {
           const data = await body(request);
           if (typeof data.text !== 'string' || !data.text.trim()) return json(response, 400, { error: 'Prompt must be a non-empty string.' });
@@ -90,6 +94,11 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
           if (!Number.isInteger(event)) return json(response, 400, { error: 'Event must be a number.' });
           await engine.undo(id, event); return json(response, 200, { ok: true });
         }
+        if (action === 'disallow' && request.method === 'POST') {
+          const { argv } = await body(request);
+          if (!Array.isArray(argv)) return json(response, 400, { error: 'Argv must be a list.' });
+          await store.disallowCommand(session.root, argv); return json(response, 200, { ok: true });
+        }
         if (action === 'stop' && request.method === 'POST') { await engine.stop(id); return json(response, 200, { ok: true }); }
         if (action === 'events' && request.method === 'GET') {
           const after = Math.max(0, Number(request.headers['last-event-id']) || Number(url.searchParams.get('after')) || 0);
@@ -102,7 +111,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
       if (approval && request.method === 'POST') {
         const data = await body(request);
         if (typeof data.allow !== 'boolean') return json(response, 400, { error: 'Allow must be true or false.' });
-        await engine.respond(approval[1], data.allow); return json(response, 200, { ok: true });
+        await engine.respond(approval[1], data.allow, data.always === true); return json(response, 200, { ok: true });
       }
       if (url.pathname.startsWith('/api/')) return json(response, 404, { error: 'Not found.' });
       if (request.method !== 'GET' && request.method !== 'HEAD') return json(response, 405, { error: 'Method not allowed.' });

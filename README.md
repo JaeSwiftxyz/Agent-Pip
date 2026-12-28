@@ -36,6 +36,12 @@ The key stays in the Node server, not in browser code. A missing key is reported
 
 `--approve-writes` and `--approve-commands` explicitly allow those actions. Without either flag, those approvals are **denied** in the one-shot CLI. Replies go to stdout; workshop activity and errors go to stderr. Interactive CLI, desktop packaging, MCP, plugins and extra providers are deferred.
 
+## Rules and trusted commands
+
+Pip follows `AGENTS.md` from the project folder and from its repository above it. Personal rules come from `AGENTS.md` beside the sessions or, if there is none, OpenCode's `~/.config/opencode/AGENTS.md`. These are sent to Venice with each message.
+
+**Always allow** on a command lets Pip run that exact command in that project without asking. **Always allowed** above the chat lists them and removes them. The one-shot CLI ignores this list.
+
 ## Boundaries and data
 
 Tools are confined to the session's approved project root, including symlinks. Reads and searches do not prompt; every edit shows a diff before changing a file; commands run as an argv array, without a shell, with a timeout and the Venice key removed from the child environment. Command approval is still a real trust decision: the approved command runs with your user's normal privileges, so review its arguments. The one-shot CLI denies both categories unless explicitly allowed; the browser waits for your answer in its approval card.

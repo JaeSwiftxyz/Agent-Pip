@@ -11,6 +11,7 @@ const call = (name: string, args: object) => ({ id: `call-${name}`, type: 'funct
 async function setup(transport: any) {
   const data = await mkdtemp(join(tmpdir(), 'agent-pip-engine-'));
   process.env.AGENT_PIP_DATA_DIR = join(data, 'data');
+  process.env.XDG_CONFIG_HOME = join(data, 'config');
   const root = join(data, 'project'); const { mkdir } = await import('node:fs/promises'); await mkdir(root);
   await writeFile(join(root, 'note.txt'), 'before\n');
   const store = new SessionStore(join(data, 'data'));
@@ -224,4 +225,46 @@ test('undo never overwrites later changes by the user', async () => {
   await writeFile(join(root, 'note.txt'), 'mine\n');
   await assert.rejects(engine.undo(session.id, edit.id), /changed since/);
   assert.equal(await readFile(join(root, 'note.txt'), 'utf8'), 'mine\n');
+});
+
+test('always allow covers only the same command in the same folder, until it is removed', async () => {
+  const argv = ['/bin/echo', 'hello']; let next = argv;
+  const transport = async (messages: any[]) => messages.at(-1).role === 'user' ? { content: '', tool_calls: [call('run_command', { argv: next })] } : { content: 'Done.' };
+  const { store, session, engine, root } = await setup(transport);
+  const pending = () => engine.pendingApprovals(session.id);
+  const asked = engine.prompt(session.id, 'One'); await waitFor(() => pending().length === 1);
+  await engine.respond(pending()[0].id, true, true); await asked;
+  assert.deepEqual(await store.allowedCommands(join(root, 'elsewhere')), []);
+  assert.deepEqual(await store.allowedCommands(session.root), [argv]);
+  await engine.prompt(session.id, 'Two');
+  const saved = await store.get(session.id);
+  assert.equal(saved.events.filter(e => e.type === 'permission').length, 1);
+  assert.equal(saved.events.filter(e => e.type === 'tool').length, 2);
+
+  next = ['/bin/echo', 'hello', 'again'];
+  const different = engine.prompt(session.id, 'Three'); await waitFor(() => pending().length === 1);
+  await engine.respond(pending()[0].id, false); await different;
+  next = argv; await store.disallowCommand(session.root, argv);
+  const removed = engine.prompt(session.id, 'Four'); await waitFor(() => pending().length === 1);
+  await engine.respond(pending()[0].id, false); await removed;
+});
+
+test('always allow is refused for edits and not used by the one-shot CLI', async () => {
+  let next: any = call('write_file', { path: 'note.txt', content: 'after\n' });
+  const transport = async (messages: any[]) => messages.at(-1).role === 'user' ? { content: '', tool_calls: [next] } : { content: 'Done.' };
+  const { store, session, engine } = await setup(transport);
+  const edit = engine.prompt(session.id, 'Edit'); await waitFor(() => engine.pendingApprovals(session.id).length === 1);
+  await assert.rejects(engine.respond(engine.pendingApprovals(session.id)[0].id, true, true), /Only commands/);
+  await engine.respond(engine.pendingApprovals(session.id)[0].id, false); await edit;
+  next = call('run_command', { argv: ['/bin/echo', 'hi'] }); await store.allowCommand(session.root, ['/bin/echo', 'hi']);
+  await engine.prompt(session.id, 'Run', { interactive: false });
+  assert.match((await store.get(session.id)).messages.at(-2).content, /denied/i);
+});
+
+test('sends AGENTS.md to the model with every reply', async () => {
+  const sent: any[][] = [];
+  const { session, engine, root } = await setup(async (messages: any[]) => { sent.push(messages); return { content: 'Right.' }; });
+  await writeFile(join(root, 'AGENTS.md'), 'Always say colour.');
+  await engine.prompt(session.id, 'Hello');
+  assert.equal(sent[0][0].role, 'system'); assert.match(sent[0][0].content, /Always say colour\./);
 });

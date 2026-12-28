@@ -96,11 +96,12 @@
     box.append(element('div', 'tool-call-head', `Approve ${data.kind === 'write' ? 'file edit' : 'command'}?`));
     box.append(data.kind === 'write' ? diffView(data.diff) : element('pre', '', commandText(data.args.argv)));
     const controls = element('div', 'approval-controls');
-    for (const [label, allow] of [['Allow', true], ['Deny', false]]) {
+    for (const [label, answer] of [['Allow', { allow: true }], ...(data.kind === 'command' ? [['Always allow', { allow: true, always: true }]] : []), ['Deny', { allow: false }]]) {
       const button = element('button', 'rail-button', label); button.type = 'button';
+      if (answer.always) button.title = `Run exactly this command in ${folderName(current.root)} without asking from now on`;
       button.addEventListener('click', async () => {
         const buttons = [...controls.children]; buttons.forEach(b => { b.disabled = true; });
-        try { await api(`/api/approvals/${data.id}`, { method: 'POST', body: JSON.stringify({ allow }) }); await loadEvents(); }
+        try { await api(`/api/approvals/${data.id}`, { method: 'POST', body: JSON.stringify(answer) }); await loadEvents(); }
         catch (error) { buttons.forEach(b => { b.disabled = false; }); report(error); }
       });
       controls.append(button);
@@ -108,11 +109,11 @@
     box.append(controls); return box;
   }
   function statusText(session) {
-    if (!session.busy) return 'Review every edit and command';
+    if (!session.busy) return `Enter to send${session.instructions.length ? ' · following AGENTS.md' : ''}`;
     if (live.compacting) return `Compacting the conversation… · ${live.seconds}s`;
     const last = session.events.findLast(e => ['permission', 'approval', 'tool', 'message'].includes(e.type));
     if (last?.type === 'permission') return 'Waiting for your answer';
-    const request = last?.type === 'approval' && last.data.allow && session.events.find(e => e.type === 'permission' && e.data.id === last.data.id);
+    const request = last?.type === 'approval' && last.data.allow && (session.events.find(e => e.type === 'permission' && e.data.id === last.data.id) || last);
     if (request && request.data.kind === 'command') return `Running ${commandText(request.data.args.argv)} · ${Math.max(0, Math.round((Date.now() - Date.parse(last.createdAt)) / 1000))}s`;
     const waited = live.seconds ? ` · ${live.seconds}s` : '';
     if (live.tool) return `Preparing ${live.tool.name}…${waited}`;
@@ -142,7 +143,8 @@
       else { body.textContent = text || ''; body.scrollTop = body.scrollHeight; }
     }
     liveView.hidden = !busy || !(live.reasoning || live.text || live.tool || live.output);
-    $('#composer-hint').textContent = $('#composer-hint').title = statusText(current);
+    const status = statusText(current);
+    $('#composer-hint').textContent = status; $('#composer-hint').title = busy ? status : current.instructions.join('\n');
     if (follow) list.scrollTop = list.scrollHeight;
   }
   function writes(session) {
@@ -154,6 +156,7 @@
     current = session; busy = session.busy; if (switched || !busy) live = {};
     $('.send').textContent = busy ? 'Stop' : 'Send ↗';
     renderLive();
+    $('#allowed').hidden = !session.allowed.length; $('#allowed').textContent = `Always allowed (${session.allowed.length})`;
     // Rebuilding when nothing changed would swallow clicks on the approval buttons.
     const key = `${session.id} ${session.events.length} ${session.busy}`;
     if (key === rendered) return;
@@ -206,9 +209,15 @@
     $('.send').disabled = true;
     try {
       if (busy) { await api(`/api/sessions/${current.id}/stop`, { method: 'POST', body: '{}' }); await loadEvents(); }
-      else { await sendPrompt(text); $('#prompt').value = ''; }
-    } catch (error) { report(error); }
+      else { $('#prompt').value = ''; await sendPrompt(text); }
+    } catch (error) { if (!busy && !$('#prompt').value) $('#prompt').value = text; report(error); }
     finally { $('.send').disabled = false; }
+  });
+  $('#prompt').addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    // While Pip works the button means Stop, which Enter should never do by accident.
+    if (!busy && !$('.send[type=submit]').disabled) $('#composer').requestSubmit();
   });
   async function startSession(root) {
     $('#project-error').textContent = '';
@@ -264,6 +273,18 @@
       return file;
     }));
   }
+  function renderAllowed() {
+    $('#allowed-list').replaceChildren(...current.allowed.map(argv => {
+      const row = element('div', 'allowed-row'), button = element('button', 'send', 'Remove'); button.type = 'button';
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try { await api(`/api/sessions/${current.id}/disallow`, { method: 'POST', body: JSON.stringify({ argv }) }); await loadEvents(); renderAllowed(); if (!current.allowed.length) $('#allowed-dialog').close(); }
+        catch (error) { button.disabled = false; $('#allowed-error').textContent = error.message; }
+      });
+      row.append(element('code', '', commandText(argv)), button); return row;
+    }));
+  }
+  $('#allowed').addEventListener('click', () => { $('#allowed-error').textContent = ''; renderAllowed(); $('#allowed-dialog').showModal(); });
   $('#changes').addEventListener('click', () => { renderChanges(); $('#changes-dialog').showModal(); });
   $('#home').addEventListener('click', () => scrollTo({ top: 0, behavior: 'smooth' }));
   $('#search').addEventListener('click', () => {

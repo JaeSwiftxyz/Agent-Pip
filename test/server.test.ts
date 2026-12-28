@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, realpath } from 'node:fs/promises';
+import { mkdtemp, realpath, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -163,4 +163,19 @@ test('desktop options: no default folder, and a key that can be saved but not re
   } finally { await app.close(); }
   const plain = await setup();
   try { assert.equal((await post(`${plain.base}/api/key`, { key: 'x' })).status, 404); } finally { await plain.app.close(); }
+});
+
+test('lists the rules in use and the commands always allowed, and removes them', async () => {
+  const { app, base, store, root } = await setup();
+  try {
+    await writeFile(join(root, 'AGENTS.md'), 'Be kind.');
+    const session = await (await post(`${base}/api/sessions`, { root })).json();
+    assert.ok(session.instructions.includes(join(session.root, 'AGENTS.md'))); assert.deepEqual(session.allowed, []);
+    await store.allowCommand(session.root, ['npm', 'test']);
+    const get = async () => (await fetch(`${base}/api/sessions/${session.id}`)).json();
+    assert.deepEqual((await get()).allowed, [['npm', 'test']]);
+    assert.equal((await post(`${base}/api/sessions/${session.id}/disallow`, { argv: 'npm test' })).status, 400);
+    assert.equal((await post(`${base}/api/sessions/${session.id}/disallow`, { argv: ['npm', 'test'] })).status, 200);
+    assert.deepEqual((await get()).allowed, []);
+  } finally { await app.close(); }
 });

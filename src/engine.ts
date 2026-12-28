@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { relative } from 'node:path';
-import { fingerprint, SessionStore } from './store.ts';
+import { fingerprint, sameCommand, SessionStore } from './store.ts';
 import { streamVenice } from './venice.ts';
 import { COMPACT_AT_TOKENS, contextOf } from './context.ts';
+import { loadInstructions } from './instructions.ts';
 import { executePrepared, prepareTool, restoreFile, toolDefinitions, type PreparedTool } from './tools.ts';
 import type { Message, Session } from './types.ts';
 
@@ -61,12 +62,14 @@ export class AgentEngine {
       if (!canCompact) throw new Error('Nothing to compact yet.');
       run.live = { ...quiet(), compacting: true };
       // Same opening messages and tools as a normal step, so the provider can reuse its cached prefix.
-      const reply = await this.transport([{ role: 'system', content: system }, ...messages, { role: 'user', content: compactRequest }], toolDefinitions, signal, () => {});
+      const reply = await this.transport([{ role: 'system', content: instructed }, ...messages, { role: 'user', content: compactRequest }], toolDefinitions, signal, () => {});
       if (!reply.content.trim() || reply.tool_calls?.length) throw new Error('The model did not return a summary.');
       await record({ type: 'compact', text: reply.content, data: { from: cut } });
     };
-    let canRetryCompact = true, limited = false;
+    let canRetryCompact = true, limited = false, instructed = system;
     try {
+      const rules = await loadInstructions((await this.store.get(sessionId)).root, this.store.directory);
+      if (rules.length) instructed += `\n\nThe user and the project left these instructions. Follow them.${rules.map(rule => `\n\nInstructions from: ${rule.path}\n${rule.text}`).join('')}`;
       await activity('tea');
       if (text === null) await compact(await this.store.get(sessionId));
       else await record({ type: 'message', data: { role: 'user', content: text } satisfies Message });
@@ -82,7 +85,7 @@ export class AgentEngine {
           }
         }
         run.live = quiet();
-        const assistant = await this.transport([{ role: 'system', content: system }, ...context.messages], toolDefinitions, signal, event => {
+        const assistant = await this.transport([{ role: 'system', content: instructed }, ...context.messages], toolDefinitions, signal, event => {
           if (event.type === 'tool') run.live.tool = { name: event.name, arguments: event.arguments };
           else run.live[event.type] += event.text;
         });
@@ -98,7 +101,10 @@ export class AgentEngine {
               const automatic = prepared.approval === 'write' ? options.approveWrites : options.approveCommands;
               const interactive = options.interactive !== false;
               let allowed = automatic === true;
-              if (!automatic && interactive) {
+              if (!automatic && interactive && prepared.approval === 'command' && (await this.store.allowedCommands(session.root)).some(argv => sameCommand(argv, prepared.args.argv))) {
+                allowed = true;
+                await record({ type: 'approval', data: { id: randomUUID(), allow: true, kind: 'command', args: prepared.args }, text: 'always allowed' });
+              } else if (!automatic && interactive) {
                 const id = randomUUID();
                 const approval: Approval = { id, kind: prepared.approval, prepared, diff: prepared.diff, settle: () => {} };
                 const decision = new Promise<boolean>(resolve => { approval.settle = resolve; });
@@ -145,9 +151,13 @@ export class AgentEngine {
       await activity('idle');
     }
   }
-  async respond(approvalId: string, allow: boolean) {
+  async respond(approvalId: string, allow: boolean, always = false) {
     for (const run of this.runs.values()) {
       const approval = run.approvals.get(approvalId);
+      if (approval && allow && always) {
+        if (approval.kind !== 'command') throw new Error('Only commands can be always allowed.');
+        await this.store.allowCommand(approval.prepared.root, approval.prepared.args.argv);
+      }
       if (approval) { approval.settle(allow); run.approvals.delete(approvalId); return; }
     }
     throw new Error('Approval not found or already answered.');

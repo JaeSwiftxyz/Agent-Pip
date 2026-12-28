@@ -5,6 +5,7 @@ import { realpath } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Session, SessionEvent } from './types.ts';
 
+export const sameCommand = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b);
 export const fingerprint = (text: string) => createHash('sha256').update(text).digest('hex');
 
 export function dataDirectory(platform = process.platform as string, env: NodeJS.ProcessEnv = process.env, home = homedir()) {
@@ -17,6 +18,7 @@ export function dataDirectory(platform = process.platform as string, env: NodeJS
 export class SessionStore {
   readonly directory: string;
   private queues = new Map<string, Promise<void>>();
+  private allowing: Promise<void> = Promise.resolve();
   constructor(directory = dataDirectory()) {
     this.directory = directory;
   }
@@ -35,6 +37,26 @@ export class SessionStore {
     await mkdir(directory, { recursive: true, mode: 0o700 });
     await this.write(join(directory, name), text);
     return name;
+  }
+  private get allowedFile() { return join(this.directory, 'allowed-commands.json'); }
+  private async allAllowed(): Promise<Record<string, string[][]>> {
+    try { return JSON.parse(await readFile(this.allowedFile, 'utf8')); }
+    // An unreadable list only means Pip asks again.
+    catch (error) { if (error.code === 'ENOENT' || error instanceof SyntaxError) return {}; throw error; }
+  }
+  /** Commands the user always allows in one project folder, as exact argument lists. */
+  async allowedCommands(root: string) { return (await this.allAllowed())[root] || []; }
+  allowCommand(root: string, argv: string[]) { return this.changeAllowed(root, argv, true); }
+  disallowCommand(root: string, argv: string[]) { return this.changeAllowed(root, argv, false); }
+  private changeAllowed(root: string, argv: string[], allow: boolean) {
+    const change = this.allowing.then(async () => {
+      const all = await this.allAllowed();
+      const others = (all[root] || []).filter(known => !sameCommand(known, argv));
+      await mkdir(this.directory, { recursive: true, mode: 0o700 });
+      await this.write(this.allowedFile, JSON.stringify({ ...all, [root]: allow ? [...others, argv] : others }, null, 2));
+    });
+    this.allowing = change.catch(() => {});
+    return change;
   }
   readBackup(name: string) { return readFile(join(this.directory, 'backups', name), 'utf8'); }
   async snapshot(id: string): Promise<Session> {

@@ -23,7 +23,7 @@ export const toolDefinitions = [
   definition('run_command', 'Run an approved command as an argv array, without a shell.', schema({ argv: { type: 'array', items: { type: 'string' } }, timeoutMs: { type: 'number' } }, ['argv'])),
 ];
 
-function inside(root: string, path: string) {
+export function inside(root: string, path: string) {
   const rel = relative(root, path);
   return rel === '' || (!rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel));
 }
@@ -40,7 +40,7 @@ async function contained(root: string, requested: string, allowMissing = false) 
   if (!inside(base, path)) throw new Error('Path is outside the project root.');
   return { base, path };
 }
-async function readText(path: string) {
+export async function readText(path: string) {
   const info = await stat(path);
   if (!info.isFile()) throw new Error('Path is not a file.');
   if (info.size > 1_000_000) throw new Error('File is larger than 1 MB.');
