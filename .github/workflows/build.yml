@@ -70,5 +70,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="${GITHUB_REF_NAME}"
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "Agent Pip ${tag#v} (early alpha)" --prerelease --notes "Extremely early alpha. The Mac build has had the most testing; the Windows and Linux builds are new."
-          gh release upload "$tag" dist/*.dmg dist/*.exe dist/*.AppImage --clobber
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "Agent Pip ${tag#v} (early alpha)" --prerelease --notes "Extremely early alpha. The Mac build is the one tried most so far; the Linux build is new."
+          # bash stops at a wildcard that matches nothing (the .dmg on Linux, the AppImage on the Mac), so ask what this runner built.
+          files=()
+          for file in dist/*.dmg dist/*.AppImage; do [ -f "$file" ] && files+=("$file"); done
+          gh release upload "$tag" "${files[@]}" --clobber
