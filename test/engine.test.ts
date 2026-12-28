@@ -337,3 +337,67 @@ test('a chat-only model is given no tools and told so', async () => {
   await engine.prompt(session.id, 'Hi', { mode: 'build' });
   assert.equal(sent[0][1], 0); assert.match(sent[0][0], /no tools/); assert.doesNotMatch(sent[0][0], /Mode: Build/);
 });
+
+const echo = { content: '', tool_calls: [call('run_command', { argv: ['/bin/echo', 'hi'] })] };
+
+test('a message sent mid-reply waits, then steers the next step', async () => {
+  const sent: any[][] = [];
+  const { store, session, engine } = await setup(async (messages: any[]) => { sent.push(messages); return sent.length === 1 ? echo : { content: 'Done.' }; });
+  const running = engine.send(session.id, 'Start'); await waitFor(() => engine.pendingApprovals(session.id).length === 1);
+  await engine.send(session.id, 'Use blue instead'); await engine.send(session.id, 'Never mind this');
+  const [first, second] = engine.live(session.id).pending!;
+  assert.equal(first.text, 'Use blue instead'); assert.equal((await store.get(session.id)).messages.length, 2);
+  assert.deepEqual(engine.withdraw(session.id, second.id).map(m => m.text), ['Never mind this']);
+  await engine.respond(engine.pendingApprovals(session.id)[0].id, true); await running;
+  assert.deepEqual(sent[1].slice(-2).map(m => m.role), ['tool', 'user']); assert.equal(sent[1].at(-1).content, 'Use blue instead');
+  assert.equal((await store.get(session.id)).events.filter(e => e.type === 'done').length, 1);
+});
+
+test('a message sent while the last answer is written gets its own answer', async () => {
+  let finish: Function = () => {}, turn = 0;
+  const { store, session, engine } = await setup(() => ++turn === 1 ? new Promise(resolve => { finish = resolve; }) : { content: 'Second.' });
+  const running = engine.send(session.id, 'One'); await waitFor(() => turn === 1);
+  await engine.send(session.id, 'Two'); finish({ content: 'First.' }); await running;
+  assert.deepEqual((await store.get(session.id)).messages.map(m => m.content), ['One', 'First.', 'Two', 'Second.']);
+});
+
+test('a message sent as a reply is ending starts a new one', async () => {
+  const { store, session, engine } = await setup(async (messages: any[]) => ({ content: `Re: ${messages.at(-1).content}` }));
+  let late: Promise<void> | undefined;
+  engine.onNews = () => { late ||= engine.send(session.id, 'Two'); };
+  await engine.send(session.id, 'One'); await late;
+  assert.deepEqual((await store.get(session.id)).messages.map(m => m.content), ['One', 'Re: One', 'Two', 'Re: Two']);
+});
+
+test('pending messages survive a stop and a failure', async () => {
+  for (const end of ['stop', 'fail']) {
+    let fail: Function = () => {}, asked = false;
+    const { store, session, engine } = await setup((_m: any, _t: any, signal: AbortSignal) => new Promise((_, reject) => { asked = true; fail = reject; signal.addEventListener('abort', () => reject(signal.reason)); }));
+    const running = engine.send(session.id, 'One'); await waitFor(() => asked);
+    await engine.send(session.id, 'Two');
+    if (end === 'stop') await engine.stop(session.id); else fail(new Error('No credit'));
+    await running;
+    assert.equal((await store.get(session.id)).messages.at(-1).content, 'Two'); assert.equal(engine.isBusy(session.id), false);
+  }
+});
+
+test('a plan message sent during a manual compaction is still only a plan', async () => {
+  const tools: number[] = []; let finish: Function = () => {};
+  const { store, session, engine } = await setup((_messages: any, given: any[]) => { tools.push(given.length); return tools.length === 2 ? new Promise(resolve => { finish = resolve; }) : { content: 'Ok.' }; });
+  await engine.send(session.id, 'One');
+  for (let i = 0; i < 2; i++) await store.append(session.id, { type: 'message', data: { role: 'user', content: 'x'.repeat(60_000) } });
+  const compacting = engine.compact(session.id); await waitFor(() => tools.length === 2);
+  await engine.send(session.id, 'Two', { mode: 'plan' }); finish({ content: 'A summary.' }); await compacting;
+  assert.deepEqual(tools, [6, 6, 3]);
+});
+
+test('fills in tool results lost in a crash before going on', async () => {
+  const sent: any[][] = [];
+  const { store, session, engine } = await setup(async (messages: any[]) => { sent.push(messages); return { content: 'Ok.' }; });
+  await store.append(session.id, { type: 'message', data: { role: 'user', content: 'Go' } });
+  await store.append(session.id, { type: 'message', data: { role: 'assistant', content: '', tool_calls: [{ ...call('read_file', {}), id: 'a' }, { ...call('run_command', {}), id: 'b' }] } });
+  await store.append(session.id, { type: 'message', data: { role: 'tool', tool_call_id: 'a', name: 'read_file', content: 'text' } });
+  await engine.send(session.id, 'Continue');
+  assert.deepEqual(sent[0].slice(1).map(m => [m.role, m.tool_call_id]), [['user', undefined], ['assistant', undefined], ['tool', 'a'], ['tool', 'b'], ['user', undefined]]);
+  assert.match(sent[0][4].content, /may or may not/);
+});

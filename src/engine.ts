@@ -11,7 +11,9 @@ type Transport = typeof streamVenice;
 type Approval = { id: string; kind: 'write' | 'command'; prepared: PreparedTool; diff?: string; settle: (allow: boolean) => void };
 type Options = { approveWrites?: boolean; approveCommands?: boolean; interactive?: boolean; images?: string[]; mode?: Mode };
 export type News = { sessionId: string; title: string; kind: 'write' | 'command' | 'finished' | 'paused' | 'failed' };
-type Run = { controller: AbortController; approvals: Map<string, Approval>; busy: Promise<void>; version: number; live: Live };
+type Run = { controller: AbortController; approvals: Map<string, Approval>; busy: Promise<void>; version: number; live: Live; pending: Waiting[]; open: boolean };
+// Messages sent mid-reply. `open` turns false once the reply can no longer pick them up.
+type Waiting = { id: string; text: string } & Pick<Options, 'images' | 'mode'>;
 // What Pip is doing right now, in memory only. Thinking is saved as the message event's text, outside the message, so it is never sent back to the model.
 type Live = { since: number; reasoning: string; text: string; tool: { name: string; arguments: string } | null; output: string; compacting: boolean };
 const quiet = (): Live => ({ since: Date.now(), reasoning: '', text: '', tool: null, output: '', compacting: false });
@@ -39,7 +41,22 @@ export class AgentEngine {
     const run = this.runs.get(sessionId);
     if (!run) return { busy: false };
     const { since, reasoning, ...rest } = run.live;
-    return { busy: true, version: run.version, seconds: Math.round((Date.now() - since) / 1000), reasoning: reasoning.slice(-4000), ...rest };
+    return { busy: true, version: run.version, seconds: Math.round((Date.now() - since) / 1000), reasoning: reasoning.slice(-4000), ...rest, pending: run.pending };
+  }
+  /** Starts a reply, or leaves the message for the one in progress to read at its next step. */
+  async send(sessionId: string, text: string, options: Options = {}): Promise<void> {
+    const run = this.runs.get(sessionId);
+    if (!run) return this.prompt(sessionId, text, options);
+    if (!run.open) { await run.busy; return this.send(sessionId, text, options); }
+    run.pending.push({ id: randomUUID(), text, images: options.images, mode: options.mode });
+  }
+  /** Takes back one pending message, or all of them, and returns those Pip had not read. */
+  withdraw(sessionId: string, id?: string) {
+    const run = this.runs.get(sessionId);
+    if (!run) return [];
+    const taken = run.pending.filter(message => !id || message.id === id);
+    run.pending = run.pending.filter(message => !taken.includes(message));
+    return taken;
   }
   async prompt(sessionId: string, text: string, options: Options = {}) {
     if (!text.trim() && !options.images?.length) throw new Error('Prompt must not be empty.');
@@ -48,7 +65,7 @@ export class AgentEngine {
   async compact(sessionId: string) { return this.start(sessionId, null, {}); }
   private async start(sessionId: string, text: string | null, options: Options) {
     if (this.runs.has(sessionId)) throw new Error('Session is already working.');
-    const run: Run = { controller: new AbortController(), approvals: new Map(), busy: Promise.resolve(), version: 0, live: quiet() };
+    const run: Run = { controller: new AbortController(), approvals: new Map(), busy: Promise.resolve(), version: 0, live: quiet(), pending: [], open: true };
     this.runs.set(sessionId, run);
     run.busy = this.work(sessionId, text, run, options).finally(() => {
       for (const approval of run.approvals.values()) approval.settle(false);
@@ -62,6 +79,12 @@ export class AgentEngine {
     const record = async (entry: Parameters<SessionStore['append']>[1]) => { await this.store.append(sessionId, entry); run.version++; };
     const tell = async (kind: News['kind']) => { this.onNews?.({ sessionId, title: (await this.store.get(sessionId)).title, kind }); };
     const activity = (name: string) => record({ type: 'activity', text: name });
+    let mode = options.mode;
+    const say = (message: Omit<Waiting, 'id'>) => {
+      mode = message.mode || mode;
+      return record({ type: 'message', data: { role: 'user', content: message.text, ...(message.images?.length ? { images: message.images } : {}), ...(message.mode ? { mode: message.mode } : {}) } satisfies Message });
+    };
+    const deliver = async () => { for (const message of run.pending.splice(0)) await say(message); };
     const stopped = async () => {
       await record({ type: 'message', text: run.live.reasoning || undefined, data: { role: 'assistant', content: `${run.live.text ? `${run.live.text}\n` : ''}Response stopped by user.` } satisfies Message });
       run.live = quiet();
@@ -75,21 +98,24 @@ export class AgentEngine {
       if (!reply.content.trim() || reply.tool_calls?.length) throw new Error('The model did not return a summary.');
       await record({ type: 'compact', text: reply.content, data: { from: cut } });
     };
-    let canRetryCompact = true, limited = false, instructed = system, model: Model, tools = options.mode === 'plan' ? planTools : toolDefinitions;
+    let canRetryCompact = true, limited = false, rules = '', model: Model;
     const ask = async (messages: Message[], onEvent: Parameters<Transport>[3]) => {
       const sent = await withImages(messages, model, name => this.store.readImage(name));
+      const tools = model.chatOnly ? [] : mode === 'plan' ? planTools : toolDefinitions;
+      const instructed = `${system}\n\n${model.chatOnly ? chatOnly : modes[mode || 'build']}${rules}`;
       return this.transport([{ role: 'system', content: instructed }, ...sent], tools, signal, onEvent, model.id);
     };
     try {
       model = await this.store.model();
-      if (model.chatOnly) tools = [];
-      instructed += `\n\n${model.chatOnly ? chatOnly : modes[options.mode || 'build']}`;
-      const rules = await loadInstructions((await this.store.get(sessionId)).root, this.store.directory);
-      if (rules.length) instructed += `\n\nThe user and the project left these instructions. Follow them.${rules.map(rule => `\n\nInstructions from: ${rule.path}\n${rule.text}`).join('')}`;
+      const files = await loadInstructions((await this.store.get(sessionId)).root, this.store.directory);
+      if (files.length) rules = `\n\nThe user and the project left these instructions. Follow them.${files.map(rule => `\n\nInstructions from: ${rule.path}\n${rule.text}`).join('')}`;
+      await this.repair(sessionId);
       await activity('tea');
       if (text === null) await compact(await this.store.get(sessionId));
-      else await record({ type: 'message', data: { role: 'user', content: text, ...(options.images?.length ? { images: options.images } : {}), ...(options.mode ? { mode: options.mode } : {}) } satisfies Message });
-      for (let iteration = 0; text !== null && iteration < STEP_LIMIT; iteration++) {
+      else await say({ text, images: options.images, mode });
+      const going = text !== null || run.pending.length > 0;
+      if (text === null) { run.open = going; await deliver(); }
+      for (let iteration = 0; going && iteration < STEP_LIMIT; iteration++) {
         if (signal.aborted) break;
         let session = await this.store.get(sessionId), context = contextOf(session);
         if (canRetryCompact && context.canCompact && context.tokens > Math.min(COMPACT_AT_TOKENS, model.context * 0.6)) {
@@ -107,10 +133,9 @@ export class AgentEngine {
         });
         await record({ type: 'message', text: run.live.reasoning || undefined, data: { role: 'assistant', content: assistant.content, ...(assistant.tool_calls ? { tool_calls: assistant.tool_calls } : {}) } satisfies Message });
         run.live = quiet();
-        if (!assistant.tool_calls?.length) break;
-        for (const call of assistant.tool_calls) {
+        for (const call of assistant.tool_calls || []) {
           try {
-            if (options.mode === 'plan' && !tools.some(tool => tool.function.name === call.function.name)) throw new Error(`${call.function.name} is not available in Plan mode. Nothing was changed.`);
+            if (mode === 'plan' && !planTools.some(tool => tool.function.name === call.function.name)) throw new Error(`${call.function.name} is not available in Plan mode. Nothing was changed.`);
             const prepared = await prepareTool(call, session.root, signal);
             const spot = prepared.approval === 'write' ? 'build' : prepared.name === 'run_command' ? 'test' : 'read';
             await activity(spot);
@@ -150,12 +175,17 @@ export class AgentEngine {
             await record({ type: 'message', data: { role: 'tool', tool_call_id: call.id, name: call.function.name, content: message } satisfies Message });
           }
         }
-        if (iteration === STEP_LIMIT - 1) {
-          limited = true;
+        // New input gets a fresh allowance of steps. The check and closing must not have an await between them.
+        if (run.pending.length) { await deliver(); iteration = -1; }
+        else if (!assistant.tool_calls?.length) { run.open = false; break; }
+        else if (iteration === STEP_LIMIT - 1) {
+          run.open = false; limited = true;
           await record({ type: 'message', data: { role: 'assistant', content: `Paused at the ${STEP_LIMIT}-step limit.` } satisfies Message });
         }
       }
+      run.open = false;
       if (signal.aborted) await stopped();
+      await deliver();
       await record({ type: 'done', ...(limited && !signal.aborted ? { text: 'limit' } : {}) });
       await activity('idle');
       if (!signal.aborted) await tell(limited ? 'paused' : 'finished');
@@ -164,11 +194,22 @@ export class AgentEngine {
         run.approvals.clear();
       }
     } catch (error) {
+      run.open = false;
       if (error.name === 'AbortError') await stopped();
       else await record({ type: 'error', text: error instanceof Error ? error.message : String(error) });
+      await deliver();
       await record({ type: 'done' });
       await activity('idle');
       if (error.name !== 'AbortError') await tell('failed');
+    }
+  }
+  /** A crash can leave tool calls without results, and models refuse to go on from that. */
+  private async repair(sessionId: string) {
+    const { messages } = await this.store.get(sessionId);
+    const last = messages.findLastIndex(message => message.role !== 'tool');
+    const answered = new Set(messages.slice(last + 1).map(message => message.tool_call_id));
+    for (const call of messages[last]?.tool_calls || []) if (!answered.has(call.id)) {
+      await this.store.append(sessionId, { type: 'message', data: { role: 'tool', tool_call_id: call.id, name: call.function.name, content: 'Agent Pip closed before this finished, so it may or may not have happened. Check before repeating it.' } satisfies Message });
     }
   }
   async respond(approvalId: string, allow: boolean, always = false) {
@@ -196,6 +237,7 @@ export class AgentEngine {
     const before = edit.before === null ? null : await this.store.readBackup(edit.before);
     await restoreFile(session.root, edit.path, before, current => fingerprint(current) === edit.after);
     await this.store.append(sessionId, { type: 'undo', data: { event: eventId } });
+    await this.repair(sessionId);
     // Without this the model would still believe its edit is in the file.
     const outcome = before === null ? 'The file you created has been removed.' : 'The file is back to how it was before that edit.';
     await this.store.append(sessionId, { type: 'message', data: { role: 'user', content: `I undid your edit to ${edit.path}. ${outcome}` } satisfies Message });

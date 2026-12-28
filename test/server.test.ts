@@ -223,3 +223,25 @@ test('passes the mode on and rejects unknown ones', async () => {
     assert.equal(saved.messages[0].mode, 'plan');
   } finally { await app.close(); }
 });
+
+test('renames and deletes sessions, but not one that is working', async () => {
+  let finish: Function = () => {};
+  const { app, base, root } = await setup(() => new Promise(resolve => { finish = resolve; }));
+  try {
+    const session = await (await post(`${base}/api/sessions`, { root })).json(), url = `${base}/api/sessions/${session.id}`;
+    assert.equal((await post(`${url}/rename`, { title: '  ' })).status, 400);
+    assert.equal((await post(`${url}/rename`, { title: '  Tea shop ' })).status, 200);
+    assert.equal((await (await fetch(url)).json()).title, 'Tea shop');
+    await post(`${url}/prompt`, { text: 'One' });
+    assert.equal((await post(`${url}/prompt`, { text: 'Two' })).status, 202);
+    const { pending } = await (await fetch(`${url}/live`)).json(); assert.deepEqual(pending.map((m: any) => m.text), ['Two']);
+    assert.equal((await post(`${url}/delete`, {})).status, 409);
+    assert.deepEqual((await (await post(`${url}/withdraw`, {})).json()).map((m: any) => m.text), ['Two']);
+    for (let i = 0; i < 50 && !(await (await fetch(url)).json()).messages.length; i++) await new Promise(r => setTimeout(r, 10));
+    await new Promise(r => setTimeout(r, 30)); finish({ content: 'Done.' });
+    while ((await (await fetch(url)).json()).busy) await new Promise(r => setTimeout(r, 10));
+    assert.equal((await (await fetch(url)).json()).title, 'Tea shop');
+    assert.equal((await post(`${url}/delete`, {})).status, 200);
+    assert.equal((await fetch(url)).status, 404); assert.deepEqual(await (await fetch(`${base}/api/sessions`)).json(), []);
+  } finally { await app.close(); }
+});

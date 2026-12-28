@@ -107,8 +107,22 @@ export class SessionStore {
     return sessions.filter(s => !needle || s.title.toLowerCase().includes(needle) || s.messages.some(m => m.content.toLowerCase().includes(needle))).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
   async append(id: string, entry: Partial<SessionEvent> & { type: SessionEvent['type'] }): Promise<SessionEvent> {
-    const previous = this.queues.get(id) || Promise.resolve();
     let event!: SessionEvent;
+    await this.change(id, latest => {
+      event = { ...entry, id: latest.events.length + 1, createdAt: new Date().toISOString() };
+      latest.events.push(event); latest.updatedAt = event.createdAt;
+      if (event.type === 'message' && event.data && typeof event.data === 'object' && 'role' in event.data) {
+        latest.messages.push(event.data as never);
+        const first = latest.messages.find(m => m.role === 'user');
+        if (first && latest.title === 'New workshop') latest.title = first.content.slice(0, 60) || 'Image';
+      }
+    });
+    return event;
+  }
+  rename(id: string, title: string) { return this.change(id, session => { session.title = title; }); }
+  async remove(id: string) { await this.queues.get(id); await unlink(this.file(id)); }
+  private async change(id: string, edit: (session: Session) => void) {
+    const previous = this.queues.get(id) || Promise.resolve();
     const next = previous.then(async () => {
       const session = await this.get(id);
       const lock = join(this.directory, 'sessions', `${id}.lock`);
@@ -133,19 +147,12 @@ export class SessionStore {
       if (!owned || !handle) throw new Error('Session is busy in another client.');
       try {
         const latest = await this.get(id);
-        event = { ...entry, id: latest.events.length + 1, createdAt: new Date().toISOString() };
-        latest.events.push(event); latest.updatedAt = event.createdAt;
-        if (event.type === 'message' && event.data && typeof event.data === 'object' && 'role' in event.data) {
-          latest.messages.push(event.data as never);
-          const first = latest.messages.find(m => m.role === 'user');
-          if (first && latest.title === 'New workshop') latest.title = first.content.slice(0, 60) || 'Image';
-        }
+        edit(latest);
         await this.save(latest);
       } finally { await handle.close(); await unlink(lock); }
     });
     this.queues.set(id, next);
     try { await next; }
     finally { if (this.queues.get(id) === next) this.queues.delete(id); }
-    return event;
   }
 }

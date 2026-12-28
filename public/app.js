@@ -22,10 +22,33 @@
       const button = element('button', `session${session.id === current?.id ? ' active' : ''}`);
       button.type = 'button'; button.dataset.id = session.id;
       button.append(element('strong', '', session.title), element('span', '', `${folderName(session.root)} · ${new Date(session.updatedAt).toLocaleDateString()}`));
-      button.addEventListener('click', () => openSession(session.id)); list.append(button);
+      button.addEventListener('click', () => openSession(session.id));
+      const row = element('div', 'session-row'), options = element('button', 'session-options', '⋯'); options.type = 'button';
+      options.title = 'Rename or delete'; options.setAttribute('aria-label', `Rename or delete ${session.title}`);
+      options.addEventListener('click', () => openSessionOptions(session)); row.append(button, options); list.append(row);
     }
     if (!sessions.length) list.append(element('span', 'rail-label', 'No workshops found.'));
   }
+  let chosen = null;
+  function openSessionOptions(session) {
+    chosen = session; $('#session-name').value = session.title; $('#session-error').textContent = '';
+    $('#delete-session').textContent = 'Delete session…'; $('#session-dialog').showModal();
+  }
+  async function changeSession(action, body) {
+    try { await api(`/api/sessions/${chosen.id}/${action}`, { method: 'POST', body: JSON.stringify(body) }); $('#session-dialog').close(); return true; }
+    catch (error) { $('#session-error').textContent = error.message; return false; }
+  }
+  $('#rename-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!await changeSession('rename', { title: $('#session-name').value })) return;
+    if (chosen.id === current?.id) document.title = `${$('#session-name').value.trim()} · Agent Pip`;
+    refreshSessions().catch(report);
+  });
+  $('#delete-session').addEventListener('click', async () => {
+    if ($('#delete-session').textContent === 'Delete session…') { $('#delete-session').textContent = 'Yes, delete it for good'; return; }
+    if (!await changeSession('delete', {})) return;
+    if (chosen.id === current?.id) { history.replaceState(null, '', '/'); location.reload(); } else refreshSessions().catch(report);
+  });
   async function refreshSessions(query = $('#session-search').value) { renderSessions(await api(`/api/sessions?query=${encodeURIComponent(query)}`)); }
   function diffView(diff) {
     const pre = element('pre');
@@ -66,6 +89,18 @@
     box.append(element('summary', 'tool-call-head', 'Thinking'), element('pre', '', event.text));
     return box;
   }
+  function imagesView(names) {
+    const images = element('div', 'images');
+    images.append(...names.map(name => { const image = element('img'); image.src = `/api/images/${name}`; image.alt = 'Attached image'; return image; }));
+    return images;
+  }
+  function pendingView(message) {
+    const article = element('article', 'message user pending'), meta = element('div', 'message-meta'), button = element('button', '', 'Take back'); button.type = 'button';
+    button.addEventListener('click', () => { button.disabled = true; takeBack(message.id).catch(report); });
+    meta.append(element('strong', '', 'You'), element('span', '', 'Pending · Pip reads this at his next step'), button);
+    article.append(meta, ...(message.text ? [element('p', '', message.text)] : []), ...(message.images?.length ? [imagesView(message.images)] : []));
+    return article;
+  }
   function messageView(event) {
     const message = event.data;
     const article = element('article', `message ${message.role}`);
@@ -75,11 +110,7 @@
     if (message.role === 'tool') meta.append(element('span', '', message.name || 'Tool result'));
     article.append(meta, ...(event.text ? [thinkingView(event)] : []));
     if (!message.images || message.content) article.append(message.role === 'assistant' && message.content ? markdownView(message.content) : element('p', '', message.content || (message.tool_calls?.length ? 'Using a tool…' : '')));
-    if (message.images) {
-      const images = element('div', 'images');
-      images.append(...message.images.map(name => { const image = element('img'); image.src = `/api/images/${name}`; image.alt = 'Attached image'; return image; }));
-      article.append(images);
-    }
+    if (message.images) article.append(imagesView(message.images));
     if (message.tool_calls) for (const call of message.tool_calls) {
       const tool = element('div', 'tool-call');
       tool.append(element('div', 'tool-call-head', call.function.name), element('pre', '', callSummary(call))); article.append(tool);
@@ -92,10 +123,11 @@
     box.append(element('summary', 'tool-call-head', 'Compacted here · Pip now works from this summary and your recent messages'), markdownView(event.text));
     return box;
   }
-  function continueView() {
-    const button = element('button', 'send', 'Continue'); button.type = 'button';
+  function continueView(note) {
+    const box = element('div', 'continue'), button = element('button', 'send', 'Continue'); button.type = 'button';
+    if (note) box.append(element('p', '', note));
     button.addEventListener('click', () => { button.disabled = true; sendPrompt('Continue from where you stopped.').catch(error => { button.disabled = false; report(error); }); });
-    return button;
+    box.append(button); return box;
   }
   function approvalView(event) {
     const data = event.data;
@@ -135,6 +167,7 @@
     part.append(...(name === 'text' ? [body] : [head, body])); liveView.append(part);
     return [name, { part, head, body }];
   }));
+  const pendingList = element('div');
   const atEnd = list => list.scrollHeight - list.scrollTop - list.clientHeight < 40;
   function renderLive() {
     const list = $('#messages'), follow = atEnd(list);
@@ -150,6 +183,8 @@
       else { body.textContent = text || ''; body.scrollTop = body.scrollHeight; }
     }
     liveView.hidden = !busy || !(live.reasoning || live.text || live.tool || live.output);
+    const pending = live.pending || [], waiting = pending.map(message => message.id).join();
+    if (pendingList.shown !== waiting) { pendingList.shown = waiting; pendingList.replaceChildren(...pending.map(pendingView)); }
     const status = statusText(current);
     $('#composer-hint').textContent = status; $('#composer-hint').title = busy ? status : current.instructions.join('\n');
     if (follow) list.scrollTop = list.scrollHeight;
@@ -161,7 +196,7 @@
   function setMode(next) {
     mode = next;
     document.querySelectorAll('[data-mode]').forEach(button => { button.setAttribute('aria-pressed', String(button.dataset.mode === mode)); button.disabled = busy; });
-    $('#prompt').placeholder = mode === 'plan' ? 'Ask Pip to plan something…' : 'Ask Pip to make something…';
+    $('#prompt').placeholder = busy ? 'Tell Pip something while he works…' : mode === 'plan' ? 'Ask Pip to plan something…' : 'Ask Pip to make something…';
   }
   document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => { setMode(button.dataset.mode); $('#prompt').focus(); }));
   function renderSession(session) {
@@ -169,7 +204,7 @@
     if (switched) history.replaceState(null, '', `#${session.id}`);
     current = session; busy = session.busy; if (switched || !busy) live = {};
     setMode(switched && session.messages.findLast(message => message.mode)?.mode || mode);
-    $('#send').textContent = busy ? 'Stop' : 'Send ↗';
+    $('#stop').hidden = !busy;
     renderLive();
     $('#allowed').hidden = !session.allowed.length; $('#allowed').textContent = `Always allowed (${session.allowed.length})`;
     // Rebuilding when nothing changed would swallow clicks on the approval buttons.
@@ -180,8 +215,9 @@
     const resolved = new Set(session.events.filter(e => e.type === 'approval').map(e => e.data?.id));
     if (busy) views.push(...session.events.filter(e => e.type === 'permission' && !resolved.has(e.data?.id)).map(approvalView));
     if (!busy && session.events.findLast(e => e.type === 'done')?.text === 'limit') views.push(continueView());
+    else if (!busy && !['idle', undefined].includes(session.events.findLast(e => e.type === 'activity')?.text)) views.push(continueView('This reply was cut short, probably because Pip was closed.'));
     const list = $('#messages'), follow = switched || atEnd(list);
-    list.replaceChildren(...views, liveView);
+    list.replaceChildren(...views, liveView, pendingList);
     if (follow) list.scrollTop = list.scrollHeight;
     const files = writes(session).size;
     $('#changes').hidden = !files; $('#changes').textContent = `Changes (${files})`;
@@ -252,23 +288,36 @@
     await api(`/api/sessions/${current.id}/prompt`, { method: 'POST', body: JSON.stringify({ text, images, mode }) });
     await loadEvents(); await refreshSessions();
   }
+  async function takeBack(id) {
+    for (const message of await api(`/api/sessions/${current.id}/withdraw`, { method: 'POST', body: JSON.stringify({ id }) })) {
+      $('#prompt').value = [$('#prompt').value, message.text].filter(Boolean).join('\n\n');
+      for (const name of message.images || []) {
+        const image = await (await fetch(`/api/images/${name}`)).blob(), reader = new FileReader();
+        attached.push(await new Promise(resolve => { reader.onload = () => resolve(reader.result); reader.readAsDataURL(image); }));
+      }
+    }
+    renderAttached(); $('#prompt').focus();
+  }
+  $('#stop').addEventListener('click', async () => {
+    $('#stop').disabled = true;
+    try { await takeBack(); await api(`/api/sessions/${current.id}/stop`, { method: 'POST', body: '{}' }); await loadEvents(); }
+    catch (error) { report(error); }
+    finally { $('#stop').disabled = false; }
+  });
   $('#composer').addEventListener('submit', async event => {
     event.preventDefault();
     const text = $('#prompt').value.trim(), images = attached, empty = !text && !images.length;
     if (!current) { if (!empty) openPicker(); return; }
-    if (!busy && empty) return;
+    if (empty) return;
     $('#send').disabled = true;
-    try {
-      if (busy) { await api(`/api/sessions/${current.id}/stop`, { method: 'POST', body: '{}' }); await loadEvents(); }
-      else { $('#prompt').value = ''; attached = []; renderAttached(); await sendPrompt(text, images); }
-    } catch (error) { if (!busy && !$('#prompt').value && !attached.length) { $('#prompt').value = text; attached = images; renderAttached(); } report(error); }
+    try { $('#prompt').value = ''; attached = []; renderAttached(); await sendPrompt(text, images); }
+    catch (error) { if (!$('#prompt').value && !attached.length) { $('#prompt').value = text; attached = images; renderAttached(); } report(error); }
     finally { $('#send').disabled = false; }
   });
   $('#prompt').addEventListener('keydown', event => {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
     event.preventDefault();
-    // While Pip works the button means Stop, which Enter should never do by accident.
-    if (!busy && !$('#send').disabled) $('#composer').requestSubmit();
+    if (!$('#send').disabled) $('#composer').requestSubmit();
   });
   async function startSession(root) {
     $('#project-error').textContent = '';

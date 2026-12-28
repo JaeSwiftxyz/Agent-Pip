@@ -40,6 +40,10 @@ The key stays in the Node server, not in browser code. A missing key is reported
 
 In **Plan**, Pip can read, list and search, but cannot edit files or run commands. In **Build** he can, with your approval. The buttons above the chat switch between them, and each session remembers which it used last.
 
+## Messages while Pip works
+
+Send a message during a reply and it waits as **Pending**. Pip reads it at his next step, once any edit or command he has started is finished. **Take back** returns it to the message box, and **Stop** does that too before ending the reply. Rename or delete a session with **⋯** beside its name.
+
 ## Models and images
 
 Click the model's name below the message box to choose another Venice model. The list shows which are private and which are anonymised, meaning another company receives what Pip sends. **Chat only** models cannot use Pip's tools, so they cannot see your project. Venice may refuse models your account has no access to. The choice is used by every session and by the command line, and is kept in `model.json` beside the sessions.
