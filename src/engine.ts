@@ -7,7 +7,7 @@ import type { Message } from './types.ts';
 type Transport = typeof streamVenice;
 type Approval = { id: string; kind: 'write' | 'command'; prepared: PreparedTool; diff?: string; settle: (allow: boolean) => void };
 type Run = { controller: AbortController; approvals: Map<string, Approval>; busy: Promise<void>; version: number; live: Live };
-// What Pip is doing right now. Kept in memory only: finished messages are what gets saved.
+// What Pip is doing right now, in memory only. Thinking is saved as the message event's text, outside the message, so it is never sent back to the model.
 type Live = { since: number; reasoning: string; text: string; tool: { name: string; arguments: string } | null; output: string };
 const quiet = (): Live => ({ since: Date.now(), reasoning: '', text: '', tool: null, output: '' });
 const system = `You are Pip, a careful coding companion in Agent Pip. Work inside the approved project. Use the supplied tools when useful. Reads do not need approval; every write and command is reviewed by the user. Never claim a tool ran before its result arrives. Be concise and technically precise.`;
@@ -44,7 +44,7 @@ export class AgentEngine {
     const record = async (entry: Parameters<SessionStore['append']>[1]) => { await this.store.append(sessionId, entry); run.version++; };
     const activity = (name: string) => record({ type: 'activity', text: name });
     const stopped = async () => {
-      await record({ type: 'message', data: { role: 'assistant', content: `${run.live.text ? `${run.live.text}\n` : ''}Response stopped by user.` } satisfies Message });
+      await record({ type: 'message', text: run.live.reasoning || undefined, data: { role: 'assistant', content: `${run.live.text ? `${run.live.text}\n` : ''}Response stopped by user.` } satisfies Message });
       run.live = quiet();
     };
     try {
@@ -58,7 +58,7 @@ export class AgentEngine {
           if (event.type === 'tool') run.live.tool = { name: event.name, arguments: event.arguments };
           else run.live[event.type] += event.text;
         });
-        await record({ type: 'message', data: { role: 'assistant', content: assistant.content, ...(assistant.tool_calls ? { tool_calls: assistant.tool_calls } : {}) } satisfies Message });
+        await record({ type: 'message', text: run.live.reasoning || undefined, data: { role: 'assistant', content: assistant.content, ...(assistant.tool_calls ? { tool_calls: assistant.tool_calls } : {}) } satisfies Message });
         run.live = quiet();
         if (!assistant.tool_calls?.length) break;
         for (const call of assistant.tool_calls) {

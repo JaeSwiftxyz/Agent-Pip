@@ -116,10 +116,11 @@ test('stopAll ends running commands, including ones that ignore the first signal
   assert.throws(() => process.kill(pid, 0), /ESRCH/);
 });
 
-test('shows thinking, text, tool calls and command output while they happen, without saving the thinking', async () => {
+test('shows thinking, text, tool calls and command output while they happen, and keeps thinking away from the model', async () => {
   let next!: () => void, turn = 0;
   const step = () => new Promise<void>(resolve => { next = resolve; });
-  const transport = async (_m: unknown, _t: unknown, _s: AbortSignal, emit: Function) => {
+  const transport = async (messages: unknown, _t: unknown, _s: AbortSignal, emit: Function) => {
+    assert.doesNotMatch(JSON.stringify(messages), /Consider/);
     if (++turn > 1) return { content: 'Done.' };
     emit({ type: 'reasoning', text: 'Consider ' }); emit({ type: 'reasoning', text: 'tea.' }); await step();
     emit({ type: 'text', text: 'Brewing.' }); emit({ type: 'tool', name: 'run_command', arguments: '{"argv":' }); await step();
@@ -137,5 +138,6 @@ test('shows thinking, text, tool calls and command output while they happen, wit
   assert.ok(live().version > version); assert.equal(live().text, ''); assert.equal(live().tool, null);
   await running;
   assert.deepEqual(engine.live(session.id), { busy: false });
-  assert.doesNotMatch(JSON.stringify(await store.get(session.id)), /Consider/);
+  const replies = (await store.get(session.id)).events.filter(e => e.type === 'message' && (e.data as any).role === 'assistant');
+  assert.deepEqual(replies.map(e => e.text), ['Consider tea.', undefined]);
 });

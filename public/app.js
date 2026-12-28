@@ -38,12 +38,21 @@
       return Array.isArray(args.argv) ? commandText(args.argv) : [args.query, args.path].filter(Boolean).join(' in ');
     } catch { return call.function.arguments; }
   }
-  function messageView(message) {
+  const openThinking = new Set();
+  function thinkingView(event) {
+    const box = element('details', 'tool-call thinking'), key = `${current.id} ${event.id}`;
+    box.open = openThinking.has(key);
+    box.addEventListener('toggle', () => { if (box.open) openThinking.add(key); else openThinking.delete(key); });
+    box.append(element('summary', 'tool-call-head', 'Thinking'), element('pre', '', event.text));
+    return box;
+  }
+  function messageView(event) {
+    const message = event.data;
     const article = element('article', `message ${message.role}`);
     const meta = element('div', 'message-meta');
     meta.append(element('strong', '', message.role === 'user' ? 'You' : message.role === 'tool' ? 'Workshop' : 'Pip'));
     if (message.role === 'tool') meta.append(element('span', '', message.name || 'Tool result'));
-    article.append(meta, element('p', '', message.content || (message.tool_calls?.length ? 'Using a tool…' : '')));
+    article.append(meta, ...(event.text ? [thinkingView(event)] : []), element('p', '', message.content || (message.tool_calls?.length ? 'Using a tool…' : '')));
     if (message.tool_calls) for (const call of message.tool_calls) {
       const tool = element('div', 'tool-call');
       tool.append(element('div', 'tool-call-head', call.function.name), element('pre', '', callSummary(call))); article.append(tool);
@@ -111,7 +120,7 @@
     const key = `${session.id} ${session.events.length} ${session.busy}`;
     if (key === rendered) return;
     rendered = key;
-    const views = session.messages.filter(m => m.content || m.tool_calls).map(messageView);
+    const views = session.events.filter(e => e.type === 'message' && (e.data.content || e.data.tool_calls || e.text)).map(messageView);
     const resolved = new Set(session.events.filter(e => e.type === 'approval').map(e => e.data?.id));
     if (busy) views.push(...session.events.filter(e => e.type === 'permission' && !resolved.has(e.data?.id)).map(approvalView));
     const list = $('#messages'), follow = switched || atEnd(list);

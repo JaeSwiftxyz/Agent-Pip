@@ -20,7 +20,7 @@ The server reports whether a session is busy; the page no longer guesses from ev
 
 ## Live progress
 
-While Pip works, the page asks `/api/sessions/:id/live` every 150 ms for what is happening now: reasoning, reply text, the tool call being written and command output. This lives in memory only. Finished messages are saved as before; reasoning is neither saved nor sent back to the model.
+While Pip works, the page asks `/api/sessions/:id/live` every 150 ms for what is happening now: reasoning, reply text, the tool call being written and command output. This lives in memory only. When a message finishes, its reasoning is saved on the event beside it and shown collapsed; it is never sent back to the model.
 
 ## Not included
 
