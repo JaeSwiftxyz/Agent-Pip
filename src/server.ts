@@ -97,7 +97,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         return json(response, 201, await describe(await store.create(root)));
       }
       if (url.pathname === '/api/choose-folder' && request.method === 'POST') return json(response, 200, { root: await (options.chooseFolder || chooseFolderOnMac)() });
-      const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|compact|undo|disallow|withdraw|rename|delete|stop|events|live))?$/);
+      const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|compact|undo|disallow|withdraw|rename|auto-edits|delete|stop|events|live))?$/);
       if (match) {
         const id = match[1], action = match[2];
         if (action === 'live' && request.method === 'GET') return json(response, 200, engine.live(id));
@@ -132,6 +132,11 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
           const { title } = await body(request);
           if (typeof title !== 'string' || !title.trim()) return json(response, 400, { error: 'Give the session a name.' });
           await store.rename(id, title.trim().slice(0, 100)); return json(response, 200, { ok: true });
+        }
+        if (action === 'auto-edits' && request.method === 'POST') {
+          const { on } = await body(request);
+          if (typeof on !== 'boolean') return json(response, 400, { error: 'On must be true or false.' });
+          await store.setAutoEdits(id, on); return json(response, 200, { ok: true });
         }
         if (action === 'delete' && request.method === 'POST') {
           if (engine.isBusy(id)) return json(response, 409, { error: 'Pip is still working in this session. Stop him first.' });

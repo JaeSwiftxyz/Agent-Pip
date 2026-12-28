@@ -120,6 +120,7 @@ export class SessionStore {
     return event;
   }
   rename(id: string, title: string) { return this.change(id, session => { session.title = title; }); }
+  setAutoEdits(id: string, on: boolean) { return this.change(id, session => { session.autoEdits = on; }); }
   async remove(id: string) { await this.queues.get(id); await unlink(this.file(id)); }
   private async change(id: string, edit: (session: Session) => void) {
     const previous = this.queues.get(id) || Promise.resolve();

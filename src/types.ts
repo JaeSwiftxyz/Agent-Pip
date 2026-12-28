@@ -37,6 +37,8 @@ export type Session = {
   updatedAt: string;
   messages: Message[];
   events: SessionEvent[];
+  /** Edits are written without asking. */
+  autoEdits?: boolean;
 };
 
 export type AssistantMessage = { content: string; tool_calls?: ToolCall[] };

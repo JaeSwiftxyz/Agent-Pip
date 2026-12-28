@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -12,7 +12,7 @@ async function setup(transport: any) {
   const data = await mkdtemp(join(tmpdir(), 'agent-pip-engine-'));
   process.env.AGENT_PIP_DATA_DIR = join(data, 'data');
   process.env.XDG_CONFIG_HOME = join(data, 'config');
-  const root = join(data, 'project'); const { mkdir } = await import('node:fs/promises'); await mkdir(root);
+  const root = join(data, 'project'); await mkdir(root);
   await writeFile(join(root, 'note.txt'), 'before\n');
   const store = new SessionStore(join(data, 'data'));
   const session = await store.create(root);
@@ -249,14 +249,10 @@ test('always allow covers only the same command in the same folder, until it is 
   await engine.respond(pending()[0].id, false); await removed;
 });
 
-test('always allow is refused for edits and not used by the one-shot CLI', async () => {
-  let next: any = call('write_file', { path: 'note.txt', content: 'after\n' });
-  const transport = async (messages: any[]) => messages.at(-1).role === 'user' ? { content: '', tool_calls: [next] } : { content: 'Done.' };
+test('always allow is not used by the one-shot CLI', async () => {
+  const transport = async (messages: any[]) => messages.at(-1).role === 'user' ? { content: '', tool_calls: [call('run_command', { argv: ['/bin/echo', 'hi'] })] } : { content: 'Done.' };
   const { store, session, engine } = await setup(transport);
-  const edit = engine.prompt(session.id, 'Edit'); await waitFor(() => engine.pendingApprovals(session.id).length === 1);
-  await assert.rejects(engine.respond(engine.pendingApprovals(session.id)[0].id, true, true), /Only commands/);
-  await engine.respond(engine.pendingApprovals(session.id)[0].id, false); await edit;
-  next = call('run_command', { argv: ['/bin/echo', 'hi'] }); await store.allowCommand(session.root, ['/bin/echo', 'hi']);
+  await store.allowCommand(session.root, ['/bin/echo', 'hi']);
   await engine.prompt(session.id, 'Run', { interactive: false });
   assert.match((await store.get(session.id)).messages.at(-2).content, /denied/i);
 });
@@ -302,7 +298,7 @@ test('plan mode cannot edit or run anything, even a command that is always allow
   const { store, session, engine, root } = await setup(transport);
   await store.allowCommand(session.root, ['/usr/bin/touch', 'made.txt']);
   await engine.prompt(session.id, 'Plan it', { mode: 'plan', approveWrites: true, approveCommands: true });
-  assert.deepEqual(sent[0].tools, ['read_file', 'list_files', 'search_text']);
+  assert.deepEqual(sent[0].tools, ['read_file', 'list_files', 'search_text', 'web_search', 'read_page']);
   assert.match(sent[0].messages[0].content, /Mode: Plan/); assert.equal('mode' in sent[0].messages[1], false);
   const saved = await store.get(session.id);
   assert.equal(saved.messages[0].mode, 'plan');
@@ -388,7 +384,7 @@ test('a plan message sent during a manual compaction is still only a plan', asyn
   for (let i = 0; i < 2; i++) await store.append(session.id, { type: 'message', data: { role: 'user', content: 'x'.repeat(60_000) } });
   const compacting = engine.compact(session.id); await waitFor(() => tools.length === 2);
   await engine.send(session.id, 'Two', { mode: 'plan' }); finish({ content: 'A summary.' }); await compacting;
-  assert.deepEqual(tools, [6, 6, 3]);
+  assert.deepEqual(tools, [8, 8, 5]);
 });
 
 test('fills in tool results lost in a crash before going on', async () => {
@@ -400,4 +396,55 @@ test('fills in tool results lost in a crash before going on', async () => {
   await engine.send(session.id, 'Continue');
   assert.deepEqual(sent[0].slice(1).map(m => [m.role, m.tool_call_id]), [['user', undefined], ['assistant', undefined], ['tool', 'a'], ['tool', 'b'], ['user', undefined]]);
   assert.match(sent[0][4].content, /may or may not/);
+});
+
+test('allowing all edits covers this session until it is turned off, but never the .git folder', async () => {
+  let next: any = call('write_file', { path: 'note.txt', content: 'one' });
+  const { store, session, engine, root } = await setup(async (messages: any[]) => messages.at(-1).role === 'user' ? { content: '', tool_calls: [next] } : { content: 'Done.' });
+  await mkdir(join(root, '.git'));
+  const pending = () => engine.pendingApprovals(session.id);
+  const first = engine.prompt(session.id, 'Go'); await waitFor(() => pending().length === 1);
+  await engine.respond(pending()[0].id, true, true); await first;
+  next = call('write_file', { path: 'note.txt', content: 'two' }); await engine.prompt(session.id, 'Go');
+  assert.equal(await readFile(join(root, 'note.txt'), 'utf8'), 'two');
+  assert.equal((await store.get(session.id)).events.filter(e => e.type === 'tool' && (e.data as any).diff).length, 2);
+  for (const denied of [call('write_file', { path: '.git/config', content: 'x' }), call('write_file', { path: '.GIT/hook', content: 'x' }), call('run_command', { argv: ['/bin/echo'] })]) {
+    next = denied; const running = engine.prompt(session.id, 'Go'); await waitFor(() => pending().length === 1);
+    await engine.respond(pending()[0].id, false); await running;
+  }
+  await store.setAutoEdits(session.id, false);
+  next = call('write_file', { path: 'note.txt', content: 'three' });
+  const off = engine.prompt(session.id, 'Go'); await waitFor(() => pending().length === 1);
+  await engine.respond(pending()[0].id, false); await off;
+  assert.equal(await readFile(join(root, 'note.txt'), 'utf8'), 'two');
+});
+
+test('opens links from the user and the web, and asks about any other address', async t => {
+  const asked: any[] = []; process.env.VENICE_API_KEY = 'test-key';
+  t.mock.method(globalThis, 'fetch', async (url: string, options: any) => {
+    const request = JSON.parse(options.body); asked.push([url.split('/').at(-1), request.query || request.url]);
+    return Response.json(request.query ? { results: [{ title: 'Docs', url: 'https://docs.test/a', content: 'See https://docs.test/b.', date: '' }] } : { content: `Page ${'x'.repeat(60_000)}` });
+  });
+  let next: any;
+  const { store, session, engine, root } = await setup(async (messages: any[]) => messages.at(-1).role === 'user' ? { content: '', tool_calls: [next] } : { content: 'Done.' });
+  await writeFile(join(root, 'note.txt'), 'https://in-a-file.test/');
+  const read = (url: string) => { next = call('read_page', { url }); };
+  const pending = () => engine.pendingApprovals(session.id);
+  const last = async () => (await store.get(session.id)).messages.findLast(m => m.role === 'tool')!.content;
+  read('https://typed.test'); await engine.prompt(session.id, 'Read https://typed.test/#part, please', { mode: 'plan' });
+  assert.match(await last(), /Page x+/); assert.match(await last(), /Cut short/);
+  next = call('web_search', { query: 'docs' }); await engine.prompt(session.id, 'Go');
+  assert.match(await last(), /Docs\nhttps:\/\/docs\.test\/a\nSee/);
+  for (const url of ['https://docs.test/a', 'https://docs.test/b']) { read(url); await engine.prompt(session.id, 'Go'); }
+  next = call('read_file', { path: 'note.txt' }); await engine.prompt(session.id, 'Go');
+  const before = asked.length;
+  for (const url of ['https://docs.test/a?d=secret', 'https://in-a-file.test/']) {
+    read(url); const running = engine.prompt(session.id, 'Go'); await waitFor(() => pending().length === 1);
+    assert.equal(pending()[0].kind, 'page'); await assert.rejects(engine.respond(pending()[0].id, true, true), /each time/);
+    await engine.respond(pending()[0].id, false); await running;
+  }
+  await engine.prompt(session.id, 'Go', { interactive: false }); assert.match(await last(), /denied/i);
+  read('file:///etc/passwd'); await engine.prompt(session.id, 'Go'); assert.match(await last(), /http/);
+  assert.equal(asked.length, before);
+  assert.deepEqual(asked, [['scrape', 'https://typed.test/'], ['search', 'docs'], ['scrape', 'https://docs.test/a'], ['scrape', 'https://docs.test/b']]);
 });

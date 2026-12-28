@@ -26,6 +26,24 @@ export async function checkKey(key: string, fetchImpl: typeof fetch = fetch) {
   if (!response.ok) throw new Error(`Venice could not check the key just now (${response.status}).`);
 }
 
+function veniceKey() {
+  const key = process.env.VENICE_API_KEY;
+  if (!key) throw new Error('Set VENICE_API_KEY in the environment before starting Agent Pip.');
+  return key;
+}
+
+/** Searches the web or reads one page through Venice. Each call costs $0.01. */
+export async function askWeb(action: 'search' | 'scrape', request: object, signal: AbortSignal) {
+  const response = await fetch(`https://api.venice.ai/api/v1/augment/${action}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${veniceKey()}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
+  });
+  if (!response.ok) throw new Error(`Venice returned ${response.status}: ${(await response.text()).slice(0, 500)}`);
+  return response.json();
+}
+
 export async function streamVenice(
   messages: unknown[],
   tools: unknown[],
@@ -35,8 +53,7 @@ export async function streamVenice(
   fetchImpl: typeof fetch = fetch,
 ): Promise<AssistantMessage> {
   if (signal.aborted) throw signal.reason;
-  const key = process.env.VENICE_API_KEY;
-  if (!key) throw new Error('Set VENICE_API_KEY in the environment before starting Agent Pip.');
+  const key = veniceKey();
   const response = await fetchImpl('https://api.venice.ai/api/v1/chat/completions', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },

@@ -38,7 +38,13 @@ The key stays in the Node server, not in browser code. A missing key is reported
 
 ## Plan and Build
 
-In **Plan**, Pip can read, list and search, but cannot edit files or run commands. In **Build** he can, with your approval. The buttons above the chat switch between them, and each session remembers which it used last.
+In **Plan**, Pip can read, list and search, in the project and on the web, but cannot edit files or run commands. In **Build** he can, with your approval. The buttons above the chat switch between them, and each session remembers which it used last.
+
+**Auto-accept edits**, above the chat, lets Pip edit files in that session without asking. Commands still ask, and so do edits inside `.git`. Every edit is still listed under **Changes**, with **Undo**. An edit can change what an always-allowed command such as `npm test` does, so using both lets Pip run code he wrote without asking.
+
+## Web access
+
+Pip can search the web and read public pages through Venice, at $0.01 a call on top of the model's price. He opens an address without asking if you typed it in the session or it came from an earlier search or page. He asks about any other, because a hostile page could try to make him send your code away inside an address. The one-shot CLI denies those. Reddit and X refuse to be read.
 
 ## Messages while Pip works
 
@@ -58,7 +64,7 @@ Pip follows `AGENTS.md` from the project folder and from its repository above it
 
 ## Boundaries and data
 
-Tools are confined to the session's approved project root, including symlinks. Reads and searches do not prompt; every edit shows a diff before changing a file; commands run as an argv array, without a shell, with a timeout and the Venice key removed from the child environment. Command approval is still a real trust decision: the approved command runs with your user's normal privileges, so review its arguments. The one-shot CLI denies both categories unless explicitly allowed; the browser waits for your answer in its approval card.
+Tools are confined to the session's approved project root, including symlinks. Reads and searches do not prompt; every edit shows a diff before changing a file, unless you auto-accept edits; commands run as an argv array, without a shell, with a timeout and the Venice key removed from the child environment. Command approval is still a real trust decision: the approved command runs with your user's normal privileges, so review its arguments. The one-shot CLI denies both categories unless explicitly allowed; the browser waits for your answer in its approval card.
 
 What Pip reads is sent to Venice, so choose a project folder rather than your home folder. While Pip works, the chat shows its thinking, reply, tool calls and command output as they arrive. Thinking is saved with the session, collapsed above each reply, and is not sent back to the model. At about 150,000 tokens, or sooner on a smaller model, Pip compacts the conversation: he works from a summary plus your recent messages, while the full chat stays visible. **Compact** does it sooner. A reply pauses after 50 steps and offers **Continue**. **Changes** lists the edits Pip wrote in a session; files altered by an approved command are not tracked. **Undo** takes back the latest edit to a file, unless the file has changed since; the earlier contents are kept in `backups` beside the sessions. **Stop** ends the reply and any command it started, and quitting the server does the same.
 

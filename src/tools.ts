@@ -2,12 +2,14 @@ import { isUtf8 } from 'node:buffer';
 import { spawn } from 'node:child_process';
 import { chmod, lstat, readFile, readdir, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
-import type { ToolCall } from './types.ts';
+import type { Message, ToolCall } from './types.ts';
 import { createDiff } from './diff.ts';
+import { askWeb } from './venice.ts';
 
+export type Permission = 'write' | 'command' | 'page';
 export type PreparedTool = {
   call: ToolCall; name: string; args: any; root: string;
-  approval: 'write' | 'command' | null; diff?: string; path?: string; before?: string; content?: string; created?: boolean; mode?: number;
+  approval: Permission | null; diff?: string; path?: string; before?: string; content?: string; created?: boolean; mode?: number;
 };
 export type ToolResult = { content: string; activity: 'read' | 'build' | 'test' };
 
@@ -21,8 +23,10 @@ export const toolDefinitions = [
   definition('edit_file', 'Replace one passage in an existing text file after the user approves the diff. old_text must match the file exactly, including whitespace, and appear only once; include surrounding lines to make it unique. Prefer this over write_file for existing files.', schema({ path: { type: 'string' }, old_text: { type: 'string' }, new_text: { type: 'string' } }, ['path', 'old_text', 'new_text'])),
   definition('write_file', 'Create a text file, or replace all of its content, after the user approves the diff.', schema({ path: { type: 'string' }, content: { type: 'string' } }, ['path', 'content'])),
   definition('run_command', 'Run an approved command as an argv array, without a shell.', schema({ argv: { type: 'array', items: { type: 'string' } }, timeoutMs: { type: 'number' } }, ['argv'])),
+  definition('web_search', 'Search the web. Returns up to five results with their addresses and matching text.', schema({ query: { type: 'string', description: 'At most 400 characters.' } }, ['query'])),
+  definition('read_page', 'Read one public web page as text. Addresses the user gave you or that came from web results open straight away; the user is asked about any other.', schema({ url: { type: 'string' } }, ['url'])),
 ];
-export const planTools = toolDefinitions.filter(tool => ['read_file', 'list_files', 'search_text'].includes(tool.function.name));
+export const planTools = toolDefinitions.filter(tool => ['read_file', 'list_files', 'search_text', 'web_search', 'read_page'].includes(tool.function.name));
 
 export function inside(root: string, path: string) {
   const rel = relative(root, path);
@@ -49,6 +53,13 @@ export async function readText(path: string) {
   if (buffer.includes(0)) throw new Error('File is binary.');
   if (!isUtf8(buffer)) throw new Error('File is not UTF-8 text.');
   return buffer.toString('utf8');
+}
+const address = (text: string) => { const url = new URL(text); url.hash = ''; return url.href; };
+/** Addresses the user typed or a web result contained. Any other could be made up to carry project text out of the computer. */
+export function knownAddresses(messages: Message[]) {
+  const text = messages.filter(message => message.role === 'user' || ['web_search', 'read_page'].includes(message.name || '')).map(message => message.content).join('\n');
+  const links = (text.match(/https?:\/\/[^\s<>"'`()[\]{}\\|]+/g) || []).map(link => link.replace(/[.,;:!?*_]+$/, ''));
+  return new Set(links.filter(link => URL.canParse(link)).map(address));
 }
 async function search(root: string, query: string) {
   const results: string[] = [];
@@ -101,6 +112,9 @@ export async function prepareTool(call: ToolCall, root: string, signal = new Abo
   } else if (prepared.name === 'run_command') {
     if (!Array.isArray(args.argv) || !args.argv.length || args.argv.some((x: unknown) => typeof x !== 'string')) throw new Error('run_command argv must be a non-empty string array.');
     prepared.approval = 'command';
+  } else if (prepared.name === 'read_page') {
+    if (!URL.canParse(args.url) || !/^https?:/i.test(args.url)) throw new Error('read_page needs a full address starting with http:// or https://.');
+    args.url = address(args.url); prepared.approval = 'page';
   }
   return prepared;
 }
@@ -168,6 +182,15 @@ export async function executePrepared(prepared: PreparedTool, signal: AbortSigna
     const { path } = await contained(root, string(args.path, '.'));
     if (!(await stat(path)).isDirectory()) throw new Error('search_text path must be a directory.');
     return { content: await search(path, args.query), activity: 'read' };
+  }
+  if (name === 'web_search') {
+    if (typeof args.query !== 'string' || !args.query.trim()) throw new Error('web_search query must not be empty.');
+    const { results } = await askWeb('search', { query: args.query, limit: 5 }, signal);
+    return { content: results.map((result: any) => [`${result.title}${result.date ? ` (${result.date})` : ''}`, result.url, result.content.slice(0, 4000)].join('\n')).join('\n\n') || 'No results.', activity: 'read' };
+  }
+  if (name === 'read_page') {
+    const { content } = await askWeb('scrape', { url: args.url }, signal), limit = 50_000;
+    return { content: `${args.url}\n\n${content.slice(0, limit)}${content.length > limit ? `\n[Cut short: first ${limit.toLocaleString('en-GB')} of ${content.length.toLocaleString('en-GB')} characters.]` : ''}`, activity: 'read' };
   }
   if (name === 'write_file' || name === 'edit_file') {
     const { path } = await contained(root, string(args.path), true);

@@ -245,3 +245,12 @@ test('renames and deletes sessions, but not one that is working', async () => {
     assert.equal((await fetch(url)).status, 404); assert.deepEqual(await (await fetch(`${base}/api/sessions`)).json(), []);
   } finally { await app.close(); }
 });
+
+test('switches auto-accepting edits on and off', async () => {
+  const { app, base, root } = await setup();
+  try {
+    const session = await (await post(`${base}/api/sessions`, { root })).json(), url = `${base}/api/sessions/${session.id}`;
+    for (const on of [true, false]) { assert.equal((await post(`${url}/auto-edits`, { on })).status, 200); assert.equal((await (await fetch(url)).json()).autoEdits, on); }
+    assert.equal((await post(`${url}/auto-edits`, { on: 'yes' })).status, 400);
+  } finally { await app.close(); }
+});

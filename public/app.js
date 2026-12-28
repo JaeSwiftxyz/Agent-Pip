@@ -78,7 +78,7 @@
   function callSummary(call) {
     try {
       const args = JSON.parse(call.function.arguments);
-      return Array.isArray(args.argv) ? commandText(args.argv) : [args.query, args.path].filter(Boolean).join(' in ');
+      return Array.isArray(args.argv) ? commandText(args.argv) : [args.query, args.path, args.url].filter(Boolean).join(' in ');
     } catch { return call.function.arguments; }
   }
   const openThinking = new Set();
@@ -132,12 +132,12 @@
   function approvalView(event) {
     const data = event.data;
     const box = element('div', 'tool-call approval');
-    box.append(element('div', 'tool-call-head', `Approve ${data.kind === 'write' ? 'file edit' : 'command'}?`));
-    box.append(data.kind === 'write' ? diffView(data.diff) : element('pre', '', commandText(data.args.argv)));
+    box.append(element('div', 'tool-call-head', `Approve ${{ write: 'file edit', command: 'command', page: 'opening this web page' }[data.kind]}?`));
+    box.append(data.kind === 'write' ? diffView(data.diff) : element('pre', '', data.args.url || commandText(data.args.argv)));
     const controls = element('div', 'approval-controls');
-    for (const [label, answer] of [['Allow', { allow: true }], ...(data.kind === 'command' ? [['Always allow', { allow: true, always: true }]] : []), ['Deny', { allow: false }]]) {
+    for (const [label, answer] of [['Allow', { allow: true }], ...(data.kind === 'page' ? [] : [[data.kind === 'write' ? 'Allow all edits' : 'Always allow', { allow: true, always: true }]]), ['Deny', { allow: false }]]) {
       const button = element('button', 'rail-button', label); button.type = 'button';
-      if (answer.always) button.title = `Run exactly this command in ${folderName(current.root)} without asking from now on`;
+      if (answer.always) button.title = data.kind === 'write' ? 'Write this and every later edit in this session without asking. Commands still ask.' : `Run exactly this command in ${folderName(current.root)} without asking from now on`;
       button.addEventListener('click', async () => {
         const buttons = [...controls.children]; buttons.forEach(b => { b.disabled = true; });
         try { await api(`/api/approvals/${data.id}`, { method: 'POST', body: JSON.stringify(answer) }); await loadEvents(); }
@@ -206,6 +206,8 @@
     setMode(switched && session.messages.findLast(message => message.mode)?.mode || mode);
     $('#stop').hidden = !busy;
     renderLive();
+    $('#auto-edits').hidden = false; $('#auto-edits').setAttribute('aria-checked', String(Boolean(session.autoEdits)));
+    $('#build-note').textContent = session.autoEdits ? 'edits freely, asks before commands' : 'makes changes, with your approval';
     $('#allowed').hidden = !session.allowed.length; $('#allowed').textContent = `Always allowed (${session.allowed.length})`;
     // Rebuilding when nothing changed would swallow clicks on the approval buttons.
     const key = `${session.id} ${session.events.length} ${session.busy}`;
@@ -385,6 +387,10 @@
     }));
   }
   $('#allowed').addEventListener('click', () => { $('#allowed-error').textContent = ''; renderAllowed(); $('#allowed-dialog').showModal(); });
+  $('#auto-edits').addEventListener('click', async () => {
+    try { await api(`/api/sessions/${current.id}/auto-edits`, { method: 'POST', body: JSON.stringify({ on: !current.autoEdits }) }); await loadEvents(); }
+    catch (error) { report(error); }
+  });
   $('#changes').addEventListener('click', () => { renderChanges(); $('#changes-dialog').showModal(); });
   $('#home').addEventListener('click', () => scrollTo({ top: 0, behavior: 'smooth' }));
   $('#search').addEventListener('click', () => {
