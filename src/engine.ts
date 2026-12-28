@@ -225,7 +225,7 @@ export class AgentEngine {
     if (approval === 'command') return (await this.store.allowedCommands(session.root)).some(argv => sameCommand(argv, args.argv));
     if (approval === 'page') return knownAddresses(session.messages).has(args.url);
     // Git runs scripts it finds in its own folder, so edits there always ask.
-    return Boolean(session.autoEdits) && !/(^|[\\/])\.git([\\/]|$)/i.test(relative(session.root, path!));
+    return Boolean(session.autoEdits) && !/(^|[\\/])\.git([\\/]|$)/i.test(relative(session.root, path!).replaceAll('\\', '/'));
   }
   /** A crash can leave tool calls without results, and models refuse to go on from that. */
   private async repair(sessionId: string) {
