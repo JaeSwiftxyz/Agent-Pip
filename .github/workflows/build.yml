@@ -1,0 +1,77 @@
+name: Build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            build: --mac
+          - os: windows-latest
+            build: --win
+          - os: ubuntu-24.04
+            build: --linux
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.24.0
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node node_modules/electron/install.js
+      - run: npm test
+      # Checks the built app opens: with a project it answers, and without one it stays up to ask for a key.
+      - name: Start the built app
+        shell: bash
+        run: |
+          set -e
+          xvfb=""
+          if [ "$RUNNER_OS" = "Linux" ]; then xvfb="xvfb-run -a"; fi
+          for mode in project key; do
+            dir=$(mktemp -d)
+            if [ "$mode" = project ]; then export AGENT_PIP_ROOT="$dir"; fi
+            $xvfb node node_modules/electron/cli.js . --remote-debugging-port=0 --user-data-dir="$dir/ud" > "$dir/log" 2>&1 &
+            pid=$!
+            port=""
+            for i in $(seq 60); do
+              port=$(head -1 "$dir/ud/DevToolsActivePort" 2>/dev/null || true)
+              [ -n "$port" ] && break
+              kill -0 $pid 2>/dev/null || break
+              sleep 1
+            done
+            if ! kill -0 $pid 2>/dev/null; then cat "$dir/log"; echo "The app closed in $mode mode."; exit 1; fi
+            [ -n "$port" ] || { echo "No port in $mode mode."; cat "$dir/log"; exit 1; }
+            curl -fsS "http://127.0.0.1:$port/api/config"
+            curl -fsS "http://127.0.0.1:$port/" | grep -q "Agent Pip"
+            echo
+            kill $pid
+            wait $pid 2>/dev/null || true
+          done
+      - run: npm run dist -- ${{ matrix.build }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ runner.os }}
+          path: |
+            dist/*.dmg
+            dist/*.exe
+            dist/*.AppImage
+      - name: Add to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "Agent Pip ${tag#v} (early alpha)" --prerelease --notes "Extremely early alpha. The Mac build has had the most testing; the Windows and Linux builds are new."
+          gh release upload "$tag" dist/*.dmg dist/*.exe dist/*.AppImage --clobber

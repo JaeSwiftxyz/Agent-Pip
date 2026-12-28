@@ -9,7 +9,14 @@ import { checkKey } from '../src/venice.ts';
 const data = dataDirectory(), keyFile = join(data, 'venice-key.enc');
 let pip, window, leaving = false;
 
+// shortcut: Windows and Linux have no keychain here, so their key is only as safe as your user account until there is one.
+const plainKeyFile = join(data, 'venice-key.txt');
 async function loadKey() {
+  if (process.platform !== 'darwin') {
+    const plain = await readFile(plainKeyFile, 'utf8').catch(() => '');
+    if (plain.trim()) process.env.VENICE_API_KEY = plain.trim();
+    return;
+  }
   const encrypted = await readFile(keyFile).catch(() => null);
   if (!encrypted) return;
   try { process.env.VENICE_API_KEY = (await safeStorage.decryptStringAsync(encrypted)).result; }
@@ -17,15 +24,16 @@ async function loadKey() {
 }
 async function saveKey(key) {
   await checkKey(key);
-  if (!await safeStorage.isAsyncEncryptionAvailable()) throw new Error('This computer’s keychain is not available, so the key was not saved.');
-  const encrypted = await safeStorage.encryptStringAsync(key);
   await mkdir(data, { recursive: true, mode: 0o700 });
-  await writeFile(keyFile, encrypted, { mode: 0o600 });
+  if (process.platform === 'darwin') {
+    if (!await safeStorage.isAsyncEncryptionAvailable()) throw new Error('This computer’s keychain is not available, so the key was not saved.');
+    await writeFile(keyFile, await safeStorage.encryptStringAsync(key), { mode: 0o600 });
+  } else await writeFile(plainKeyFile, key, { mode: 0o600 });
   process.env.VENICE_API_KEY = key;
 }
 // Apps opened from the Dock get a bare PATH, so npm, git and friends would not be found.
 function usePathFromShell() {
-  if (process.platform === 'win32') return;
+  if (process.platform !== 'darwin') return;
   const child = execFile(process.env.SHELL || '/bin/sh', ['-ilc', 'printf "<pip>%s</pip>" "$PATH"'], { timeout: 5000 }, (_error, stdout) => {
     const path = /<pip>(.+)<\/pip>/.exec(stdout)?.[1];
     if (path) process.env.PATH = path;

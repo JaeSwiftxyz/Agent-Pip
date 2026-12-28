@@ -26,16 +26,15 @@
   },
   "build": {
     "appId": "com.jaeswift.agent-pip",
-    "files": [
-      "desktop/main.js",
-      "src/**",
-      "public/**"
-    ],
-    "publish": null,
     "electronFuses": {
       "runAsNode": false,
       "enableNodeOptionsEnvironmentVariable": false,
       "enableNodeCliInspectArguments": false
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Development",
+      "artifactName": "Agent-Pip-${version}-linux-${arch}.${ext}"
     },
     "mac": {
       "target": "dmg",
@@ -44,6 +43,15 @@
       "icon": "desktop/icon.png",
       "identity": "-",
       "hardenedRuntime": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "publish": null,
+    "win": {
+      "target": "nsis",
+      "artifactName": "Agent-Pip-${version}-win-${arch}.${ext}"
     }
   }
 }
