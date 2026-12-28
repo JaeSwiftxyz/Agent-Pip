@@ -100,12 +100,13 @@
       return Array.isArray(args.argv) ? `${commandText(args.argv)}${args.background ? ' (in the background)' : ''}` : args.action ? [args.action.replace('_', ' '), args.x === undefined ? '' : `at ${args.x}, ${args.y}`, args.to_x === undefined ? '' : `to ${args.to_x}, ${args.to_y}`, args.text].filter(Boolean).join(' ') : args.id ? `Command ${args.id}` : [args.query, args.path, args.url].filter(Boolean).join(' in ');
     } catch { return call.function.arguments; }
   }
-  const openThinking = new Set();
-  function thinkingView(event) {
-    const box = element('details', 'tool-call thinking'), key = `${current.id} ${event.id}`;
-    box.open = openThinking.has(key);
-    box.addEventListener('toggle', () => { if (box.open) openThinking.add(key); else openThinking.delete(key); });
-    box.append(element('summary', 'tool-call-head', 'Thinking'), element('pre', '', event.text));
+  const opened = new Set();
+  /** A closed line that opens to show the rest, and stays open when the chat is drawn again. */
+  function foldedView(id, title, ...content) {
+    const box = element('details', 'tool-call thinking'), key = `${current.id} ${id}`;
+    box.open = opened.has(key);
+    box.addEventListener('toggle', () => { if (box.open) opened.add(key); else opened.delete(key); });
+    box.append(element('summary', 'tool-call-head', title), ...content);
     return box;
   }
   function imagesView(names) {
@@ -120,20 +121,21 @@
     article.append(meta, ...(message.text ? [element('p', '', message.text)] : []), ...(message.images?.length ? [imagesView(message.images)] : []));
     return article;
   }
-  function messageView(event) {
+  /** `calls` collects the box of each tool call, for its result to go in. */
+  function messageView(event, calls) {
     const message = event.data;
     const article = element('article', `message ${message.role}`);
     const meta = element('div', 'message-meta');
     meta.append(element('strong', '', message.role === 'user' ? 'You' : message.role === 'tool' ? 'Workshop' : 'Pip'));
     if (message.mode === 'plan') meta.append(element('span', '', 'Plan'));
     if (message.role === 'tool') meta.append(element('span', '', message.name || 'Tool result'));
-    article.append(meta, ...(event.text ? [thinkingView(event)] : []));
-    if (!message.images || message.content) article.append(message.role === 'assistant' && message.content ? markdownView(message.content) : element('p', '', message.content || (message.tool_calls?.length ? 'Using a tool…' : '')));
+    article.append(meta, ...(event.text ? [foldedView(event.id, 'Thinking', element('pre', '', event.text))] : []));
+    if (message.content) article.append(message.role === 'assistant' ? markdownView(message.content) : element('p', '', message.content));
     if (message.images) article.append(imagesView(message.images));
-    if (message.tool_calls) for (const call of message.tool_calls) {
-      const tool = element('div', 'tool-call');
-      tool.append(element('div', 'tool-call-head', call.function.name), element('pre', '', callSummary(call))); article.append(tool);
-    }
+    (message.tool_calls || []).forEach((call, index) => {
+      const summary = callSummary(call), tool = foldedView(`${event.id} ${index}`, [call.function.name, summary].filter(Boolean).join(' · '), ...(summary ? [element('pre', '', summary)] : []));
+      calls.set(call.id, tool); article.append(tool);
+    });
     return article;
   }
   function compactView(event) {
@@ -180,8 +182,8 @@
   }
   const liveView = element('article', 'message assistant progress');
   const liveParts = Object.fromEntries(['reasoning', 'text', 'tool', 'output'].map(name => {
-    const part = element('div', name === 'text' ? '' : 'tool-call'), body = element(name === 'text' ? 'div' : 'pre');
-    const head = element('div', 'tool-call-head', { reasoning: 'Thinking', output: 'Command output' }[name] || '');
+    const part = element(name === 'text' ? 'div' : 'details', name === 'text' ? '' : 'tool-call'), body = element(name === 'text' ? 'div' : 'pre');
+    const head = element('summary', 'tool-call-head', { reasoning: 'Thinking', output: 'Command output' }[name] || '');
     part.append(...(name === 'text' ? [body] : [head, body])); liveView.append(part);
     return [name, { part, head, body }];
   }));
@@ -237,7 +239,14 @@
     if (switched) { commands = []; renderCommands(); refreshCommands(); }
     if (key === rendered) return;
     rendered = key;
-    const views = session.events.filter(e => e.type === 'compact' || (e.type === 'message' && (e.data.content || e.data.tool_calls || e.data.images || e.text))).map(e => e.type === 'compact' ? compactView(e) : messageView(e));
+    const views = [], calls = new Map();
+    for (const e of session.events) {
+      if (e.type === 'compact') views.push(compactView(e));
+      if (e.type !== 'message' || !(e.data.content || e.data.tool_calls || e.data.images || e.text)) continue;
+      const call = e.data.role === 'tool' && calls.get(e.data.tool_call_id);
+      if (call) call.append(element('pre', '', e.data.content), ...(e.data.images ? [imagesView(e.data.images)] : []));
+      else views.push(messageView(e, calls));
+    }
     views.push(...questions.map(approvalView));
     if (!busy && session.events.findLast(e => e.type === 'done')?.text === 'limit') views.push(continueView());
     else if (!busy && !['idle', undefined].includes(session.events.findLast(e => e.type === 'activity')?.text)) views.push(continueView('This reply was cut short, probably because Pip was closed.'));
