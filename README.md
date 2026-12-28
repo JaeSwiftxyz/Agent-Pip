@@ -97,3 +97,7 @@ npm test
 ```
 
 See `docs/superpowers/2026-12-27-agent-pip-design.md` and `docs/superpowers/plans/2026-12-27-agent-pip.md` for design and scope.
+
+## Licence
+
+[MIT](LICENSE). Use, change and share Pip freely, as long as you keep the copyright notice.
