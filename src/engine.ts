@@ -20,6 +20,7 @@ const modes: Record<Mode, string> = {
   build: 'Mode: Build. You can change files and run commands.',
   plan: 'Mode: Plan. You can only read, list and search. You cannot change files or run commands. Work out what should be done and give a short, clear plan: what to change, where, and anything the user must decide. When they are happy with it they will press Build and ask you to go ahead.',
 };
+const chatOnly = 'You have no tools at the moment, so you cannot look at, change or run anything in the project. Say so if asked to, and work from what is in this conversation.';
 const compactRequest = `Write a summary that will replace the conversation above, so you can continue the work from it alone. Do not call tools, and do not mention this request. Cover: what the user asked for, quoting their requirements and preferences word for word; decisions made and why; files read or changed and what matters in them; commands run and their results; what any images showed; anything unresolved; and the next step. Leave out nothing the user would have to repeat.`;
 const STEP_LIMIT = 50;
 
@@ -74,14 +75,15 @@ export class AgentEngine {
       if (!reply.content.trim() || reply.tool_calls?.length) throw new Error('The model did not return a summary.');
       await record({ type: 'compact', text: reply.content, data: { from: cut } });
     };
-    let canRetryCompact = true, limited = false, instructed = `${system}\n\n${modes[options.mode || 'build']}`, model: Model;
-    const tools = options.mode === 'plan' ? planTools : toolDefinitions;
+    let canRetryCompact = true, limited = false, instructed = system, model: Model, tools = options.mode === 'plan' ? planTools : toolDefinitions;
     const ask = async (messages: Message[], onEvent: Parameters<Transport>[3]) => {
       const sent = await withImages(messages, model, name => this.store.readImage(name));
       return this.transport([{ role: 'system', content: instructed }, ...sent], tools, signal, onEvent, model.id);
     };
     try {
       model = await this.store.model();
+      if (model.chatOnly) tools = [];
+      instructed += `\n\n${model.chatOnly ? chatOnly : modes[options.mode || 'build']}`;
       const rules = await loadInstructions((await this.store.get(sessionId)).root, this.store.directory);
       if (rules.length) instructed += `\n\nThe user and the project left these instructions. Follow them.${rules.map(rule => `\n\nInstructions from: ${rule.path}\n${rule.text}`).join('')}`;
       await activity('tea');

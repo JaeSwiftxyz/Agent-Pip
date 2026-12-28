@@ -329,3 +329,11 @@ test('reports when it needs an answer, finishes or fails, but not when it is sto
   reply = 'wait'; const stopped = engine.prompt(session.id, 'Wait'); await new Promise(resolve => setTimeout(resolve, 30)); await engine.stop(session.id); await stopped;
   assert.deepEqual(news, ['command: Say hi', 'finished: Say hi', 'failed: Say hi']);
 });
+
+test('a chat-only model is given no tools and told so', async () => {
+  const sent: any[] = [];
+  const { store, session, engine } = await setup(async (messages: any[], tools: any[]) => { sent.push([messages[0].content, tools.length]); return { content: 'Hello.' }; });
+  await store.saveModel({ id: 'chat', name: 'Chat', images: 0, context: 128_000, private: true, chatOnly: true });
+  await engine.prompt(session.id, 'Hi', { mode: 'build' });
+  assert.equal(sent[0][1], 0); assert.match(sent[0][0], /no tools/); assert.doesNotMatch(sent[0][0], /Mode: Build/);
+});

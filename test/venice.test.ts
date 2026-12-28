@@ -67,14 +67,24 @@ test('checks a key with Venice before it is kept', async () => {
   await assert.rejects(checkKey('k', (async () => { throw new TypeError('fetch failed'); }) as any), /Could not reach Venice/);
 });
 
-test('lists only models Pip can work with', async () => {
+test('lists every model that is running, and marks the unusual ones', async () => {
   const model = (id: string, capabilities: object, more: object = {}) => ({ id, model_spec: { name: id.toUpperCase(), privacy: 'private', availableContextTokens: 128000, pricing: { input: { usd: 1 }, output: { usd: 2 } }, capabilities: { supportsFunctionCalling: true, ...capabilities }, ...more } });
   const data = [
     model('many', { supportsVision: true, supportsMultipleImages: true, maxImages: 5 }), model('one', { supportsVision: true, supportsMultipleImages: false }, { privacy: 'anonymized' }), model('blind', {}),
     model('toolless', { supportsFunctionCalling: false }), model('sealed', { supportsE2EE: true }), model('off', {}, { offline: true }), model('old', {}, { deprecation: { date: '2027-01-01' } }),
   ];
   const models = await listModels((async () => Response.json({ data })) as any);
-  assert.deepEqual(models.map(m => [m.id, m.images, m.private]), [['blind', 0, true], ['many', 5, true], ['one', 1, false]]);
+  assert.deepEqual(models.map(m => [m.id, m.images, m.private]), [['blind', 0, true], ['many', 5, true], ['old', 0, true], ['one', 1, false], ['sealed', 0, true], ['toolless', 0, true]]);
+  const find = (id: string) => models.find(m => m.id === id)!;
+  assert.equal(find('toolless').chatOnly, true); assert.equal(find('sealed').enclave, true); assert.equal(find('old').retires, '2027-01-01');
   assert.deepEqual(models[0], { id: 'blind', name: 'BLIND', images: 0, context: 128000, private: true, price: [1, 2] });
   await assert.rejects(listModels((async () => new Response('', { status: 500 })) as any), /500/);
+});
+
+test('leaves tools out of the request when there are none', async () => {
+  const key = process.env.VENICE_API_KEY; process.env.VENICE_API_KEY = 'k';
+  const bodies: any[] = [], answer = (async (_url: any, init: any) => { bodies.push(JSON.parse(init.body)); return responseFrom(['data: [DONE]\n\n']); }) as any;
+  try { for (const tools of [[], [{ type: 'function' }]]) await streamVenice([], tools, new AbortController().signal, () => {}, 'm', answer); }
+  finally { if (key === undefined) delete process.env.VENICE_API_KEY; else process.env.VENICE_API_KEY = key; }
+  assert.deepEqual(bodies.map(body => 'tools' in body), [false, true]);
 });

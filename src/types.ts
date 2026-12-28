@@ -18,8 +18,8 @@ export type Message = {
 
 export type Mode = 'plan' | 'build';
 
-/** `images` is how many the model accepts at once; `price` is US dollars per million tokens in and out. */
-export type Model = { id: string; name: string; images: number; context: number; private: boolean; price?: [number, number] };
+/** `images` is how many the model accepts at once; `price` is US dollars per million tokens in and out; `chatOnly` models cannot use tools; `enclave` ones run in secure hardware. */
+export type Model = { id: string; name: string; images: number; context: number; private: boolean; price?: [number, number]; chatOnly?: true; enclave?: true; retires?: string };
 
 export type SessionEvent = {
   id: number;

@@ -224,7 +224,7 @@
   async function attach(files) {
     const { name, images } = config.model;
     for (const file of files) {
-      if (!images) { window.pipRoom.toast(`${name} can’t see images. Choose another model at the top right.`); break; }
+      if (!images) { window.pipRoom.toast(`${name} can’t see images. Choose another model below the message box.`); break; }
       if (attached.length >= images) { window.pipRoom.toast(`${name} takes ${images} image${images === 1 ? '' : 's'} at most.`); break; }
       try {
         const bitmap = await createImageBitmap(file), scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
@@ -358,9 +358,9 @@
       const button = element('button', 'project-option'), chosen = model.id === config.model.id; button.type = 'button'; button.title = model.id;
       if (chosen) button.setAttribute('aria-current', 'true');
       const size = model.context >= 1e6 ? `${Math.round(model.context / 1e5) / 10}M` : `${Math.round(model.context / 1000)}k`;
-      button.append(element('strong', '', chosen ? `${model.name} · in use` : model.name), element('span', '', [model.private ? 'Private' : 'Anonymised', model.images ? 'sees images' : 'no images', `${size} context`, `$${model.price.map(price => Number(price.toFixed(2)) || price).join(' in, $')} out`].join(' · ')));
+      button.append(element('strong', '', chosen ? `${model.name} · in use` : model.name), element('span', '', [model.private ? model.enclave ? 'Private, secure hardware' : 'Private' : 'Anonymised', ...(model.chatOnly ? ['chat only'] : []), model.images ? 'sees images' : 'no images', `${size} context`, `$${model.price.map(price => Number(price.toFixed(2)) || price).join(' in, $')} out`, ...(model.retires ? [`ends ${new Date(model.retires).toLocaleDateString()}`] : [])].join(' · ')));
       button.addEventListener('click', async () => {
-        try { await api('/api/model', { method: 'POST', body: JSON.stringify({ id: model.id }) }); await showProvider(); $('#model-dialog').close(); $('#prompt').focus(); }
+        try { await api('/api/model', { method: 'POST', body: JSON.stringify({ id: model.id }) }); await showProvider(); $('#model-dialog').close(); $('#prompt').focus(); if (model.chatOnly) window.pipRoom.toast(`${model.name} can only chat. It can’t read, edit or run anything.`); }
         catch (error) { $('#model-error').textContent = error.message; }
       });
       return button;
@@ -372,7 +372,7 @@
     try { models = await api('/api/models'); renderModels(); $('#model-list [aria-current]')?.scrollIntoView({ block: 'center' }); }
     catch (error) { $('#model-error').textContent = error.message; }
   }
-  $('#model-search').addEventListener('input', renderModels);
+  $('#model-search').addEventListener('input', () => { renderModels(); $('#model-list').scrollTop = 0; });
   $('#provider').addEventListener('click', () => { if (!config.configured && config.canSaveKey) openKey(); else openModels(); });
   $('#change-key').addEventListener('click', () => { $('#model-dialog').close(); openKey(); });
   $('#key-form').addEventListener('submit', async event => {
