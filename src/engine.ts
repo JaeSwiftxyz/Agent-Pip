@@ -10,6 +10,7 @@ import type { Message, Mode, Model, Session } from './types.ts';
 type Transport = typeof streamVenice;
 type Approval = { id: string; kind: 'write' | 'command'; prepared: PreparedTool; diff?: string; settle: (allow: boolean) => void };
 type Options = { approveWrites?: boolean; approveCommands?: boolean; interactive?: boolean; images?: string[]; mode?: Mode };
+export type News = { sessionId: string; title: string; kind: 'write' | 'command' | 'finished' | 'paused' | 'failed' };
 type Run = { controller: AbortController; approvals: Map<string, Approval>; busy: Promise<void>; version: number; live: Live };
 // What Pip is doing right now, in memory only. Thinking is saved as the message event's text, outside the message, so it is never sent back to the model.
 type Live = { since: number; reasoning: string; text: string; tool: { name: string; arguments: string } | null; output: string; compacting: boolean };
@@ -26,6 +27,8 @@ export class AgentEngine {
   private runs = new Map<string, Run>();
   private store: SessionStore;
   private transport: Transport;
+  /** Told when the user may want to come back: an approval is waiting, or a reply ended by itself. */
+  onNews?: (news: News) => void;
   constructor(store: SessionStore, transport: Transport = streamVenice) { this.store = store; this.transport = transport; }
   isBusy(sessionId: string) { return this.runs.has(sessionId); }
   pendingApprovals(sessionId: string) {
@@ -56,6 +59,7 @@ export class AgentEngine {
   private async work(sessionId: string, text: string | null, run: Run, options: Options) {
     const { signal } = run.controller;
     const record = async (entry: Parameters<SessionStore['append']>[1]) => { await this.store.append(sessionId, entry); run.version++; };
+    const tell = async (kind: News['kind']) => { this.onNews?.({ sessionId, title: (await this.store.get(sessionId)).title, kind }); };
     const activity = (name: string) => record({ type: 'activity', text: name });
     const stopped = async () => {
       await record({ type: 'message', text: run.live.reasoning || undefined, data: { role: 'assistant', content: `${run.live.text ? `${run.live.text}\n` : ''}Response stopped by user.` } satisfies Message });
@@ -121,6 +125,7 @@ export class AgentEngine {
                 const decision = new Promise<boolean>(resolve => { approval.settle = resolve; });
                 run.approvals.set(id, approval);
                 await record({ type: 'permission', data: { id, kind: prepared.approval, tool: prepared.name, args: prepared.args, diff: prepared.diff } });
+                await tell(prepared.approval);
                 allowed = await decision;
                 run.approvals.delete(id);
                 await record({ type: 'approval', data: { id, allow: allowed }, text: allowed ? 'approved' : 'denied' });
@@ -151,6 +156,7 @@ export class AgentEngine {
       if (signal.aborted) await stopped();
       await record({ type: 'done', ...(limited && !signal.aborted ? { text: 'limit' } : {}) });
       await activity('idle');
+      if (!signal.aborted) await tell(limited ? 'paused' : 'finished');
       if (signal.aborted) {
         for (const approval of run.approvals.values()) approval.settle(false);
         run.approvals.clear();
@@ -160,6 +166,7 @@ export class AgentEngine {
       else await record({ type: 'error', text: error instanceof Error ? error.message : String(error) });
       await record({ type: 'done' });
       await activity('idle');
+      if (error.name !== 'AbortError') await tell('failed');
     }
   }
   async respond(approvalId: string, allow: boolean, always = false) {

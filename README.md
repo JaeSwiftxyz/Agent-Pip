@@ -10,7 +10,7 @@ node node_modules/electron/install.js
 npm run dist
 ```
 
-This builds `dist/Agent Pip-<version>-arm64.dmg` for Apple silicon. The app asks for a Venice key once and encrypts it with the Mac's keychain. It is not signed with an Apple developer certificate, so other Macs will warn before opening it. `npm run app` runs it without building. Windows and Linux builds are not ready yet.
+This builds `dist/Agent Pip-<version>-arm64.dmg` for Apple silicon. The app asks for a Venice key once and encrypts it with the Mac's keychain. It is not signed with an Apple developer certificate, so other Macs will warn before opening it. `npm run app` runs it without building. When its window is not in front, it notifies you if Pip needs an approval, finishes or hits a problem. Windows and Linux builds are not ready yet.
 
 ## Run in a browser
 

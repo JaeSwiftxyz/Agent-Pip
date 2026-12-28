@@ -166,6 +166,7 @@
   document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => { setMode(button.dataset.mode); $('#prompt').focus(); }));
   function renderSession(session) {
     const switched = session.id !== current?.id;
+    if (switched) history.replaceState(null, '', `#${session.id}`);
     current = session; busy = session.busy; if (switched || !busy) live = {};
     setMode(switched && session.messages.findLast(message => message.mode)?.mode || mode);
     $('#send').textContent = busy ? 'Stop' : 'Send ↗';
@@ -396,13 +397,15 @@
     } catch (error) { report(error); }
     finally { polling = false; }
   }
+  addEventListener('hashchange', () => openSession(location.hash.slice(1)));
   setInterval(poll, 150);
   (async () => {
     try {
       await showProvider();
       if (!config.configured) { if (config.canSaveKey) openKey(); else window.pipRoom.toast('Set VENICE_API_KEY where you start Agent Pip.'); }
       const sessions = await api('/api/sessions'); renderSessions(sessions);
-      if (sessions[0]) await openSession(sessions[0].id);
+      const wanted = sessions.find(session => session.id === location.hash.slice(1)) || sessions[0];
+      if (wanted) await openSession(wanted.id);
     } catch (error) { report(error); }
   })();
 })();

@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, Menu, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, dialog, Menu, Notification, safeStorage, shell } from 'electron';
 import { createServer } from '../src/server.ts';
 import { dataDirectory } from '../src/store.ts';
 import { checkKey } from '../src/venice.ts';
@@ -38,20 +38,41 @@ async function chooseFolder() {
 }
 const openOutside = url => { if (/^https?:/.test(url)) void shell.openExternal(url); };
 
-function openWindow() {
+const headlines = { write: 'Pip wants to edit a file', command: 'Pip wants to run a command', finished: 'Pip has finished', paused: 'Pip has paused', failed: 'Pip hit a problem' };
+const notices = new Map();
+function clearNotices() { for (const notice of notices.values()) notice.close(); notices.clear(); }
+function showWindow(sessionId) {
+  if (!window) return openWindow(sessionId);
+  if (window.isMinimized()) window.restore();
+  window.show(); window.focus();
+  const address = `http://127.0.0.1:${pip.port}/#${sessionId}`;
+  // Loading the address it already has would reload the page and lose a half-typed message.
+  if (sessionId && window.webContents.getURL() !== address) void window.loadURL(address);
+}
+function notify({ sessionId, title, kind }) {
+  if (window?.isFocused()) return;
+  notices.get(sessionId)?.close();
+  const notice = new Notification({ title: headlines[kind], body: title });
+  notice.on('click', () => { showWindow(sessionId); app.focus({ steal: true }); });
+  notice.on('failed', (_event, error) => { console.error('Notification refused:', error); app.dock?.bounce(); });
+  notices.set(sessionId, notice); notice.show();
+}
+
+function openWindow(sessionId = '') {
   const home = `http://127.0.0.1:${pip.port}`;
   window = new BrowserWindow({ width: 1120, height: 900, minWidth: 680, minHeight: 640, backgroundColor: '#181923', title: 'Agent Pip' });
   window.webContents.setWindowOpenHandler(({ url }) => { openOutside(url); return { action: 'deny' }; });
   window.webContents.on('will-navigate', (event, url) => { if (new URL(url).origin !== home) { event.preventDefault(); openOutside(url); } });
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, answer) => answer(false));
+  window.on('focus', clearNotices);
   window.on('closed', () => { window = undefined; });
-  void window.loadURL(home);
+  void window.loadURL(`${home}/#${sessionId}`);
 }
 
 app.setPath('userData', join(data, 'desktop'));
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => { if (window) { if (window.isMinimized()) window.restore(); window.focus(); } else if (pip) openWindow(); });
+  app.on('second-instance', () => { if (pip) showWindow(); });
   app.on('activate', () => { if (pip && !window) openWindow(); });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
   app.on('before-quit', event => {
@@ -64,6 +85,7 @@ else {
     Menu.setApplicationMenu(Menu.buildFromTemplate([...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []), { role: 'fileMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }]));
     usePathFromShell(); await loadKey();
     pip = await createServer({ port: 0, root: null, chooseFolder, saveKey });
+    pip.engine.onNews = notify;
     openWindow();
   }).catch(error => { dialog.showErrorBox('Agent Pip could not start', error.message); app.exit(1); });
 }

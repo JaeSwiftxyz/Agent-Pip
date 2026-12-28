@@ -313,3 +313,19 @@ test('plan mode cannot edit or run anything, even a command that is always allow
   assert.ok(sent[2].tools.includes('edit_file')); assert.match(sent[2].messages[0].content, /Mode: Build/);
   assert.ok((await readdir(root)).includes('made.txt'));
 });
+
+test('reports when it needs an answer, finishes or fails, but not when it is stopped', async () => {
+  let reply: any = { content: '', tool_calls: [call('run_command', { argv: ['/bin/echo', 'hi'] })] };
+  const transport = async (messages: any[], _tools: any, signal: AbortSignal) => {
+    if (reply === 'wait') return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+    if (reply instanceof Error) throw reply;
+    return messages.at(-1).role === 'user' ? reply : { content: 'Done.' };
+  };
+  const { session, engine } = await setup(transport);
+  const news: string[] = []; engine.onNews = item => { assert.equal(item.sessionId, session.id); news.push(`${item.kind}: ${item.title}`); };
+  const asked = engine.prompt(session.id, 'Say hi'); await waitFor(() => news.length === 1);
+  await engine.respond(engine.pendingApprovals(session.id)[0].id, true); await asked;
+  reply = new Error('No credit'); await engine.prompt(session.id, 'Again');
+  reply = 'wait'; const stopped = engine.prompt(session.id, 'Wait'); await new Promise(resolve => setTimeout(resolve, 30)); await engine.stop(session.id); await stopped;
+  assert.deepEqual(news, ['command: Say hi', 'finished: Say hi', 'failed: Say hi']);
+});
