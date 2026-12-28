@@ -1,6 +1,6 @@
 import type { AssistantMessage, Message, ToolCall } from './types.ts';
 
-export type VeniceEvent = { type: 'text'; text: string };
+export type VeniceEvent = { type: 'text' | 'reasoning'; text: string } | { type: 'tool'; name: string; arguments: string };
 
 export async function streamVenice(
   messages: Message[],
@@ -33,6 +33,8 @@ export async function streamVenice(
     if (!data || data === '[DONE]') return;
     const payload = JSON.parse(data);
     const delta = payload.choices?.[0]?.delta;
+    const reasoning = delta?.reasoning || delta?.reasoning_content;
+    if (typeof reasoning === 'string' && reasoning) onEvent({ type: 'reasoning', text: reasoning });
     if (typeof delta?.content === 'string' && delta.content) {
       content += delta.content;
       onEvent({ type: 'text', text: delta.content });
@@ -44,6 +46,7 @@ export async function streamVenice(
       if (part.function?.name) call.function.name += part.function.name;
       if (part.function?.arguments) call.function.arguments += part.function.arguments;
       calls.set(part.index, call);
+      onEvent({ type: 'tool', ...call.function });
     }
   };
   while (true) {

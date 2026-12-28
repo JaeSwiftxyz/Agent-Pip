@@ -57,9 +57,10 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         return json(response, 201, { ...await store.create(root), busy: false });
       }
       if (url.pathname === '/api/choose-folder' && request.method === 'POST') return json(response, 200, { root: await (options.chooseFolder || chooseFolderOnMac)() });
-      const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|stop|events))?$/);
+      const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|stop|events|live))?$/);
       if (match) {
         const id = match[1], action = match[2];
+        if (action === 'live' && request.method === 'GET') return json(response, 200, engine.live(id));
         const session = await store.get(id);
         if (!action && request.method === 'GET') return json(response, 200, { ...session, busy: engine.isBusy(id) });
         if (action === 'prompt' && request.method === 'POST') {

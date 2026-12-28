@@ -18,6 +18,10 @@ Diffs show changed lines with three lines of context instead of the whole file. 
 
 The server reports whether a session is busy; the page no longer guesses from event order. The composer names the running command and counts its seconds, and Send becomes Stop. Stop ends the whole reply, including the command's process group. Quitting the server stops running commands too.
 
+## Live progress
+
+While Pip works, the page asks `/api/sessions/:id/live` every 150 ms for what is happening now: reasoning, reply text, the tool call being written and command output. This lives in memory only. Finished messages are saved as before; reasoning is neither saved nor sent back to the model.
+
 ## Not included
 
-Undo, live command output, stopping one command while the reply continues, and removing folders from the recent list.
+Undo, stopping one command while the reply continues, and removing folders from the recent list.

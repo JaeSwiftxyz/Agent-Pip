@@ -115,3 +115,27 @@ test('stopAll ends running commands, including ones that ignore the first signal
   assert.equal(engine.isBusy(session.id), false);
   assert.throws(() => process.kill(pid, 0), /ESRCH/);
 });
+
+test('shows thinking, text, tool calls and command output while they happen, without saving the thinking', async () => {
+  let next!: () => void, turn = 0;
+  const step = () => new Promise<void>(resolve => { next = resolve; });
+  const transport = async (_m: unknown, _t: unknown, _s: AbortSignal, emit: Function) => {
+    if (++turn > 1) return { content: 'Done.' };
+    emit({ type: 'reasoning', text: 'Consider ' }); emit({ type: 'reasoning', text: 'tea.' }); await step();
+    emit({ type: 'text', text: 'Brewing.' }); emit({ type: 'tool', name: 'run_command', arguments: '{"argv":' }); await step();
+    return { content: 'Brewing.', tool_calls: [call('run_command', { argv: ['/bin/sh', '-c', 'echo steeping; sleep 0.4'] })] };
+  };
+  const { store, session, engine } = await setup(transport);
+  assert.deepEqual(engine.live(session.id), { busy: false });
+  const live = () => engine.live(session.id) as any;
+  const running = engine.prompt(session.id, 'Tea', { approveCommands: true });
+  await waitFor(() => live().reasoning === 'Consider tea.'); next();
+  await waitFor(() => live().tool);
+  assert.equal(live().text, 'Brewing.'); assert.deepEqual(live().tool, { name: 'run_command', arguments: '{"argv":' });
+  const version = live().version; next();
+  await waitFor(() => /steeping/.test(live().output ?? ''));
+  assert.ok(live().version > version); assert.equal(live().text, ''); assert.equal(live().tool, null);
+  await running;
+  assert.deepEqual(engine.live(session.id), { busy: false });
+  assert.doesNotMatch(JSON.stringify(await store.get(session.id)), /Consider/);
+});

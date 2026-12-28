@@ -30,7 +30,7 @@ The key stays in the Node server, not in browser code. A missing key is reported
 
 Tools are confined to the session's approved project root, including symlinks. Reads and searches do not prompt; every edit shows a diff before changing a file; commands run as an argv array, without a shell, with a timeout and the Venice key removed from the child environment. Command approval is still a real trust decision: the approved command runs with your user's normal privileges, so review its arguments. The one-shot CLI denies both categories unless explicitly allowed; the browser waits for your answer in its approval card.
 
-What Pip reads is sent to Venice, so choose a project folder rather than your home folder. **Changes** lists the edits Pip wrote in a session; files altered by an approved command are not tracked. **Stop** ends the reply and any command it started, and quitting the server does the same.
+What Pip reads is sent to Venice, so choose a project folder rather than your home folder. While Pip works, the chat shows its thinking, reply, tool calls and command output as they arrive; the thinking is not saved. **Changes** lists the edits Pip wrote in a session; files altered by an approved command are not tracked. **Stop** ends the reply and any command it started, and quitting the server does the same.
 
 Sessions are JSON in `~/Library/Application Support/agent-pip` unless `AGENT_PIP_DATA_DIR` overrides it. Session content includes prompts, replies, tool arguments and results; the Venice API key is not saved there. No remote service is run by Agent Pip, no automatic publishing or git push is performed, and the HTTP server binds to `127.0.0.1` only.
 

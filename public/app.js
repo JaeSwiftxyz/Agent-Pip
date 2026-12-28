@@ -1,6 +1,6 @@
 (() => {
   const $ = selector => document.querySelector(selector);
-  let current = null, lastEvent = 0, busy = false, rendered = '', defaultRoot = '';
+  let current = null, lastEvent = 0, busy = false, rendered = '', defaultRoot = '', live = {}, polling = false;
   const folderName = root => root.split('/').filter(Boolean).at(-1) || root;
   const commandText = argv => argv.map(part => /^[^\s"'\\]+$/.test(part) ? part : JSON.stringify(part)).join(' ');
   const report = error => window.pipRoom.toast(error.message);
@@ -73,24 +73,50 @@
     if (last?.type === 'permission') return 'Waiting for your answer';
     const request = last?.type === 'approval' && last.data.allow && session.events.find(e => e.type === 'permission' && e.data.id === last.data.id);
     if (request && request.data.kind === 'command') return `Running ${commandText(request.data.args.argv)} · ${Math.max(0, Math.round((Date.now() - Date.parse(last.createdAt)) / 1000))}s`;
-    return 'Pip is working…';
+    const waited = live.seconds ? ` · ${live.seconds}s` : '';
+    if (live.tool) return `Preparing ${live.tool.name}…${waited}`;
+    if (live.text) return 'Writing a reply…';
+    if (live.reasoning) return `Thinking…${waited}`;
+    return `Waiting for Venice…${waited}`;
+  }
+  const liveView = element('article', 'message assistant progress');
+  const liveParts = Object.fromEntries(['reasoning', 'text', 'tool', 'output'].map(name => {
+    const part = element('div', name === 'text' ? '' : 'tool-call'), body = element(name === 'text' ? 'p' : 'pre');
+    const head = element('div', 'tool-call-head', { reasoning: 'Thinking', output: 'Command output' }[name] || '');
+    part.append(...(name === 'text' ? [body] : [head, body])); liveView.append(part);
+    return [name, { part, head, body }];
+  }));
+  const atEnd = list => list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+  function renderLive() {
+    const list = $('#messages'), follow = atEnd(list);
+    // The arguments arrive as unfinished JSON, so this is a readable preview rather than a parsed value.
+    const preview = live.tool?.arguments.replaceAll('\\n', '\n').replaceAll('\\"', '"');
+    if (live.tool) liveParts.tool.head.textContent = `Preparing ${live.tool.name}`;
+    for (const [name, text] of Object.entries({ reasoning: live.reasoning, text: live.text, tool: preview, output: live.output })) {
+      const { part, body } = liveParts[name];
+      part.hidden = !text;
+      if (body.textContent !== (text || '')) { body.textContent = text || ''; body.scrollTop = body.scrollHeight; }
+    }
+    liveView.hidden = !busy || !(live.reasoning || live.text || live.tool || live.output);
+    $('#composer-hint').textContent = $('#composer-hint').title = statusText(current);
+    if (follow) list.scrollTop = list.scrollHeight;
   }
   const writes = session => Map.groupBy(session.events.filter(e => e.type === 'tool' && e.data.tool === 'write_file'), e => e.data.args.path);
   function renderSession(session) {
     const switched = session.id !== current?.id;
-    current = session; busy = session.busy;
+    current = session; busy = session.busy; if (switched || !busy) live = {};
     $('.send').textContent = busy ? 'Stop' : 'Send ↗';
-    $('#composer-hint').textContent = $('#composer-hint').title = statusText(session);
-    // Rebuilding on every poll would swallow clicks on the approval buttons.
+    renderLive();
+    // Rebuilding when nothing changed would swallow clicks on the approval buttons.
     const key = `${session.id} ${session.events.length} ${session.busy}`;
     if (key === rendered) return;
     rendered = key;
     const views = session.messages.filter(m => m.content || m.tool_calls).map(messageView);
     const resolved = new Set(session.events.filter(e => e.type === 'approval').map(e => e.data?.id));
     if (busy) views.push(...session.events.filter(e => e.type === 'permission' && !resolved.has(e.data?.id)).map(approvalView));
-    const list = $('#messages'), atEnd = switched || list.scrollHeight - list.scrollTop - list.clientHeight < 40;
-    list.replaceChildren(...views);
-    if (atEnd) list.scrollTop = list.scrollHeight;
+    const list = $('#messages'), follow = switched || atEnd(list);
+    list.replaceChildren(...views, liveView);
+    if (follow) list.scrollTop = list.scrollHeight;
     const files = writes(session).size;
     $('#changes').hidden = !files; $('#changes').textContent = `Changes (${files})`;
     $('.project-name').textContent = folderName(session.root); $('.project-name').title = session.root;
@@ -172,7 +198,20 @@
   $('#home').addEventListener('click', () => scrollTo({ top: 0, behavior: 'smooth' }));
   $('#search').addEventListener('click', () => { const query = prompt('Search your workshops'); if (query !== null) refreshSessions(query).catch(report); });
   $('#reset').addEventListener('click', () => { if (busy) { window.pipRoom.toast('Pip is still working. Stop the reply first.'); return; } window.pipRoom.setAction('idle'); window.pipRoom.toast('Rest time. Your session is unchanged.'); });
-  setInterval(() => { if (current && busy) loadEvents(); }, 700);
+  async function poll() {
+    if (!busy || polling) return;
+    polling = true;
+    const id = current.id;
+    try {
+      const state = await api(`/api/sessions/${id}/live`);
+      if (current.id !== id) return;
+      const changed = !state.busy || state.version !== live.version;
+      live = state;
+      if (changed) await loadEvents(); else renderLive();
+    } catch (error) { report(error); }
+    finally { polling = false; }
+  }
+  setInterval(poll, 150);
   (async () => {
     try {
       const config = await api('/api/config');

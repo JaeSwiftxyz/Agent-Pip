@@ -19,6 +19,7 @@ test('parses split SSE text and indexed tool-call deltas without duplication', a
     assert.equal(body.model, 'arlen-1');
     assert.equal(body.stream, true);
     return responseFrom([
+      'data: {"choices":[{"delta":{"reasoning":"Hmm"}}]}\n\n',
       'data: {"choices":[{"delta":{"content":"Hel"}}]}\n\nda',
       'ta: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"read_file","arguments":"{\\"path\\":\\"a"}}]}}]}\n\n',
       'data: {"choices":[{"delta":{"content":"lo","tool_calls":[{"index":0,"function":{"arguments":".txt\\"}"}}]}}]}\n\n',
@@ -31,6 +32,8 @@ test('parses split SSE text and indexed tool-call deltas without duplication', a
     assert.equal(result.content, 'Hello');
     assert.deepEqual(result.tool_calls, [{ id: 'call_1', type: 'function', function: { name: 'read_file', arguments: '{"path":"a.txt"}' } }]);
     assert.deepEqual(events.filter(e => e.type === 'text').map(e => e.text), ['Hel', 'lo']);
+    assert.deepEqual(events.filter(e => e.type === 'reasoning').map(e => e.text), ['Hmm']);
+    assert.deepEqual(events.filter(e => e.type === 'tool').at(-1), { type: 'tool', name: 'read_file', arguments: '{"path":"a.txt"}' });
   } finally { globalThis.fetch = original; }
 });
 

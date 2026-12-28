@@ -93,7 +93,7 @@ export async function prepareTool(call: ToolCall, root: string, signal = new Abo
   return prepared;
 }
 
-async function command(prepared: PreparedTool, signal: AbortSignal): Promise<string> {
+async function command(prepared: PreparedTool, signal: AbortSignal, onOutput: (text: string) => void): Promise<string> {
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (/^(VENICE_|.*(?:API_KEY|TOKEN|SECRET|PASSWORD|KEY|PAT|CREDENTIAL))/i.test(key) && !/^(PATH|XDG_|HOME|USER|SHELL|TERM)/i.test(key)) delete env[key];
   return new Promise(resolveResult => {
@@ -108,7 +108,7 @@ async function command(prepared: PreparedTool, signal: AbortSignal): Promise<str
     const timeout = setTimeout(() => { output += '\nCommand timed out.'; terminate(); }, Math.min(Math.max(Number(prepared.args.timeoutMs) || 120_000, 1), 600_000));
     const abort = () => { output += '\nCommand cancelled.'; terminate(); };
     signal.addEventListener('abort', abort, { once: true });
-    const append = (data: Buffer) => { if (output.length < 100_000) output += data.toString(); };
+    const append = (data: Buffer) => { if (output.length < 100_000) output += data.toString(); onOutput(data.toString()); };
     child.stdout.on('data', append); child.stderr.on('data', append);
     let code: number | null = null;
     const finish = () => {
@@ -121,7 +121,7 @@ async function command(prepared: PreparedTool, signal: AbortSignal): Promise<str
   });
 }
 
-export async function executePrepared(prepared: PreparedTool, signal: AbortSignal): Promise<ToolResult> {
+export async function executePrepared(prepared: PreparedTool, signal: AbortSignal, onOutput: (text: string) => void = () => {}): Promise<ToolResult> {
   if (signal.aborted) throw signal.reason;
   const { name, args, root } = prepared;
   if (name === 'read_file') {
@@ -150,6 +150,6 @@ export async function executePrepared(prepared: PreparedTool, signal: AbortSigna
     await rename(temporary, path);
     return { content: `Wrote ${relative(root, path)}.`, activity: 'build' };
   }
-  if (name === 'run_command') return { content: await command(prepared, signal), activity: 'test' };
+  if (name === 'run_command') return { content: await command(prepared, signal, onOutput), activity: 'test' };
   return { content: `Unknown tool: ${name}`, activity: 'read' };
 }

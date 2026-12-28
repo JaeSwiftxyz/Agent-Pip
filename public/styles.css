@@ -9,7 +9,7 @@
     .brand h1{margin:0;font-size:16px;font-weight:600;white-space:nowrap}.brand p{margin:0;font-size:11px;color:var(--muted);white-space:nowrap}
     .app-body{display:grid;grid-template:minmax(0,1fr)/218px minmax(0,1fr);flex:1;min-height:0}
     .session-rail{display:flex;flex-direction:column;min-height:0;padding:14px 12px;background:#1d1e27;border-right:1px solid var(--line)}
-    .session-list{flex:1;min-height:0;overflow:auto;display:grid;align-content:start;gap:3px}
+    .session-list{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:3px}
     .rail-footer{border-top:1px solid var(--line);padding:14px 10px 0;color:#a39790;font-size:11px;display:flex;align-items:center;gap:8px}
     .workspace{display:flex;flex-direction:column;gap:8px;width:100%;max-width:calc(max(100dvh,600px)*.96 + 44px);min-height:0;margin:0 auto;padding:10px 22px 12px}
     .left{flex:none;display:flex;flex-direction:column;gap:8px}
@@ -26,6 +26,7 @@
     .composer textarea{display:block;width:100%;height:42px;resize:none;border:0;background:transparent;color:var(--cream);font-size:12px;line-height:1.5}.composer-box:focus-within{border-color:var(--gold)}.composer textarea:focus-visible{outline:0}
     .composer-bottom{gap:12px}.composer-hint{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:#b4a89d}.footer-note{margin:3px 0 0;font-size:10px;color:#9c918c;text-align:center}
     .tool-call pre{overflow-wrap:anywhere}.tool-call pre span{display:block}
+    [hidden]{display:none!important}.progress .tool-call{margin:0 0 10px}.progress .tool-call pre{max-height:130px;overflow:auto}
     dialog{width:min(560px,calc(100vw - 32px));max-height:min(720px,calc(100dvh - 48px));overflow:auto;padding:18px 20px;border:1px solid #6b574b;border-radius:7px;background:var(--panel);color:var(--cream)}dialog::backdrop{background:#0e0f17b3}
     #changes-dialog{width:min(860px,calc(100vw - 32px))}.dialog-head{display:flex;align-items:center;justify-content:space-between}.dialog-head h2{margin:0;font-size:16px;font-weight:600}.dialog-head .rail-button{width:auto;padding:4px 10px}
     dialog p{margin:8px 0 14px;color:var(--muted);font-size:12px}

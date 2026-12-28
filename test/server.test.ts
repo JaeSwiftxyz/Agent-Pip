@@ -126,6 +126,8 @@ test('reports a session as busy only while Pip is working', async () => {
     assert.equal(await busy(), false);
     await post(`${base}/api/sessions/${session.id}/prompt`, { text: 'Hello' });
     assert.equal(await busy(), true);
+    const live = await (await fetch(`${base}/api/sessions/${session.id}/live`)).json();
+    assert.equal(live.busy, true); assert.equal(live.reasoning, '');
     await until(() => finish); finish();
     await until(async () => !(await busy()));
   } finally { await app.close(); }
