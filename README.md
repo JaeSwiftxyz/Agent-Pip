@@ -5,15 +5,17 @@
 > [!WARNING]
 > **Extremely early alpha.** Agent Pip may not work properly, or at all, at times. He is being actively developed, so expect things to break and change. He can edit files and run commands on your computer: use him on projects you have backed up, and read what he asks before you allow it.
 
-A cosy coding agent for your Mac: a ginger cat in a rainy pixel workshop who reads your project, edits files, runs commands and looks things up, asking before anything risky. He thinks through [Venice](https://venice.ai), so you need a Venice API key.
+A cosy coding agent for your computer: a ginger cat in a rainy pixel workshop who reads your project, edits files, runs commands and looks things up, asking before anything risky. He thinks through [Venice](https://venice.ai), so you need a Venice API key. There is a Mac app and a Linux app for now; Windows is still to come.
 
 ## Download
 
-Get the latest Mac app from [Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases). It needs a Mac with Apple silicon (M1 or newer) and macOS 13 or later. Open the `.dmg` and drag Agent Pip to Applications.
+Get the latest app from [Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases).
 
-It is not signed with an Apple developer certificate, so macOS will block it the first time. Try to open it once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**. On first run, paste a Venice API key; it is encrypted and stays on your Mac.
+**Mac:** needs Apple silicon (M1 or newer) and macOS 13 or later. Open the `.dmg` and drag Agent Pip to Applications. It is not signed with an Apple developer certificate, so macOS will block it the first time. Try to open it once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**. Your Venice key is encrypted with your Mac's keychain and stays on your Mac.
 
-## Build the Mac app
+**Linux:** an `.AppImage` for x86-64. Make it executable (`chmod +x Agent-Pip-*.AppImage`) and run it; Ubuntu may need `libfuse2` first. It has only been checked by starting it on a test machine, not tried for real yet, so treat it as untested. On Linux the Venice key is saved in a plain file only your user can read, in `~/.local/share/agent-pip/venice-key.txt`, rather than encrypted.
+
+## Build the app
 
 ```sh
 npm ci --ignore-scripts
@@ -21,11 +23,11 @@ node node_modules/electron/install.js
 npm run dist
 ```
 
-This builds `dist/Agent-Pip-<version>-arm64.dmg` for Apple silicon. The app asks for a Venice key once and encrypts it with the Mac's keychain. `npm run app` runs it without building. When its window is not in front, it notifies you if Pip needs an approval, finishes or hits a problem. Windows and Linux builds are not ready yet.
+This builds `dist/Agent-Pip-<version>-arm64.dmg` for Apple silicon. The app asks for a Venice key once and encrypts it with the Mac's keychain. `npm run app` runs it without building. When its window is not in front, it notifies you if Pip needs an approval, finishes or hits a problem. `npm run dist -- --linux` builds the Linux `.AppImage`. Pushing a tag that begins with `v` has GitHub build both on its own machines and add them to the release; Windows is left out for now because its tests hang there.
 
 ## Run in a browser
 
-Requires Node 24.24 or newer. Nothing needs installing for this; the npm packages are only for the Mac app.
+Requires Node 24.24 or newer. Nothing needs installing for this; the npm packages are only for the desktop app.
 
 ```sh
 export VENICE_API_KEY='…'
@@ -86,7 +88,7 @@ Tools are confined to the session's approved project root, including symlinks. R
 
 What Pip reads is sent to Venice, so choose a project folder rather than your home folder. While Pip works, the chat shows its thinking, reply, tool calls and command output as they arrive. Thinking is saved with the session, collapsed above each reply, and is not sent back to the model. At about 150,000 tokens, or sooner on a smaller model, Pip compacts the conversation: he works from a summary plus your recent messages, while the full chat stays visible. **Compact** does it sooner. A reply pauses after 50 steps and offers **Continue**. **Changes** lists the edits Pip wrote in a session; files altered by an approved command are not tracked. **Undo** takes back the latest edit to a file, unless the file has changed since; the earlier contents are kept in `backups` beside the sessions. **Stop** ends the reply and any command it started, and quitting the server does the same.
 
-Sessions are JSON in `~/Library/Application Support/agent-pip` unless `AGENT_PIP_DATA_DIR` overrides it. Session content includes prompts, replies, tool arguments and results; the Venice API key is not saved there. No remote service is run by Agent Pip, no automatic publishing or git push is performed, and the HTTP server binds to `127.0.0.1` only.
+Sessions are JSON in `~/Library/Application Support/agent-pip` on a Mac or `~/.local/share/agent-pip` on Linux, unless `AGENT_PIP_DATA_DIR` overrides it. Session content includes prompts, replies, tool arguments and results; the Venice API key is not saved there. No remote service is run by Agent Pip, no automatic publishing or git push is performed, and the HTTP server binds to `127.0.0.1` only.
 
 ## Art and tests
 
