@@ -94,6 +94,22 @@ async function search(root: string, query: string) {
   await visit(root); return results.join('\n') || 'No matches.';
 }
 
+/** Files and folders whose path contains the query, best match first. Folders end in a slash. */
+export async function findFiles(root: string, query: string) {
+  const found: string[] = [], folders = [''], needle = query.toLowerCase();
+  for (const folder of folders) {
+    // shortcut: looks at the first 20,000 paths, nearest folders first; keep an index if bigger projects miss files.
+    if (found.length >= 20_000) break;
+    for (const entry of await readdir(resolve(root, folder), { withFileTypes: true }).catch(() => [])) {
+      if (['.git', 'node_modules', '.DS_Store'].includes(entry.name)) continue;
+      if (entry.isDirectory()) { folders.push(`${folder}${entry.name}/`); found.push(`${folder}${entry.name}/`); }
+      else if (entry.isFile()) found.push(folder + entry.name);
+    }
+  }
+  const rank = (path: string) => { const name = path.toLowerCase().split('/').filter(Boolean).at(-1)!; return name.startsWith(needle) ? 0 : name.includes(needle) ? 1 : 2; };
+  return found.filter(path => path.toLowerCase().includes(needle)).sort((a, b) => rank(a) - rank(b) || a.length - b.length || a.localeCompare(b)).slice(0, 8);
+}
+
 export async function prepareTool(call: ToolCall, root: string, signal = new AbortController().signal): Promise<PreparedTool> {
   if (signal.aborted) throw signal.reason;
   let args: any;

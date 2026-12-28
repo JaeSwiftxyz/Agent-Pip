@@ -2,9 +2,18 @@
 
 # Agent Pip
 
-A cosy coding agent for your Mac: a ginger cat in a rainy pixel workshop who reads your project, edits files, runs commands and looks things up, asking before anything risky. He thinks through [Venice](https://venice.ai), so you need a Venice API key. This is an early version.
+> [!WARNING]
+> **Extremely early alpha.** Agent Pip may not work properly, or at all, at times. He is being actively developed, so expect things to break and change. He can edit files and run commands on your computer: use him on projects you have backed up, and read what he asks before you allow it.
 
-## Mac app
+A cosy coding agent for your Mac: a ginger cat in a rainy pixel workshop who reads your project, edits files, runs commands and looks things up, asking before anything risky. He thinks through [Venice](https://venice.ai), so you need a Venice API key.
+
+## Download
+
+Get the latest Mac app from [Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases). It needs a Mac with Apple silicon (M1 or newer) and macOS 13 or later. Open the `.dmg` and drag Agent Pip to Applications.
+
+It is not signed with an Apple developer certificate, so macOS will block it the first time. Try to open it once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**. On first run, paste a Venice API key; it is encrypted and stays on your Mac.
+
+## Build the Mac app
 
 ```sh
 npm ci --ignore-scripts
@@ -12,7 +21,7 @@ node node_modules/electron/install.js
 npm run dist
 ```
 
-This builds `dist/Agent Pip-<version>-arm64.dmg` for Apple silicon. The app asks for a Venice key once and encrypts it with the Mac's keychain. It is not signed with an Apple developer certificate, so other Macs will warn before opening it. `npm run app` runs it without building. When its window is not in front, it notifies you if Pip needs an approval, finishes or hits a problem. Windows and Linux builds are not ready yet.
+This builds `dist/Agent-Pip-<version>-arm64.dmg` for Apple silicon. The app asks for a Venice key once and encrypts it with the Mac's keychain. `npm run app` runs it without building. When its window is not in front, it notifies you if Pip needs an approval, finishes or hits a problem. Windows and Linux builds are not ready yet.
 
 ## Run in a browser
 
@@ -36,6 +45,10 @@ The key stays in the Node server, not in browser code. A missing key is reported
 ```
 
 `--approve-writes` and `--approve-commands` explicitly allow those actions. Without either flag, those approvals are **denied** in the one-shot CLI. Replies go to stdout; workshop activity and errors go to stderr. An interactive command line, MCP, plugins and providers other than Venice are not included.
+
+## In the chat
+
+Type `@` to point Pip at a file or folder in the project. The session list shows which sessions are **Working…** and which are **Waiting for you**. The price above the chat is what Venice reports charging for that session, including web access. A reply you stop part-way is not counted, because Venice only gives the price at the end.
 
 ## Plan and Build
 

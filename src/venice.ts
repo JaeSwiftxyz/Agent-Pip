@@ -1,6 +1,6 @@
-import type { AssistantMessage, Model, ToolCall } from './types.ts';
+import type { AssistantMessage, Cost, Model, ToolCall } from './types.ts';
 
-export type VeniceEvent = { type: 'text' | 'reasoning'; text: string } | { type: 'tool'; name: string; arguments: string };
+export type VeniceEvent = { type: 'text' | 'reasoning'; text: string } | { type: 'tool'; name: string; arguments: string } | { type: 'cost' } & Cost;
 
 export const DEFAULT_MODEL: Model = { id: 'arlen-1', name: 'Arlen', images: 10, context: 1_000_000, private: true };
 
@@ -32,7 +32,8 @@ function veniceKey() {
   return key;
 }
 
-/** Searches the web or reads one page through Venice. Each call costs $0.01. */
+export const WEB_COST: Cost = { usd: 0.01, diem: 0 };
+/** Searches the web or reads one page through Venice, for WEB_COST a call. */
 export async function askWeb(action: 'search' | 'scrape', request: object, signal: AbortSignal) {
   const response = await fetch(`https://api.venice.ai/api/v1/augment/${action}`, {
     method: 'POST',
@@ -57,7 +58,7 @@ export async function streamVenice(
   const response = await fetchImpl('https://api.venice.ai/api/v1/chat/completions', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, messages, ...(tools.length ? { tools } : {}), stream: true }),
+    body: JSON.stringify({ model, messages, ...(tools.length ? { tools } : {}), stream: true, stream_options: { include_usage: true } }),
     signal,
   });
   if (!response.ok) {
@@ -74,6 +75,7 @@ export async function streamVenice(
     const data = block.split('\n').filter(line => line.startsWith('data:')).map(line => line.slice(5).trim()).join('\n');
     if (!data || data === '[DONE]') return;
     const payload = JSON.parse(data);
+    if (payload.cost) onEvent({ type: 'cost', usd: payload.cost.usd || 0, diem: payload.cost.diem || 0 });
     const delta = payload.choices?.[0]?.delta;
     const reasoning = delta?.reasoning || delta?.reasoning_content;
     if (typeof reasoning === 'string' && reasoning) onEvent({ type: 'reasoning', text: reasoning });

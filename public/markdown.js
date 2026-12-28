@@ -36,6 +36,9 @@
     const heading = line => /^#{1,6}\s+(.*)$/.exec(line ?? '');
     const rule = line => /^\s*([-*_])(\s*\1){2,}\s*$/.test(line ?? '');
     const plain = line => line?.trim() && !rule(line) && !bullet(line) && !fence(line) && !heading(line);
+    const cells = line => line.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map(cell => cell.trim().replaceAll('\\|', '|'));
+    // A table is a row of headings above a row of dashes with as many columns.
+    const table = i => lines[i]?.includes('|') && lines[i + 1]?.includes('|') && cells(lines[i + 1]).every(cell => /^:?-+:?$/.test(cell)) && cells(lines[i]).length === cells(lines[i + 1]).length;
     for (let i = 0; i < lines.length;) {
       const line = lines[i], open = fence(line);
       if (!line.trim()) i++;
@@ -50,14 +53,18 @@
         while (i < lines.length) {
           const match = bullet(lines[i]);
           if (match && !rule(lines[i])) entries.push({ indent: match[1].length, ordered: Boolean(match[3]), start: Number(match[3] || 1), text: match[4] });
-          else if (plain(lines[i])) entries.at(-1).text += `\n${lines[i].trim()}`;
+          else if (plain(lines[i]) && !table(i)) entries.at(-1).text += `\n${lines[i].trim()}`;
           else if (lines[i].trim() || !bullet(lines[i + 1])) break;
           i++;
         }
         blocks.push(...nest(entries));
+      } else if (table(i)) {
+        const head = cells(lines[i]), align = cells(lines[i + 1]).map(cell => cell.endsWith(':') ? cell.startsWith(':') ? 'center' : 'right' : 'left'), rows = [];
+        for (i += 2; plain(lines[i]); i++) { const row = cells(lines[i]); rows.push(head.map((_, column) => inline(row[column] || ''))); }
+        blocks.push({ type: 'table', align, head: head.map(inline), rows });
       } else {
         const text = [];
-        while (plain(lines[i])) text.push(lines[i++]);
+        while (plain(lines[i]) && !table(i)) text.push(lines[i++]);
         blocks.push({ type: 'paragraph', children: inline(text.join('\n')) });
       }
     }

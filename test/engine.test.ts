@@ -481,3 +481,14 @@ test('stopping the reply while a background command starts ends it too', async (
   await engine.stop(session.id); await running;
   assert.equal(engine.commands(session.id).running().length, 0); assert.match((await store.get(session.id)).messages.at(-1)!.content, /stopped/i);
 });
+
+test('adds up what every request in a session cost, and shows which sessions need the user', async t => {
+  process.env.VENICE_API_KEY = 'test-key'; t.mock.method(globalThis, 'fetch', async () => Response.json({ results: [] }));
+  const calls = [call('web_search', { query: 'tea' }), call('run_command', { argv: ['/bin/echo'] })];
+  const { store, session, engine } = await setup(async (messages: any[], _tools: any, _signal: any, emit: Function) => { emit({ type: 'cost', usd: 0.25, diem: 0.5 }); return messages.at(-1).role === 'user' ? { content: '', tool_calls: calls } : { content: 'Done.' }; });
+  assert.deepEqual(engine.states(), {});
+  const running = engine.prompt(session.id, 'Go'); assert.deepEqual(engine.states(), { [session.id]: 'working' });
+  await waitFor(() => engine.pendingApprovals(session.id).length === 1); assert.deepEqual(engine.states(), { [session.id]: 'waiting' });
+  await engine.respond(engine.pendingApprovals(session.id)[0].id, true); await running;
+  assert.deepEqual((await store.get(session.id)).cost, { usd: 0.51, diem: 1 }); assert.deepEqual(engine.states(), {});
+});

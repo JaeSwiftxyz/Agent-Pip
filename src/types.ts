@@ -21,6 +21,9 @@ export type Mode = 'plan' | 'build';
 /** `images` is how many the model accepts at once; `price` is US dollars per million tokens in and out; `chatOnly` models cannot use tools; `enclave` ones run in secure hardware. */
 export type Model = { id: string; name: string; images: number; context: number; private: boolean; price?: [number, number]; chatOnly?: true; enclave?: true; retires?: string };
 
+/** What Venice charged, in US dollars and in Diem credits. */
+export type Cost = { usd: number; diem: number };
+
 export type SessionEvent = {
   id: number;
   type: 'text' | 'activity' | 'tool' | 'permission' | 'approval' | 'done' | 'error' | 'message' | 'compact' | 'undo';
@@ -39,6 +42,7 @@ export type Session = {
   events: SessionEvent[];
   /** Edits are written without asking. */
   autoEdits?: boolean;
+  cost?: Cost;
 };
 
 export type AssistantMessage = { content: string; tool_calls?: ToolCall[] };

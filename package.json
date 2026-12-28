@@ -1,7 +1,7 @@
 {
   "name": "agent-pip",
   "productName": "Agent Pip",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "A cosy local coding companion",
   "author": "Jae",
   "private": true,
@@ -38,6 +38,7 @@
     },
     "mac": {
       "target": "dmg",
+      "artifactName": "Agent-Pip-${version}-${arch}.${ext}",
       "category": "public.app-category.developer-tools",
       "icon": "desktop/icon.png",
       "identity": "-",

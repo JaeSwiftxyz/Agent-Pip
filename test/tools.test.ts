@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, realpath, symlink, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { prepareTool, executePrepared, runsTests, toolDefinitions } from '../src/tools.ts';
+import { prepareTool, executePrepared, findFiles, runsTests, toolDefinitions } from '../src/tools.ts';
 import { createDiff } from '../src/diff.ts';
 
 async function project() {
@@ -170,4 +170,11 @@ test('refuses to edit text that is not UTF-8 rather than damaging it', async () 
 test('recognises commands that run tests', () => {
   for (const command of ['npm test', 'npm run test:unit', 'node --test', 'cargo test', 'python3 -m pytest -q', 'npx vitest run', '/usr/local/bin/pytest']) assert.equal(runsTests(command.split(' ')), true, command);
   for (const command of ['ls test', 'cat test/a.ts', 'npm install jest', 'npm run build', 'git commit -m test', 'node scripts/test.js']) assert.equal(runsTests(command.split(' ')), false, command);
+});
+
+test('finds files by name first, without git internals, dependencies or links', async () => {
+  const { root } = await project();
+  await mkdir(join(root, 'node_modules')); await writeFile(join(root, 'node_modules', 'code.js'), ''); await mkdir(join(root, 'code')); await writeFile(join(root, 'code', 'z.ts'), '');
+  assert.deepEqual(await findFiles(root, 'CODE'), ['code/', 'src/code.ts', 'code/z.ts']);
+  assert.deepEqual(await findFiles(root, 'link'), []); assert.ok((await findFiles(root, '')).includes('a file.txt'));
 });

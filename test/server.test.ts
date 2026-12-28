@@ -268,3 +268,12 @@ test('lists background commands, ends them, and ends them when the session is de
     assert.equal((await post(`${url}/delete`, {})).status, 200); assert.equal(commands.running().length, 0);
   } finally { await app.close(); }
 });
+
+test('suggests project files and reports session states', async () => {
+  const { app, base, root } = await setup();
+  try {
+    await writeFile(join(root, 'tea list.md'), ''); const session = await (await post(`${base}/api/sessions`, { root })).json();
+    assert.deepEqual(await (await fetch(`${base}/api/sessions/${session.id}/files?query=tea%20l`)).json(), ['tea list.md']);
+    assert.deepEqual(await (await fetch(`${base}/api/states`)).json(), {});
+  } finally { await app.close(); }
+});

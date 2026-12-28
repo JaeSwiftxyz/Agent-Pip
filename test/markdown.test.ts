@@ -34,3 +34,12 @@ test('nests lists and keeps their numbering', () => {
   assert.deepEqual(list.items[1].children, [text('two\nmore')]);
   assert.equal(code.type, 'code'); assert.equal(rest.start, 3);
 });
+
+test('parses tables, including one straight after text or a list', () => {
+  const [intro, table, after] = parse('Prices:\n| Name | Cost |\n|:--|--:|\n| `a\\|b` | **2** |\n| short |\n\nDone | really');
+  assert.deepEqual(intro.children, [text('Prices:')]); assert.deepEqual(table.align, ['left', 'right']); assert.deepEqual(table.head, [[text('Name')], [text('Cost')]]);
+  assert.deepEqual(table.rows, [[[{ type: 'code', text: 'a|b' }], [{ type: 'strong', children: [text('2')] }]], [[text('short')], []]]);
+  assert.equal(after.type, 'paragraph');
+  assert.deepEqual(parse('- one\na | b\n--- | :-:\n1 | 2').map((block: any) => block.type), ['list', 'table']);
+  assert.deepEqual(parse('a | b\nnot a table').map((block: any) => block.type), ['paragraph']);
+});

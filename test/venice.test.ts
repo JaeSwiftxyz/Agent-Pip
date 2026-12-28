@@ -23,6 +23,7 @@ test('parses split SSE text and indexed tool-call deltas without duplication', a
       'data: {"choices":[{"delta":{"content":"Hel"}}]}\n\nda',
       'ta: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"read_file","arguments":"{\\"path\\":\\"a"}}]}}]}\n\n',
       'data: {"choices":[{"delta":{"content":"lo","tool_calls":[{"index":0,"function":{"arguments":".txt\\"}"}}]}}]}\n\n',
+      'data: {"choices":[],"cost":{"usd":0.002,"diem":0}}\n\n',
       'data: [DONE]\n\n',
     ]);
   };
@@ -30,6 +31,7 @@ test('parses split SSE text and indexed tool-call deltas without duplication', a
     const events: unknown[] = [];
     const result = await streamVenice([{ role: 'user', content: 'Hello' }], [], new AbortController().signal, event => events.push(event));
     assert.equal(result.content, 'Hello');
+    assert.deepEqual(events.at(-1), { type: 'cost', usd: 0.002, diem: 0 });
     assert.deepEqual(result.tool_calls, [{ id: 'call_1', type: 'function', function: { name: 'read_file', arguments: '{"path":"a.txt"}' } }]);
     assert.deepEqual(events.filter(e => e.type === 'text').map(e => e.text), ['Hel', 'lo']);
     assert.deepEqual(events.filter(e => e.type === 'reasoning').map(e => e.text), ['Hmm']);

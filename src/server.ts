@@ -8,6 +8,7 @@ import { contextOf } from './context.ts';
 import { AgentEngine } from './engine.ts';
 import { loadInstructions } from './instructions.ts';
 import { SessionStore } from './store.ts';
+import { findFiles } from './tools.ts';
 import type { Model, Session } from './types.ts';
 import { listModels } from './venice.ts';
 
@@ -89,6 +90,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         if (typeof key !== 'string' || !key.trim()) return json(response, 400, { error: 'Paste a Venice API key.' });
         await options.saveKey(key.trim()); return json(response, 200, { ok: true });
       }
+      if (url.pathname === '/api/states' && request.method === 'GET') return json(response, 200, engine.states());
       if (url.pathname === '/api/sessions' && request.method === 'GET') return json(response, 200, await store.list(url.searchParams.get('query') || ''));
       if (url.pathname === '/api/sessions' && request.method === 'POST') {
         const data = await body(request);
@@ -97,7 +99,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         return json(response, 201, await describe(await store.create(root)));
       }
       if (url.pathname === '/api/choose-folder' && request.method === 'POST') return json(response, 200, { root: await (options.chooseFolder || chooseFolderOnMac)() });
-      const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|compact|undo|disallow|withdraw|rename|auto-edits|commands|end-command|delete|stop|events|live))?$/);
+      const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|compact|undo|disallow|withdraw|rename|auto-edits|commands|files|end-command|delete|stop|events|live))?$/);
       if (match) {
         const id = match[1], action = match[2];
         if (action === 'live' && request.method === 'GET') return json(response, 200, engine.live(id));
@@ -127,6 +129,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
           if (!Array.isArray(argv)) return json(response, 400, { error: 'Argv must be a list.' });
           await store.disallowCommand(session.root, argv); return json(response, 200, { ok: true });
         }
+        if (action === 'files' && request.method === 'GET') return json(response, 200, await findFiles(session.root, url.searchParams.get('query') || ''));
         if (action === 'commands' && request.method === 'GET') return json(response, 200, engine.commands(id).list());
         if (action === 'end-command' && request.method === 'POST') { await engine.commands(id).stop((await body(request)).id, 'Stopped by the user'); return json(response, 200, { ok: true }); }
         if (action === 'withdraw' && request.method === 'POST') return json(response, 200, engine.withdraw(id, (await body(request)).id));

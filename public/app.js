@@ -21,13 +21,26 @@
     for (const session of sessions) {
       const button = element('button', `session${session.id === current?.id ? ' active' : ''}`);
       button.type = 'button'; button.dataset.id = session.id;
-      button.append(element('strong', '', session.title), element('span', '', `${folderName(session.root)} · ${new Date(session.updatedAt).toLocaleDateString()}`));
+      const about = element('span'); about.dataset.about = `${folderName(session.root)} · ${new Date(session.updatedAt).toLocaleDateString()}`;
+      button.append(element('strong', '', session.title), about);
       button.addEventListener('click', () => openSession(session.id));
       const row = element('div', 'session-row'), options = element('button', 'session-options', '⋯'); options.type = 'button';
       options.title = 'Rename or delete'; options.setAttribute('aria-label', `Rename or delete ${session.title}`);
       options.addEventListener('click', () => openSessionOptions(session)); row.append(button, options); list.append(row);
     }
     if (!sessions.length) list.append(element('span', 'rail-label', 'No workshops found.'));
+    renderStates();
+  }
+  let states = {};
+  function renderStates() {
+    document.querySelectorAll('.session').forEach(button => {
+      const about = button.querySelector('[data-about]'), state = states[button.dataset.id] || '', text = { waiting: 'Waiting for you', working: 'Working…' }[state] || about.dataset.about;
+      if (about.textContent !== text) { about.textContent = text; button.dataset.state = state; }
+    });
+  }
+  async function refreshStates() {
+    // Failures are reported by the calls the user is waiting for; this one just tries again.
+    try { states = await api('/api/states'); renderStates(); } catch {}
   }
   let chosen = null;
   function openSessionOptions(session) {
@@ -69,6 +82,12 @@
       const list = element(block.ordered ? 'ol' : 'ul'); if (block.ordered) list.start = block.start;
       list.append(...block.items.map(item => { const view = element('li'); view.append(...item.children.map(inlineView), ...item.lists.map(blockView)); return view; }));
       return list;
+    }
+    if (block.type === 'table') {
+      const box = element('div', 'table'), table = element('table');
+      const row = (cells, tag) => { const view = element('tr'); view.append(...cells.map((cell, column) => { const item = element(tag); item.style.textAlign = block.align[column]; item.append(...cell.map(inlineView)); return item; })); return view; };
+      const head = element('thead'), body = element('tbody'); head.append(row(block.head, 'th')); body.append(...block.rows.map(cells => row(cells, 'td')));
+      table.append(head, body); box.append(table); return box;
     }
     const view = element(block.type === 'heading' ? 'h3' : 'p'); view.append(...block.children.map(inlineView)); return view;
   }
@@ -148,7 +167,6 @@
     box.append(controls); return box;
   }
   function statusText(session) {
-    if (!session.busy) return `Enter to send${session.instructions.length ? ' · following AGENTS.md' : ''}`;
     if (live.compacting) return `Compacting the conversation… · ${live.seconds}s`;
     const last = session.events.findLast(e => ['permission', 'approval', 'tool', 'message'].includes(e.type));
     if (last?.type === 'permission') return 'Waiting for your answer';
@@ -156,7 +174,7 @@
     if (request && request.data.kind === 'command') return `Running ${commandText(request.data.args.argv)} · ${Math.max(0, Math.round((Date.now() - Date.parse(last.createdAt)) / 1000))}s`;
     const waited = live.seconds ? ` · ${live.seconds}s` : '';
     if (live.tool) return `Preparing ${live.tool.name}…${waited}`;
-    if (live.text) return 'Writing a reply…';
+    if (live.text) return `Writing a reply…${waited}`;
     if (live.reasoning) return `Thinking…${waited}`;
     return `Waiting for Venice…${waited}`;
   }
@@ -185,8 +203,9 @@
     liveView.hidden = !busy || !(live.reasoning || live.text || live.tool || live.output);
     const pending = live.pending || [], waiting = pending.map(message => message.id).join();
     if (pendingList.shown !== waiting) { pendingList.shown = waiting; pendingList.replaceChildren(...pending.map(pendingView)); }
-    const status = statusText(current);
-    $('#composer-hint').textContent = status; $('#composer-hint').title = busy ? status : current.instructions.join('\n');
+    $('#working').hidden = !busy;
+    if (busy) { const status = statusText(current); $('#working-text').textContent = status; $('#working').title = status; $('#working').classList.toggle('waiting', status === 'Waiting for your answer'); }
+    $('#composer-hint').textContent = `Enter to send · @ to point at a file${current.instructions.length ? ' · following AGENTS.md' : ''}`; $('#composer-hint').title = current.instructions.join('\n');
     if (follow) list.scrollTop = list.scrollHeight;
   }
   function writes(session) {
@@ -208,6 +227,8 @@
     renderLive();
     $('#auto-edits').hidden = false; $('#auto-edits').setAttribute('aria-checked', String(Boolean(session.autoEdits)));
     $('#build-note').textContent = session.autoEdits ? 'edits freely, asks before commands' : 'makes changes, with your approval';
+    const { usd = 0, diem = 0 } = session.cost || {}; $('#cost').hidden = !usd && !diem;
+    $('#cost').textContent = [...(usd || !diem ? [usd < .001 ? 'under $0.001' : `$${usd.toFixed(usd < .1 ? 3 : 2)}`] : []), ...(diem ? [`${diem.toFixed(3)} Diem`] : [])].join(' + ');
     $('#allowed').hidden = !session.allowed.length; $('#allowed').textContent = `Always allowed (${session.allowed.length})`;
     const resolved = new Set(session.events.filter(e => e.type === 'approval').map(e => e.data?.id)), questions = busy ? session.events.filter(e => e.type === 'permission' && !resolved.has(e.data?.id)) : [];
     window.pipRoom.setAsking(questions.length > 0);
@@ -318,7 +339,38 @@
     catch (error) { if (!$('#prompt').value && !attached.length) { $('#prompt').value = text; attached = images; renderAttached(); } report(error); }
     finally { $('#send').disabled = false; }
   });
+  let files = [], picked = 0, lookup = 0;
+  const mention = () => { const { value, selectionStart: at, selectionEnd: end } = $('#prompt'); return current && at === end && /(?:^|\s)@([^\s@"]*)$/.exec(value.slice(0, at)); };
+  function showFiles(next) {
+    files = next; picked = Math.min(picked, Math.max(files.length - 1, 0));
+    $('#file-list').hidden = !files.length;
+    $('#file-list').replaceChildren(...files.map((path, index) => {
+      const option = element('div', '', path); option.id = `file-${index}`; option.setAttribute('role', 'option'); option.setAttribute('aria-selected', String(index === picked));
+      // Clicking must not take the cursor out of the message box.
+      option.addEventListener('mousedown', event => event.preventDefault()); option.addEventListener('click', () => addFile(path)); return option;
+    }));
+    if (files.length) $('#prompt').setAttribute('aria-activedescendant', `file-${picked}`); else $('#prompt').removeAttribute('aria-activedescendant');
+  }
+  const hideFiles = () => { lookup++; showFiles([]); };
+  function addFile(path) {
+    const at = $('#prompt').selectionStart, found = mention();
+    if (found) $('#prompt').setRangeText(`@${/\s/.test(path) ? `"${path}"` : path} `, at - found[1].length - 1, at, 'end');
+    hideFiles();
+  }
+  $('#prompt').addEventListener('input', async () => {
+    const found = mention(), turn = ++lookup;
+    if (!found) return hideFiles();
+    try { const next = await api(`/api/sessions/${current.id}/files?query=${encodeURIComponent(found[1])}`); if (turn === lookup && mention()) { picked = 0; showFiles(next); } }
+    catch (error) { report(error); }
+  });
+  $('#prompt').addEventListener('blur', hideFiles);
   $('#prompt').addEventListener('keydown', event => {
+    if (files.length && !event.isComposing) {
+      const move = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+      if (move) { event.preventDefault(); picked = (picked + move + files.length) % files.length; return showFiles(files); }
+      if (event.key === 'Escape') { event.preventDefault(); return hideFiles(); }
+      if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) { event.preventDefault(); return addFile(files[picked]); }
+    }
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
     event.preventDefault();
     if (!$('#send').disabled) $('#composer').requestSubmit();
@@ -491,6 +543,7 @@
   }
   addEventListener('hashchange', () => openSession(location.hash.slice(1)));
   setInterval(poll, 150);
+  setInterval(refreshStates, 1500);
   setInterval(() => { if (current && (busy || commands.some(command => command.status === null))) refreshCommands(); }, 2000);
   (async () => {
     try {

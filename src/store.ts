@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
-import type { Model, Session, SessionEvent } from './types.ts';
+import type { Cost, Model, Session, SessionEvent } from './types.ts';
 import { DEFAULT_MODEL } from './venice.ts';
 
 export const sameCommand = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b);
@@ -121,6 +121,7 @@ export class SessionStore {
   }
   rename(id: string, title: string) { return this.change(id, session => { session.title = title; }); }
   setAutoEdits(id: string, on: boolean) { return this.change(id, session => { session.autoEdits = on; }); }
+  addCost(id: string, { usd, diem }: Cost) { return this.change(id, session => { session.cost = { usd: (session.cost?.usd || 0) + usd, diem: (session.cost?.diem || 0) + diem }; }); }
   async remove(id: string) { await this.queues.get(id); await unlink(this.file(id)); }
   private async change(id: string, edit: (session: Session) => void) {
     const previous = this.queues.get(id) || Promise.resolve();
