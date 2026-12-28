@@ -409,7 +409,7 @@ test('allowing all edits covers this session until it is turned off, but never t
   assert.equal(await readFile(join(root, 'note.txt'), 'utf8'), 'two');
   assert.equal((await store.get(session.id)).events.filter(e => e.type === 'tool' && (e.data as any).diff).length, 2);
   for (const denied of [call('write_file', { path: '.git/config', content: 'x' }), call('write_file', { path: '.GIT/hook', content: 'x' }), call('run_command', { argv: ['/bin/echo'] })]) {
-    next = denied; const running = engine.prompt(session.id, 'Go'); await waitFor(() => pending().length === 1);
+    next = denied; const running = engine.prompt(session.id, 'Go'); await waitFor(() => pending().length === 1).catch(error => { throw new Error(JSON.stringify({ denied, events: pending(), busy: engine.isBusy(session.id), code: (engine.prompt(session.id, 'Go'), 0) }) + error.message); });
     await engine.respond(pending()[0].id, false); await running;
   }
   await store.setAutoEdits(session.id, false);

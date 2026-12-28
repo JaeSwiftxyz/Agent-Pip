@@ -27,6 +27,8 @@ test('parses split SSE text and indexed tool-call deltas without duplication', a
       'data: [DONE]\n\n',
     ]);
   };
+  const key = process.env.VENICE_API_KEY;
+  process.env.VENICE_API_KEY = 'test-key';
   try {
     const events: unknown[] = [];
     const result = await streamVenice([{ role: 'user', content: 'Hello' }], [], new AbortController().signal, event => events.push(event));
@@ -36,7 +38,7 @@ test('parses split SSE text and indexed tool-call deltas without duplication', a
     assert.deepEqual(events.filter(e => e.type === 'text').map(e => e.text), ['Hel', 'lo']);
     assert.deepEqual(events.filter(e => e.type === 'reasoning').map(e => e.text), ['Hmm']);
     assert.deepEqual(events.filter(e => e.type === 'tool').at(-1), { type: 'tool', name: 'read_file', arguments: '{"path":"a.txt"}' });
-  } finally { globalThis.fetch = original; }
+  } finally { globalThis.fetch = original; if (key === undefined) delete process.env.VENICE_API_KEY; else process.env.VENICE_API_KEY = key; }
 });
 
 test('reports HTTP errors without exposing the API key', async () => {
