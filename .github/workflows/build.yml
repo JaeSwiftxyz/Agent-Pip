@@ -17,8 +17,9 @@ jobs:
           - os: ubuntu-24.04
             build: --linux
     runs-on: ${{ matrix.os }}
+    # Needed to add the built files to the release, which happens on a tag and not on a manual run.
     permissions:
-      contents: read
+      contents: write
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
