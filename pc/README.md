@@ -90,7 +90,7 @@ Run these in the `Agent-Pip` folder.
 
 His files and your chats are kept when you update or restart. Programs he installed with `apt` survive a restart but not an update, so he will need to install those again.
 
-Using the screen costs more than plain chat, because every step sends Venice new screenshots. The price so far is shown above the chat.
+Using the screen costs more than plain chat, because every step sends Venice new screenshots. They are not shown in the chat, but are kept with it. The price so far is shown above the chat.
 
 ## If something is wrong
 

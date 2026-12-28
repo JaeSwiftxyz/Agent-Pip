@@ -522,11 +522,15 @@ test('screenshots follow the tool results they belong to, and only the latest ar
 });
 
 test('screen actions become exact pointer and key presses, and bad ones are refused', () => {
-  const screen = { width: 100, height: 50 }, act = (args: object) => screenAction(args, screen).join(' ');
-  assert.equal(act({ action: 'look' }), '');
-  assert.equal(act({ action: 'click', x: 10.4, y: 20 }), 'mousemove 10 20 click 1');
-  assert.equal(act({ action: 'scroll', x: 1, y: 2, notches: -3 }), 'mousemove 1 2 click --repeat 3 --delay 30 4');
-  assert.equal(act({ action: 'type', text: '--help me' }), 'type --delay 15 -- --help me');
-  assert.equal(act({ action: 'key', text: 'ctrl+s Return' }), 'key -- ctrl+s Return');
+  const screen = { width: 100, height: 50, x: 10, y: 20 }, act = (args: object) => screenAction(args, screen).map(step => step.join(' '));
+  assert.deepEqual(act({ action: 'look' }), []);
+  assert.deepEqual(act({ action: 'click', x: 10.4, y: 20 }), ['mousemove 10 20 click 1']);
+  assert.deepEqual(act({ action: 'scroll', x: 10, y: 20, notches: -3 }), ['mousemove 10 20 click --repeat 3 --delay 30 4']);
+  assert.deepEqual(act({ action: 'type', text: '--help me\n\nBye\n' }), ['type --delay 12 -- --help me', 'key Return', 'key Return', 'type --delay 12 -- Bye', 'key Return']);
+  assert.deepEqual(act({ action: 'key', text: 'ctrl+s Return' }), ['key -- ctrl+s Return']);
+  // The pointer glides: it only ever goes towards its target, stays on the screen and ends exactly there.
+  const [far] = act({ action: 'move', x: 99.9, y: 49.9 }), stops = [...far.matchAll(/mousemove (\d+) (\d+)/g)].map(([, x, y]) => [Number(x), Number(y)]);
+  assert.ok(stops.length > 3); assert.deepEqual(stops.at(-1), [99, 49]); assert.ok(stops.every(([x, y], i) => x < 100 && y < 50 && (!i || x >= stops[i - 1][0] && y >= stops[i - 1][1])));
+  const [drag] = act({ action: 'drag', x: 10, y: 20, to_x: 90, to_y: 20 }); assert.match(drag, /^mousemove 10 20 mousedown 1 .+ mousemove 90 20 sleep 0\.1 mouseup 1$/);
   for (const args of [{ action: 'click', x: 100, y: 1 }, { action: 'click' }, { action: 'drag', x: 1, y: 1 }, { action: 'scroll', x: 1, y: 1 }, { action: 'type' }, { action: 'exec' }]) assert.throws(() => act(args));
 });

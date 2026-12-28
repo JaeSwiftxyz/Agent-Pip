@@ -30,13 +30,15 @@ export const toolDefinitions = [
   definition('read_page', 'Read one public web page as text. Addresses the user gave you or that came from web results open straight away; the user is asked about any other.', schema({ url: { type: 'string' } }, ['url'])),
 ];
 /** Only offered where the whole computer is Pip's. */
-export const screenTool = definition('use_screen', 'See and use your own screen. Does one thing, then shows you a screenshot. Positions are pixels in the latest screenshot. Look first, and check each screenshot before the next action.', schema({
-  action: { type: 'string', enum: ['look', 'click', 'double_click', 'right_click', 'move', 'drag', 'scroll', 'type', 'key'] },
-  x: { type: 'number' }, y: { type: 'number' }, to_x: { type: 'number', description: 'Where a drag ends.' }, to_y: { type: 'number' },
-  notches: { type: 'number', description: 'How far to scroll: positive is down, negative is up.' },
-  text: { type: 'string', description: 'For type, the text. For key, names such as Return, ctrl+s or alt+F4, separated by spaces when there are several.' },
-  seconds: { type: 'number', description: 'Wait this long before the screenshot, up to 30, when something needs time to open.' },
-}, ['action']));
+export const screenTool = definition('use_screen', 'See and use your own screen. Does up to 20 actions in order, then shows you one screenshot of the result. Positions are pixels in the latest screenshot. Every call takes seconds, so put everything you can already foresee into one: click a field, type, press Return. End the call where you need to see what happened before you can go on, such as a menu or window whose contents you do not know yet.', schema({
+  actions: { type: 'array', minItems: 1, maxItems: 20, items: schema({
+    action: { type: 'string', enum: ['look', 'click', 'double_click', 'right_click', 'move', 'drag', 'scroll', 'type', 'key'] },
+    x: { type: 'number' }, y: { type: 'number' }, to_x: { type: 'number', description: 'Where a drag ends.' }, to_y: { type: 'number' },
+    notches: { type: 'number', description: 'How far to scroll: positive is down, negative is up.' },
+    text: { type: 'string', description: 'For type, the text, which may have several lines. For key, names such as Return, ctrl+s or alt+F4, separated by spaces when there are several.' },
+    seconds: { type: 'number', description: 'Wait this long after the action, up to 30, when something needs time to open.' },
+  }, ['action']) },
+}, ['actions']));
 export const planTools = toolDefinitions.filter(tool => ['read_file', 'list_files', 'search_text', 'web_search', 'read_page', 'check_command'].includes(tool.function.name));
 
 /** Whether a command runs a project's tests, so Pip can react to the outcome. A guess that only changes what he does in his room. */

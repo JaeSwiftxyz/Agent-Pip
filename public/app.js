@@ -94,10 +94,11 @@
   function markdownView(text) {
     const view = element('div', 'markdown'); view.append(...window.pipMarkdown.parse(text).map(blockView)); return view;
   }
+  const actionText = ({ action, x, y, to_x, to_y, text }) => [action.replace('_', ' '), x === undefined ? '' : `at ${x}, ${y}`, to_x === undefined ? '' : `to ${to_x}, ${to_y}`, text].filter(Boolean).join(' ');
   function callSummary(call) {
     try {
       const args = JSON.parse(call.function.arguments);
-      return Array.isArray(args.argv) ? `${commandText(args.argv)}${args.background ? ' (in the background)' : ''}` : args.action ? [args.action.replace('_', ' '), args.x === undefined ? '' : `at ${args.x}, ${args.y}`, args.to_x === undefined ? '' : `to ${args.to_x}, ${args.to_y}`, args.text].filter(Boolean).join(' ') : args.id ? `Command ${args.id}` : [args.query, args.path, args.url].filter(Boolean).join(' in ');
+      return Array.isArray(args.argv) ? `${commandText(args.argv)}${args.background ? ' (in the background)' : ''}` : args.actions || args.action ? (args.actions || [args]).map(actionText).join(', ') : args.id ? `Command ${args.id}` : [args.query, args.path, args.url].filter(Boolean).join(' in ');
     } catch { return call.function.arguments; }
   }
   const opened = new Set();
@@ -131,7 +132,8 @@
     if (message.role === 'tool') meta.append(element('span', '', message.name || 'Tool result'));
     article.append(meta, ...(event.text ? [foldedView(event.id, 'Thinking', element('pre', '', event.text))] : []));
     if (message.content) article.append(message.role === 'assistant' ? markdownView(message.content) : element('p', '', message.content));
-    if (message.images) article.append(imagesView(message.images));
+    // His own screenshots are for him; his desktop is right there to watch.
+    if (message.images && message.role === 'user') article.append(imagesView(message.images));
     (message.tool_calls || []).forEach((call, index) => {
       const summary = callSummary(call), tool = foldedView(`${event.id} ${index}`, [call.function.name, summary].filter(Boolean).join(' · '), ...(summary ? [element('pre', '', summary)] : []));
       calls.set(call.id, tool); article.append(tool);
@@ -244,7 +246,7 @@
       if (e.type === 'compact') views.push(compactView(e));
       if (e.type !== 'message' || !(e.data.content || e.data.tool_calls || e.data.images || e.text)) continue;
       const call = e.data.role === 'tool' && calls.get(e.data.tool_call_id);
-      if (call) call.append(element('pre', '', e.data.content), ...(e.data.images ? [imagesView(e.data.images)] : []));
+      if (call) call.append(element('pre', '', e.data.content));
       else views.push(messageView(e, calls));
     }
     views.push(...questions.map(approvalView));
