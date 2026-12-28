@@ -1,6 +1,6 @@
 (() => {
   const $ = selector => document.querySelector(selector);
-  let current = null, lastEvent = 0, busy = false, rendered = '', defaultRoot = null, live = {}, polling = false;
+  let current = null, lastEvent = 0, busy = false, rendered = '', defaultRoot = null, live = {}, polling = false, config = null, attached = [];
   const folderName = root => root.split('/').filter(Boolean).at(-1) || root;
   const commandText = argv => argv.map(part => /^[^\s"'\\]+$/.test(part) ? part : JSON.stringify(part)).join(' ');
   const report = error => window.pipRoom.toast(error.message);
@@ -72,7 +72,13 @@
     const meta = element('div', 'message-meta');
     meta.append(element('strong', '', message.role === 'user' ? 'You' : message.role === 'tool' ? 'Workshop' : 'Pip'));
     if (message.role === 'tool') meta.append(element('span', '', message.name || 'Tool result'));
-    article.append(meta, ...(event.text ? [thinkingView(event)] : []), message.role === 'assistant' && message.content ? markdownView(message.content) : element('p', '', message.content || (message.tool_calls?.length ? 'Using a tool…' : '')));
+    article.append(meta, ...(event.text ? [thinkingView(event)] : []));
+    if (!message.images || message.content) article.append(message.role === 'assistant' && message.content ? markdownView(message.content) : element('p', '', message.content || (message.tool_calls?.length ? 'Using a tool…' : '')));
+    if (message.images) {
+      const images = element('div', 'images');
+      images.append(...message.images.map(name => { const image = element('img'); image.src = `/api/images/${name}`; image.alt = 'Attached image'; return image; }));
+      article.append(images);
+    }
     if (message.tool_calls) for (const call of message.tool_calls) {
       const tool = element('div', 'tool-call');
       tool.append(element('div', 'tool-call-head', call.function.name), element('pre', '', callSummary(call))); article.append(tool);
@@ -154,14 +160,14 @@
   function renderSession(session) {
     const switched = session.id !== current?.id;
     current = session; busy = session.busy; if (switched || !busy) live = {};
-    $('.send').textContent = busy ? 'Stop' : 'Send ↗';
+    $('#send').textContent = busy ? 'Stop' : 'Send ↗';
     renderLive();
     $('#allowed').hidden = !session.allowed.length; $('#allowed').textContent = `Always allowed (${session.allowed.length})`;
     // Rebuilding when nothing changed would swallow clicks on the approval buttons.
     const key = `${session.id} ${session.events.length} ${session.busy}`;
     if (key === rendered) return;
     rendered = key;
-    const views = session.events.filter(e => e.type === 'compact' || (e.type === 'message' && (e.data.content || e.data.tool_calls || e.text))).map(e => e.type === 'compact' ? compactView(e) : messageView(e));
+    const views = session.events.filter(e => e.type === 'compact' || (e.type === 'message' && (e.data.content || e.data.tool_calls || e.data.images || e.text))).map(e => e.type === 'compact' ? compactView(e) : messageView(e));
     const resolved = new Set(session.events.filter(e => e.type === 'approval').map(e => e.data?.id));
     if (busy) views.push(...session.events.filter(e => e.type === 'permission' && !resolved.has(e.data?.id)).map(approvalView));
     if (!busy && session.events.findLast(e => e.type === 'done')?.text === 'limit') views.push(continueView());
@@ -197,27 +203,63 @@
       if (wasBusy && !busy) await refreshSessions();
     } catch (error) { report(error); }
   }
-  async function sendPrompt(text) {
-    await api(`/api/sessions/${current.id}/prompt`, { method: 'POST', body: JSON.stringify({ text }) });
+  function renderAttached() {
+    $('#attachments').hidden = !attached.length;
+    $('#attachments').replaceChildren(...attached.map(data => {
+      const button = element('button'), image = element('img'); button.type = 'button'; button.title = 'Remove image';
+      image.src = data; image.alt = 'Remove attached image';
+      button.addEventListener('click', () => { attached = attached.filter(other => other !== data); renderAttached(); $('#prompt').focus(); });
+      button.append(image, element('span', '', '×')); return button;
+    }));
+  }
+  async function attach(files) {
+    const { name, images } = config.model;
+    for (const file of files) {
+      if (!images) { window.pipRoom.toast(`${name} can’t see images. Choose another model at the top right.`); break; }
+      if (attached.length >= images) { window.pipRoom.toast(`${name} takes ${images} image${images === 1 ? '' : 's'} at most.`); break; }
+      try {
+        const bitmap = await createImageBitmap(file), scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+        const canvas = element('canvas'), context = canvas.getContext('2d');
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        // JPEG has no transparency, and would show it as black.
+        context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        attached.push(canvas.toDataURL('image/jpeg', .9));
+      } catch { window.pipRoom.toast(`${file.name} couldn’t be opened as an image.`); }
+    }
+    renderAttached(); $('#prompt').focus();
+  }
+  $('#attach').addEventListener('click', () => $('#image-files').click());
+  $('#image-files').addEventListener('change', async event => { const files = [...event.target.files]; event.target.value = ''; await attach(files); });
+  $('#prompt').addEventListener('paste', event => {
+    const { files, types } = event.clipboardData;
+    // Word processors put a picture of the text beside the text itself; there the text is what was meant.
+    if (!files.length || (types.includes('text/plain') && types.includes('text/html'))) return;
+    event.preventDefault(); attach([...files]);
+  });
+  document.addEventListener('dragover', event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); });
+  document.addEventListener('drop', event => { if (event.dataTransfer.files.length) { event.preventDefault(); attach([...event.dataTransfer.files]); } });
+  async function sendPrompt(text, images = []) {
+    await api(`/api/sessions/${current.id}/prompt`, { method: 'POST', body: JSON.stringify({ text, images }) });
     await loadEvents(); await refreshSessions();
   }
   $('#composer').addEventListener('submit', async event => {
     event.preventDefault();
-    const text = $('#prompt').value.trim();
-    if (!current) { if (text) openPicker(); return; }
-    if (!busy && !text) return;
-    $('.send').disabled = true;
+    const text = $('#prompt').value.trim(), images = attached, empty = !text && !images.length;
+    if (!current) { if (!empty) openPicker(); return; }
+    if (!busy && empty) return;
+    $('#send').disabled = true;
     try {
       if (busy) { await api(`/api/sessions/${current.id}/stop`, { method: 'POST', body: '{}' }); await loadEvents(); }
-      else { $('#prompt').value = ''; await sendPrompt(text); }
-    } catch (error) { if (!busy && !$('#prompt').value) $('#prompt').value = text; report(error); }
-    finally { $('.send').disabled = false; }
+      else { $('#prompt').value = ''; attached = []; renderAttached(); await sendPrompt(text, images); }
+    } catch (error) { if (!busy && !$('#prompt').value && !attached.length) { $('#prompt').value = text; attached = images; renderAttached(); } report(error); }
+    finally { $('#send').disabled = false; }
   });
   $('#prompt').addEventListener('keydown', event => {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
     event.preventDefault();
     // While Pip works the button means Stop, which Enter should never do by accident.
-    if (!busy && !$('.send[type=submit]').disabled) $('#composer').requestSubmit();
+    if (!busy && !$('#send').disabled) $('#composer').requestSubmit();
   });
   async function startSession(root) {
     $('#project-error').textContent = '';
@@ -293,12 +335,37 @@
   });
   $('#session-search').addEventListener('input', () => refreshSessions().catch(report));
   async function showProvider() {
-    const config = await api('/api/config');
-    defaultRoot = config.root; $('#choose-folder').hidden = !config.canChooseFolder; $('#key').disabled = !config.canSaveKey;
-    $('#provider-status').textContent = config.configured ? config.model : 'Venice key needed';
-    return config;
+    config = await api('/api/config');
+    defaultRoot = config.root; $('#choose-folder').hidden = !config.canChooseFolder; $('#change-key').hidden = !config.canSaveKey; $('#provider').disabled = false;
+    $('#provider-status').textContent = config.configured ? config.model.name : 'Venice key needed';
+    $('#footer-note').textContent = `${config.model.name} through Venice · your key is only ever sent to Venice.`;
   }
-  $('#key').addEventListener('click', () => { $('#key-error').textContent = ''; $('#key-dialog').showModal(); });
+  function openKey() { $('#key-error').textContent = ''; $('#key-dialog').showModal(); }
+  let models = [];
+  function renderModels() {
+    const words = $('#model-search').value.toLowerCase().split(/\s+/);
+    const found = models.filter(model => words.every(word => `${model.name} ${model.id} ${model.private ? 'private' : 'anonymised'}`.toLowerCase().includes(word)));
+    $('#model-list').replaceChildren(...found.map(model => {
+      const button = element('button', 'project-option'), chosen = model.id === config.model.id; button.type = 'button'; button.title = model.id;
+      if (chosen) button.setAttribute('aria-current', 'true');
+      const size = model.context >= 1e6 ? `${Math.round(model.context / 1e5) / 10}M` : `${Math.round(model.context / 1000)}k`;
+      button.append(element('strong', '', chosen ? `${model.name} · in use` : model.name), element('span', '', [model.private ? 'Private' : 'Anonymised', model.images ? 'sees images' : 'no images', `${size} context`, `$${model.price.map(price => Number(price.toFixed(2)) || price).join(' in, $')} out`].join(' · ')));
+      button.addEventListener('click', async () => {
+        try { await api('/api/model', { method: 'POST', body: JSON.stringify({ id: model.id }) }); await showProvider(); $('#model-dialog').close(); $('#prompt').focus(); }
+        catch (error) { $('#model-error').textContent = error.message; }
+      });
+      return button;
+    }));
+    if (!found.length && models.length) $('#model-list').append(element('span', 'rail-label', 'No models found.'));
+  }
+  async function openModels() {
+    $('#model-error').textContent = ''; $('#model-search').value = ''; renderModels(); $('#model-dialog').showModal();
+    try { models = await api('/api/models'); renderModels(); $('#model-list [aria-current]')?.scrollIntoView({ block: 'center' }); }
+    catch (error) { $('#model-error').textContent = error.message; }
+  }
+  $('#model-search').addEventListener('input', renderModels);
+  $('#provider').addEventListener('click', () => { if (!config.configured && config.canSaveKey) openKey(); else openModels(); });
+  $('#change-key').addEventListener('click', () => { $('#model-dialog').close(); openKey(); });
   $('#key-form').addEventListener('submit', async event => {
     event.preventDefault();
     const button = $('#key-form').querySelector('button'); button.disabled = true; $('#key-error').textContent = '';
@@ -325,8 +392,8 @@
   setInterval(poll, 150);
   (async () => {
     try {
-      const config = await showProvider();
-      if (!config.configured) { if (config.canSaveKey) $('#key').click(); else window.pipRoom.toast('Set VENICE_API_KEY where you start Agent Pip.'); }
+      await showProvider();
+      if (!config.configured) { if (config.canSaveKey) openKey(); else window.pipRoom.toast('Set VENICE_API_KEY where you start Agent Pip.'); }
       const sessions = await api('/api/sessions'); renderSessions(sessions);
       if (sessions[0]) await openSession(sessions[0].id);
     } catch (error) { report(error); }

@@ -8,7 +8,8 @@ import { contextOf } from './context.ts';
 import { AgentEngine } from './engine.ts';
 import { loadInstructions } from './instructions.ts';
 import { SessionStore } from './store.ts';
-import type { Session } from './types.ts';
+import type { Model, Session } from './types.ts';
+import { listModels } from './venice.ts';
 
 const publicDirectory = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
@@ -16,10 +17,10 @@ const json = (response: any, status: number, value: unknown) => {
   response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   response.end(JSON.stringify(value));
 };
-async function body(request: any) {
+async function body(request: any, limit = 1_000_000) {
   let text = '';
   const chunks: Buffer[] = []; let size = 0;
-  for await (const chunk of request) { const buffer = Buffer.from(chunk); size += buffer.length; if (size > 1_000_000) throw new Error('Request body is too large.'); chunks.push(buffer); }
+  for await (const chunk of request) { const buffer = Buffer.from(chunk); size += buffer.length; if (size > limit) throw new Error('Request body is too large.'); chunks.push(buffer); }
   text = Buffer.concat(chunks).toString('utf8');
   if (!text) return {};
   try { return JSON.parse(text); }
@@ -41,7 +42,7 @@ function chooseFolderOnMac(): Promise<string | null> {
   }));
 }
 
-export async function createServer(options: { store?: SessionStore; engine?: AgentEngine; port?: number; root?: string | null; chooseFolder?: () => Promise<string | null>; saveKey?: (key: string) => Promise<void> } = {}) {
+export async function createServer(options: { store?: SessionStore; engine?: AgentEngine; port?: number; root?: string | null; chooseFolder?: () => Promise<string | null>; saveKey?: (key: string) => Promise<void>; models?: () => Promise<Model[]> } = {}) {
   const store = options.store || new SessionStore();
   const engine = options.engine || new AgentEngine(store);
   const defaultRoot = options.root === null ? null : await realpath(resolve(options.root || process.cwd()));
@@ -50,6 +51,17 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
     const [rules, allowed] = await Promise.all([loadInstructions(session.root, store.directory), store.allowedCommands(session.root)]);
     return { ...session, busy: engine.isBusy(session.id), tokens, canCompact, instructions: rules.map(rule => rule.path), allowed };
   };
+  const readImages = (images: unknown, model: Model) => {
+    if (images === undefined) return [];
+    if (!Array.isArray(images)) throw new Error('Images must be a list.');
+    if (images.length && !model.images) throw new Error(`${model.name} can’t see images. Choose another model first.`);
+    if (images.length > model.images) throw new Error(`${model.name} takes ${model.images} image${model.images === 1 ? '' : 's'} at most.`);
+    return images.map(image => {
+      const data = Buffer.from(/^data:image\/jpeg;base64,(.+)$/.exec(image)?.[1] || '', 'base64');
+      if (data.subarray(0, 3).toString('hex') !== 'ffd8ff') throw new Error('Images must be JPEG files.');
+      return data;
+    });
+  };
   const server: Server = createHttpServer(async (request, response) => {
     try {
       const url = new URL(request.url || '/', `http://${request.headers.host || '127.0.0.1'}`);
@@ -57,7 +69,21 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
       const localHost = /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host);
       if (!localHost || (origin && new URL(origin).host !== host)) return json(response, 403, { error: 'Cross-origin request rejected.' });
       if (request.method === 'POST' && !/^application\/json(?:\s*;|$)/.test(request.headers['content-type'] || '')) return json(response, 415, { error: 'JSON Content-Type required.' });
-      if (url.pathname === '/api/config') return json(response, 200, { model: process.env.VENICE_MODEL || 'arlen-1', configured: Boolean(process.env.VENICE_API_KEY), root: defaultRoot, canChooseFolder: Boolean(options.chooseFolder) || process.platform === 'darwin', canSaveKey: Boolean(options.saveKey) });
+      if (url.pathname === '/api/config') return json(response, 200, { model: await store.model(), configured: Boolean(process.env.VENICE_API_KEY), root: defaultRoot, canChooseFolder: Boolean(options.chooseFolder) || process.platform === 'darwin', canSaveKey: Boolean(options.saveKey) });
+      if (url.pathname === '/api/models' && request.method === 'GET') return json(response, 200, await (options.models || listModels)());
+      if (url.pathname === '/api/model' && request.method === 'POST') {
+        const { id } = await body(request);
+        if (process.env.VENICE_MODEL) return json(response, 400, { error: 'VENICE_MODEL was set when Pip started, so the model can’t be changed here.' });
+        const model = (await (options.models || listModels)()).find(model => model.id === id);
+        if (!model) return json(response, 400, { error: 'Venice does not offer that model to Pip.' });
+        await store.saveModel(model); return json(response, 200, { ok: true });
+      }
+      const image = url.pathname.match(/^\/api\/images\/([0-9a-f]{64}\.jpg)$/);
+      if (image && request.method === 'GET') {
+        const content = await store.readImage(image[1]);
+        response.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=31536000, immutable' });
+        response.end(content); return;
+      }
       if (url.pathname === '/api/key' && request.method === 'POST' && options.saveKey) {
         const { key } = await body(request);
         if (typeof key !== 'string' || !key.trim()) return json(response, 400, { error: 'Paste a Venice API key.' });
@@ -78,10 +104,12 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         const session = await store.get(id);
         if (!action && request.method === 'GET') return json(response, 200, await describe(session));
         if (action === 'prompt' && request.method === 'POST') {
-          const data = await body(request);
-          if (typeof data.text !== 'string' || !data.text.trim()) return json(response, 400, { error: 'Prompt must be a non-empty string.' });
+          const data = await body(request, 30_000_000);
+          const attached = readImages(data.images, await store.model());
+          if (typeof data.text !== 'string' || (!data.text.trim() && !attached.length)) return json(response, 400, { error: 'Prompt must be a non-empty string.' });
+          const images = await Promise.all(attached.map(image => store.saveImage(image)));
           if (engine.isBusy(id)) return json(response, 409, { error: 'Pip is already working in this session.' });
-          void engine.prompt(id, data.text).catch(() => {});
+          void engine.prompt(id, data.text, { images }).catch(() => {});
           return json(response, 202, { ok: true });
         }
         if (action === 'compact' && request.method === 'POST') {

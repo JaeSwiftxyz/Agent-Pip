@@ -1,6 +1,22 @@
-import type { AssistantMessage, Message, ToolCall } from './types.ts';
+import type { AssistantMessage, Model, ToolCall } from './types.ts';
 
 export type VeniceEvent = { type: 'text' | 'reasoning'; text: string } | { type: 'tool'; name: string; arguments: string };
+
+export const DEFAULT_MODEL: Model = { id: 'arlen-1', name: 'Arlen', images: 10, context: 1_000_000, private: true };
+
+/** Models that can do Pip's work: they use tools, are not being retired, and accept ordinary requests. */
+export async function listModels(fetchImpl: typeof fetch = fetch): Promise<Model[]> {
+  const response = await fetchImpl('https://api.venice.ai/api/v1/models?type=text')
+    .catch(() => { throw new Error('Could not reach Venice for the list of models. Try again when you are online.'); });
+  if (!response.ok) throw new Error(`Venice could not list its models just now (${response.status}).`);
+  const { data } = await response.json();
+  return data.filter(({ model_spec: { capabilities: can, offline, deprecation } }: any) => can.supportsFunctionCalling && !can.supportsE2EE && !offline && !deprecation)
+    .map(({ id, model_spec: { name, privacy, availableContextTokens, pricing, capabilities: can } }: any) => ({
+      id, name, images: !can.supportsVision ? 0 : can.supportsMultipleImages ? can.maxImages || 1 : 1,
+      context: availableContextTokens, private: privacy === 'private', price: [pricing.input.usd, pricing.output.usd],
+    }))
+    .sort((a: Model, b: Model) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+}
 
 export async function checkKey(key: string, fetchImpl: typeof fetch = fetch) {
   const response = await fetchImpl('https://api.venice.ai/api/v1/api_keys/rate_limits', { headers: { Authorization: `Bearer ${key}` } })
@@ -10,10 +26,11 @@ export async function checkKey(key: string, fetchImpl: typeof fetch = fetch) {
 }
 
 export async function streamVenice(
-  messages: Message[],
+  messages: unknown[],
   tools: unknown[],
   signal: AbortSignal,
   onEvent: (event: VeniceEvent) => void,
+  model = DEFAULT_MODEL.id,
   fetchImpl: typeof fetch = fetch,
 ): Promise<AssistantMessage> {
   if (signal.aborted) throw signal.reason;
@@ -22,7 +39,7 @@ export async function streamVenice(
   const response = await fetchImpl('https://api.venice.ai/api/v1/chat/completions', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: process.env.VENICE_MODEL || 'arlen-1', messages, tools, stream: true }),
+    body: JSON.stringify({ model, messages, tools, stream: true }),
     signal,
   });
   if (!response.ok) {

@@ -3,10 +3,11 @@ import { homedir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
-import type { Session, SessionEvent } from './types.ts';
+import type { Model, Session, SessionEvent } from './types.ts';
+import { DEFAULT_MODEL } from './venice.ts';
 
 export const sameCommand = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b);
-export const fingerprint = (text: string) => createHash('sha256').update(text).digest('hex');
+export const fingerprint = (text: string | Buffer) => createHash('sha256').update(text).digest('hex');
 
 export function dataDirectory(platform = process.platform as string, env: NodeJS.ProcessEnv = process.env, home = homedir()) {
   if (env.AGENT_PIP_DATA_DIR) return env.AGENT_PIP_DATA_DIR;
@@ -23,7 +24,7 @@ export class SessionStore {
     this.directory = directory;
   }
   private file(id: string) { return join(this.directory, 'sessions', `${id}.json`); }
-  private async write(path: string, text: string) {
+  private async write(path: string, text: string | Buffer) {
     const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`;
     const handle = await open(temporary, 'wx', 0o600);
     try { await handle.writeFile(text); await handle.sync(); }
@@ -37,6 +38,25 @@ export class SessionStore {
     await mkdir(directory, { recursive: true, mode: 0o700 });
     await this.write(join(directory, name), text);
     return name;
+  }
+  /** Keeps an attached JPEG. Returns the name to read it back with. */
+  async saveImage(image: Buffer): Promise<string> {
+    const directory = join(this.directory, 'images'), name = `${fingerprint(image)}.jpg`;
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    await this.write(join(directory, name), image);
+    return name;
+  }
+  readImage(name: string) { return readFile(join(this.directory, 'images', name)); }
+  /** The model Pip uses everywhere: VENICE_MODEL if set, otherwise the last one chosen. */
+  async model(): Promise<Model> {
+    const fixed = process.env.VENICE_MODEL;
+    if (fixed) return { ...DEFAULT_MODEL, id: fixed, name: fixed };
+    try { return JSON.parse(await readFile(join(this.directory, 'model.json'), 'utf8')); }
+    catch (error) { if (error.code === 'ENOENT' || error instanceof SyntaxError) return DEFAULT_MODEL; throw error; }
+  }
+  async saveModel(model: Model) {
+    await mkdir(this.directory, { recursive: true, mode: 0o700 });
+    await this.write(join(this.directory, 'model.json'), JSON.stringify(model, null, 2));
   }
   private get allowedFile() { return join(this.directory, 'allowed-commands.json'); }
   private async allAllowed(): Promise<Record<string, string[][]>> {
@@ -118,7 +138,7 @@ export class SessionStore {
         if (event.type === 'message' && event.data && typeof event.data === 'object' && 'role' in event.data) {
           latest.messages.push(event.data as never);
           const first = latest.messages.find(m => m.role === 'user');
-          if (first && latest.title === 'New workshop') latest.title = first.content.slice(0, 60);
+          if (first && latest.title === 'New workshop') latest.title = first.content.slice(0, 60) || 'Image';
         }
         await this.save(latest);
       } finally { await handle.close(); await unlink(lock); }

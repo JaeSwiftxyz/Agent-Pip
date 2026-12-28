@@ -1,7 +1,8 @@
-import type { Message, Session } from './types.ts';
+import type { Message, Model, Session } from './types.ts';
 
 // shortcut: four characters per token is a rough guess, use the provider's reported usage if the threshold ever needs to be exact.
-const tokensIn = (value: unknown) => Math.ceil(JSON.stringify(value).length / 4);
+const IMAGE_TOKENS = 1_500;
+const tokensIn = (messages: Message[]) => Math.ceil(JSON.stringify(messages).length / 4) + IMAGE_TOKENS * messages.flatMap(message => message.images || []).length;
 const KEEP_TOKENS = 20_000;
 export const COMPACT_AT_TOKENS = 150_000;
 
@@ -13,10 +14,27 @@ export function contextOf(session: Session) {
   const messages = [...summary, ...session.messages.slice(from)];
   let cut = session.messages.length;
   for (let index = cut - 1, size = 0; index >= from; index--) {
-    size += tokensIn(session.messages[index]);
+    size += tokensIn([session.messages[index]]);
     if (size > KEEP_TOKENS && cut < session.messages.length) break;
     // Tool results must stay with the message that asked for them.
     if (session.messages[index].role !== 'tool') cut = index;
   }
   return { messages, cut, tokens: tokensIn(messages), canCompact: cut > from };
+}
+
+/** Puts the images themselves into the messages, newest first until the model has no room for more. */
+export async function withImages(messages: Message[], model: Model, readImage: (name: string) => Promise<Buffer>) {
+  let room = model.images;
+  const sent: unknown[] = [];
+  for (const { images, ...message } of messages.toReversed()) {
+    if (!images) { sent.unshift(message); continue; }
+    const parts: unknown[] = [];
+    for (const name of images.toReversed()) {
+      const data = room > 0 ? await readImage(name).catch(() => null) : null;
+      if (data) room--;
+      parts.unshift(data ? { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${data.toString('base64')}` } } : { type: 'text', text: '[An image was attached here. It is no longer included.]' });
+    }
+    sent.unshift({ ...message, content: [...(message.content ? [{ type: 'text', text: message.content }] : []), ...parts] });
+  }
+  return sent;
 }

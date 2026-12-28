@@ -10,7 +10,12 @@ export type Message = {
   tool_calls?: ToolCall[];
   tool_call_id?: string;
   name?: string;
+  /** Names of saved images the user attached. */
+  images?: string[];
 };
+
+/** `images` is how many the model accepts at once; `price` is US dollars per million tokens in and out. */
+export type Model = { id: string; name: string; images: number; context: number; private: boolean; price?: [number, number] };
 
 export type SessionEvent = {
   id: number;

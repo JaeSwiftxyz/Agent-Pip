@@ -2,20 +2,20 @@ import { randomUUID } from 'node:crypto';
 import { relative } from 'node:path';
 import { fingerprint, sameCommand, SessionStore } from './store.ts';
 import { streamVenice } from './venice.ts';
-import { COMPACT_AT_TOKENS, contextOf } from './context.ts';
+import { COMPACT_AT_TOKENS, contextOf, withImages } from './context.ts';
 import { loadInstructions } from './instructions.ts';
 import { executePrepared, prepareTool, restoreFile, toolDefinitions, type PreparedTool } from './tools.ts';
-import type { Message, Session } from './types.ts';
+import type { Message, Model, Session } from './types.ts';
 
 type Transport = typeof streamVenice;
 type Approval = { id: string; kind: 'write' | 'command'; prepared: PreparedTool; diff?: string; settle: (allow: boolean) => void };
-type Options = { approveWrites?: boolean; approveCommands?: boolean; interactive?: boolean };
+type Options = { approveWrites?: boolean; approveCommands?: boolean; interactive?: boolean; images?: string[] };
 type Run = { controller: AbortController; approvals: Map<string, Approval>; busy: Promise<void>; version: number; live: Live };
 // What Pip is doing right now, in memory only. Thinking is saved as the message event's text, outside the message, so it is never sent back to the model.
 type Live = { since: number; reasoning: string; text: string; tool: { name: string; arguments: string } | null; output: string; compacting: boolean };
 const quiet = (): Live => ({ since: Date.now(), reasoning: '', text: '', tool: null, output: '', compacting: false });
 const system = `You are Pip, a careful coding companion in Agent Pip. Work inside the approved project. Use the supplied tools when useful. Reads do not need approval; every write and command is reviewed by the user. Never claim a tool ran before its result arrives. Be concise and technically precise.`;
-const compactRequest = `Write a summary that will replace the conversation above, so you can continue the work from it alone. Do not call tools, and do not mention this request. Cover: what the user asked for, quoting their requirements and preferences word for word; decisions made and why; files read or changed and what matters in them; commands run and their results; anything unresolved; and the next step. Leave out nothing the user would have to repeat.`;
+const compactRequest = `Write a summary that will replace the conversation above, so you can continue the work from it alone. Do not call tools, and do not mention this request. Cover: what the user asked for, quoting their requirements and preferences word for word; decisions made and why; files read or changed and what matters in them; commands run and their results; what any images showed; anything unresolved; and the next step. Leave out nothing the user would have to repeat.`;
 const STEP_LIMIT = 50;
 
 export class AgentEngine {
@@ -34,7 +34,7 @@ export class AgentEngine {
     return { busy: true, version: run.version, seconds: Math.round((Date.now() - since) / 1000), reasoning: reasoning.slice(-4000), ...rest };
   }
   async prompt(sessionId: string, text: string, options: Options = {}) {
-    if (!text.trim()) throw new Error('Prompt must not be empty.');
+    if (!text.trim() && !options.images?.length) throw new Error('Prompt must not be empty.');
     return this.start(sessionId, text, options);
   }
   async compact(sessionId: string) { return this.start(sessionId, null, {}); }
@@ -62,21 +62,26 @@ export class AgentEngine {
       if (!canCompact) throw new Error('Nothing to compact yet.');
       run.live = { ...quiet(), compacting: true };
       // Same opening messages and tools as a normal step, so the provider can reuse its cached prefix.
-      const reply = await this.transport([{ role: 'system', content: instructed }, ...messages, { role: 'user', content: compactRequest }], toolDefinitions, signal, () => {});
+      const reply = await ask([...messages, { role: 'user', content: compactRequest }], () => {});
       if (!reply.content.trim() || reply.tool_calls?.length) throw new Error('The model did not return a summary.');
       await record({ type: 'compact', text: reply.content, data: { from: cut } });
     };
-    let canRetryCompact = true, limited = false, instructed = system;
+    let canRetryCompact = true, limited = false, instructed = system, model: Model;
+    const ask = async (messages: Message[], onEvent: Parameters<Transport>[3]) => {
+      const sent = await withImages(messages, model, name => this.store.readImage(name));
+      return this.transport([{ role: 'system', content: instructed }, ...sent], toolDefinitions, signal, onEvent, model.id);
+    };
     try {
+      model = await this.store.model();
       const rules = await loadInstructions((await this.store.get(sessionId)).root, this.store.directory);
       if (rules.length) instructed += `\n\nThe user and the project left these instructions. Follow them.${rules.map(rule => `\n\nInstructions from: ${rule.path}\n${rule.text}`).join('')}`;
       await activity('tea');
       if (text === null) await compact(await this.store.get(sessionId));
-      else await record({ type: 'message', data: { role: 'user', content: text } satisfies Message });
+      else await record({ type: 'message', data: { role: 'user', content: text, ...(options.images?.length ? { images: options.images } : {}) } satisfies Message });
       for (let iteration = 0; text !== null && iteration < STEP_LIMIT; iteration++) {
         if (signal.aborted) break;
         let session = await this.store.get(sessionId), context = contextOf(session);
-        if (canRetryCompact && context.canCompact && context.tokens > COMPACT_AT_TOKENS) {
+        if (canRetryCompact && context.canCompact && context.tokens > Math.min(COMPACT_AT_TOKENS, model.context * 0.6)) {
           try { await compact(session); session = await this.store.get(sessionId); context = contextOf(session); }
           catch (error) {
             if (signal.aborted) throw error;
@@ -85,7 +90,7 @@ export class AgentEngine {
           }
         }
         run.live = quiet();
-        const assistant = await this.transport([{ role: 'system', content: instructed }, ...context.messages], toolDefinitions, signal, event => {
+        const assistant = await ask(context.messages, event => {
           if (event.type === 'tool') run.live.tool = { name: event.name, arguments: event.arguments };
           else run.live[event.type] += event.text;
         });

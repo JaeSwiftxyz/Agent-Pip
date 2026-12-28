@@ -2,7 +2,7 @@
 <main class="app">
   <header class="topbar">
     <div class="brand"><img class="brand-mark" src="/icon.png" alt=""><div><h1>Agent Pip</h1><p>A softer place to build things</p></div></div>
-    <div class="project"><button class="live" id="key" type="button" disabled><i></i><span id="provider-status">Connecting…</span></button><span class="project-name">No project yet</span></div>
+    <div class="project"><button class="live" id="provider" type="button" title="Choose a model" disabled><i></i><span id="provider-status">Connecting…</span></button><span class="project-name">No project yet</span></div>
   </header>
   <div class="app-body">
   <aside class="session-rail" aria-label="Sessions">
@@ -35,7 +35,7 @@
     <section class="conversation" aria-label="Agent conversation">
       <div class="conversation-head"><h2>Let’s make something</h2><div><button id="changes" type="button" hidden></button><button id="allowed" type="button" hidden></button><button id="compact" type="button" hidden>Compact</button><button id="reset" type="button">Rest Pip</button></div></div>
       <div class="messages" id="messages"></div>
-      <form class="composer" id="composer"><div class="composer-box"><textarea id="prompt" aria-label="Message Pip" placeholder="Ask Pip to make something…"></textarea><div class="composer-bottom"><span class="composer-hint" id="composer-hint">Enter to send</span><button class="send" type="submit">Send <span aria-hidden="true">↗</span></button></div></div><p class="footer-note">Arlen through Venice · your key stays on this machine.</p></form>
+      <form class="composer" id="composer"><div class="composer-box"><div id="attachments" hidden></div><textarea id="prompt" aria-label="Message Pip" placeholder="Ask Pip to make something…"></textarea><div class="composer-bottom"><span class="composer-hint" id="composer-hint">Enter to send</span><div><button id="attach" type="button">Add image</button><button class="send" id="send" type="submit">Send ↗</button></div><input id="image-files" type="file" accept="image/*" multiple hidden></div></div><p class="footer-note" id="footer-note"></p></form>
     </section>
   </div>
   </div>
@@ -48,9 +48,17 @@
   <form class="field" id="project-form"><label for="project-path">Or type the full path</label><div><input id="project-path" required autocomplete="off" spellcheck="false" placeholder="~/Documents/my-project"><button class="send">Start session</button></div></form>
   <p id="project-error" role="alert"></p>
 </dialog>
+<dialog id="model-dialog" aria-labelledby="model-title">
+  <div class="dialog-head"><h2 id="model-title">Which model should Pip use?</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
+  <p><strong>Private</strong> models don’t keep what you send. <strong>Anonymised</strong> models belong to other companies: they aren’t told who you are, but they see what Pip sends and may keep it. Prices are for a million tokens, roughly 750,000 words. Your choice applies to every session from your next message.</p>
+  <div class="field"><div><input id="model-search" type="search" aria-label="Search models" placeholder="Search, or type private…" autocomplete="off" spellcheck="false"></div></div>
+  <p id="model-error" role="alert"></p>
+  <div id="model-list"></div>
+  <button class="send" id="change-key" type="button" hidden>Change Venice key…</button>
+</dialog>
 <dialog id="key-dialog" aria-labelledby="key-title">
   <div class="dialog-head"><h2 id="key-title">Your Venice key</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
-  <p>Pip thinks with Arlen, through Venice. Make a key in your Venice settings under API and paste it here. It is encrypted and kept on this computer, and only ever sent to Venice.</p>
+  <p>Pip thinks through Venice. Make a key in your Venice settings under API and paste it here. It is encrypted and kept on this computer, and only ever sent to Venice.</p>
   <form class="field" id="key-form"><label for="key-input">API key</label><div><input id="key-input" type="password" required autofocus autocomplete="off" spellcheck="false"><button class="send">Save key</button></div></form>
   <p id="key-error" role="alert"></p>
 </dialog>

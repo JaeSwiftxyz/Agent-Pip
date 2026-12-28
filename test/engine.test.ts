@@ -268,3 +268,29 @@ test('sends AGENTS.md to the model with every reply', async () => {
   await engine.prompt(session.id, 'Hello');
   assert.equal(sent[0][0].role, 'system'); assert.match(sent[0][0].content, /Always say colour\./);
 });
+
+test('uses the chosen model, and compacts sooner when it is smaller', async () => {
+  const used: string[] = [];
+  const { store, session, engine } = await setup(async (_messages: any, _tools: any, _signal: any, _emit: any, model: string) => { used.push(model); return { content: 'A summary.' }; });
+  await engine.prompt(session.id, 'Hello');
+  await store.saveModel({ id: 'small', name: 'Small', images: 0, context: 40_000, private: true });
+  for (let i = 0; i < 2; i++) await store.append(session.id, { type: 'message', data: { role: 'user', content: 'x'.repeat(60_000) } });
+  await engine.prompt(session.id, 'Again');
+  assert.deepEqual(used, ['arlen-1', 'small', 'small']);
+  assert.ok((await store.get(session.id)).events.some(e => e.type === 'compact' && e.text));
+});
+
+test('sends the newest images a model has room for', async () => {
+  const sent: any[][] = [];
+  const { store, session, engine } = await setup(async (messages: any[]) => { sent.push(messages); return { content: 'Seen.' }; });
+  await store.saveModel({ id: 'm', name: 'M', images: 2, context: 1_000_000, private: true });
+  const [a, b, c] = await Promise.all(['a', 'b', 'c'].map(text => store.saveImage(Buffer.from(text))));
+  await engine.prompt(session.id, '', { images: [a] });
+  assert.deepEqual(sent[0].at(-1), { role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,YQ==' } }] });
+  await engine.prompt(session.id, 'And these?', { images: [b, c] });
+  assert.deepEqual(sent[1].at(-1).content.map((part: any) => part.image_url?.url || part.text), ['And these?', 'data:image/jpeg;base64,Yg==', 'data:image/jpeg;base64,Yw==']);
+  assert.match(sent[1].at(-3).content[0].text, /no longer included/);
+  const saved = await store.get(session.id);
+  assert.deepEqual(saved.messages[0], { role: 'user', content: '', images: [a] }); assert.equal(saved.title, 'Image');
+  await assert.rejects(engine.prompt(session.id, ' '), /must not be empty/);
+});

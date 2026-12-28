@@ -22,7 +22,7 @@ export VENICE_API_KEY='…'
 npm start
 ```
 
-Open the printed loopback URL. **New session** asks which folder Pip should work in: a recent one, the macOS folder chooser, or a typed path. A session stays with its folder. The folder you started the server in (or `AGENT_PIP_ROOT`) is always offered. Model default: **Arlen**, Venice ID `arlen-1`; override with `VENICE_MODEL`.
+Open the printed loopback URL. **New session** asks which folder Pip should work in: a recent one, the macOS folder chooser, or a typed path. A session stays with its folder. The folder you started the server in (or `AGENT_PIP_ROOT`) is always offered. The model is **Arlen** (`arlen-1`) until you pick another; `VENICE_MODEL` overrides the choice.
 
 The key stays in the Node server, not in browser code. A missing key is reported in the interface.
 
@@ -34,7 +34,13 @@ The key stays in the Node server, not in browser code. A missing key is reported
 ./bin/agent-pip run --session <id> "Continue here"
 ```
 
-`--approve-writes` and `--approve-commands` explicitly allow those actions. Without either flag, those approvals are **denied** in the one-shot CLI. Replies go to stdout; workshop activity and errors go to stderr. Interactive CLI, desktop packaging, MCP, plugins and extra providers are deferred.
+`--approve-writes` and `--approve-commands` explicitly allow those actions. Without either flag, those approvals are **denied** in the one-shot CLI. Replies go to stdout; workshop activity and errors go to stderr. Interactive CLI, desktop packaging, MCP, plugins and providers other than Venice are deferred.
+
+## Models and images
+
+Click the model's name at the top right to choose another Venice model. The list shows which are private and which are anonymised, meaning another company receives what Pip sends. The choice is used by every session and by the command line, and is kept in `model.json` beside the sessions.
+
+Paste, drop or add images to show them to Pip. They are shrunk, stored in `images` beside the sessions and sent to Venice again with each step, up to the number the model accepts.
 
 ## Rules and trusted commands
 
@@ -46,7 +52,7 @@ Pip follows `AGENTS.md` from the project folder and from its repository above it
 
 Tools are confined to the session's approved project root, including symlinks. Reads and searches do not prompt; every edit shows a diff before changing a file; commands run as an argv array, without a shell, with a timeout and the Venice key removed from the child environment. Command approval is still a real trust decision: the approved command runs with your user's normal privileges, so review its arguments. The one-shot CLI denies both categories unless explicitly allowed; the browser waits for your answer in its approval card.
 
-What Pip reads is sent to Venice, so choose a project folder rather than your home folder. While Pip works, the chat shows its thinking, reply, tool calls and command output as they arrive. Thinking is saved with the session, collapsed above each reply, and is not sent back to the model. At about 150,000 tokens Pip compacts the conversation: he works from a summary plus your recent messages, while the full chat stays visible. **Compact** does it sooner. A reply pauses after 50 steps and offers **Continue**. **Changes** lists the edits Pip wrote in a session; files altered by an approved command are not tracked. **Undo** takes back the latest edit to a file, unless the file has changed since; the earlier contents are kept in `backups` beside the sessions. **Stop** ends the reply and any command it started, and quitting the server does the same.
+What Pip reads is sent to Venice, so choose a project folder rather than your home folder. While Pip works, the chat shows its thinking, reply, tool calls and command output as they arrive. Thinking is saved with the session, collapsed above each reply, and is not sent back to the model. At about 150,000 tokens, or sooner on a smaller model, Pip compacts the conversation: he works from a summary plus your recent messages, while the full chat stays visible. **Compact** does it sooner. A reply pauses after 50 steps and offers **Continue**. **Changes** lists the edits Pip wrote in a session; files altered by an approved command are not tracked. **Undo** takes back the latest edit to a file, unless the file has changed since; the earlier contents are kept in `backups` beside the sessions. **Stop** ends the reply and any command it started, and quitting the server does the same.
 
 Sessions are JSON in `~/Library/Application Support/agent-pip` unless `AGENT_PIP_DATA_DIR` overrides it. Session content includes prompts, replies, tool arguments and results; the Venice API key is not saved there. No remote service is run by Agent Pip, no automatic publishing or git push is performed, and the HTTP server binds to `127.0.0.1` only.
 

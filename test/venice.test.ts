@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkKey, streamVenice } from '../src/venice.ts';
+import { checkKey, listModels, streamVenice } from '../src/venice.ts';
 
 const encoder = new TextEncoder();
 function responseFrom(chunks: string[], status = 200) {
@@ -65,4 +65,16 @@ test('checks a key with Venice before it is kept', async () => {
   await assert.rejects(checkKey('k', answer(401) as any), /did not accept/);
   await assert.rejects(checkKey('k', answer(503) as any), /503/);
   await assert.rejects(checkKey('k', (async () => { throw new TypeError('fetch failed'); }) as any), /Could not reach Venice/);
+});
+
+test('lists only models Pip can work with', async () => {
+  const model = (id: string, capabilities: object, more: object = {}) => ({ id, model_spec: { name: id.toUpperCase(), privacy: 'private', availableContextTokens: 128000, pricing: { input: { usd: 1 }, output: { usd: 2 } }, capabilities: { supportsFunctionCalling: true, ...capabilities }, ...more } });
+  const data = [
+    model('many', { supportsVision: true, supportsMultipleImages: true, maxImages: 5 }), model('one', { supportsVision: true, supportsMultipleImages: false }, { privacy: 'anonymized' }), model('blind', {}),
+    model('toolless', { supportsFunctionCalling: false }), model('sealed', { supportsE2EE: true }), model('off', {}, { offline: true }), model('old', {}, { deprecation: { date: '2027-01-01' } }),
+  ];
+  const models = await listModels((async () => Response.json({ data })) as any);
+  assert.deepEqual(models.map(m => [m.id, m.images, m.private]), [['blind', 0, true], ['many', 5, true], ['one', 1, false]]);
+  assert.deepEqual(models[0], { id: 'blind', name: 'BLIND', images: 0, context: 128000, private: true, price: [1, 2] });
+  await assert.rejects(listModels((async () => new Response('', { status: 500 })) as any), /500/);
 });

@@ -20,7 +20,7 @@ test('serves the workspace and reports public configuration only', async () => {
   try {
     const page = await fetch(base); assert.equal(page.status, 200); assert.match(await page.text(), /Agent Pip/);
     const config = await (await fetch(`${base}/api/config`)).json();
-    assert.equal(config.model, 'arlen-1'); assert.equal('key' in config, false);
+    assert.equal(config.model.id, 'arlen-1'); assert.equal('key' in config, false);
     assert.equal((await fetch(`${base}/missing`)).status, 404);
   } finally { await app.close(); }
 });
@@ -177,5 +177,38 @@ test('lists the rules in use and the commands always allowed, and removes them',
     assert.equal((await post(`${base}/api/sessions/${session.id}/disallow`, { argv: 'npm test' })).status, 400);
     assert.equal((await post(`${base}/api/sessions/${session.id}/disallow`, { argv: ['npm', 'test'] })).status, 200);
     assert.deepEqual((await get()).allowed, []);
+  } finally { await app.close(); }
+});
+
+test('changes the model to one Venice offers', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'agent-pip-model-')), store = new SessionStore(join(root, 'data'));
+  const offered = { id: 'other', name: 'Other', images: 1, context: 128_000, private: false, price: [1, 2] as [number, number] };
+  const app = await createServer({ store, port: 0, root, models: async () => [offered] }), base = `http://127.0.0.1:${app.port}`;
+  try {
+    assert.deepEqual(await (await fetch(`${base}/api/models`)).json(), [offered]);
+    assert.equal((await post(`${base}/api/model`, { id: 'made-up' })).status, 400);
+    assert.equal((await post(`${base}/api/model`, { id: 'other' })).status, 200);
+    assert.deepEqual((await (await fetch(`${base}/api/config`)).json()).model, offered);
+    process.env.VENICE_MODEL = 'fixed';
+    assert.equal((await store.model()).id, 'fixed');
+    const refused = await post(`${base}/api/model`, { id: 'other' });
+    assert.equal(refused.status, 400); assert.match((await refused.json()).error, /VENICE_MODEL/);
+  } finally { delete process.env.VENICE_MODEL; await app.close(); }
+});
+
+test('accepts images with a message and serves them back', async () => {
+  const { app, base, store, root } = await setup(async () => ({ content: 'Nice.' }));
+  try {
+    const session = await (await post(`${base}/api/sessions`, { root })).json(), url = `${base}/api/sessions/${session.id}`;
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(2_000_000)]), image = `data:image/jpeg;base64,${jpeg.toString('base64')}`;
+    assert.equal((await post(`${url}/prompt`, { text: '', images: [image] })).status, 202);
+    let saved; do { await new Promise(r => setTimeout(r, 10)); saved = await (await fetch(url)).json(); } while (saved.busy || !saved.messages.length);
+    const served = await fetch(`${base}/api/images/${saved.messages[0].images[0]}`);
+    assert.equal(served.headers.get('content-type'), 'image/jpeg'); assert.deepEqual(Buffer.from(await served.arrayBuffer()), jpeg);
+    assert.equal((await fetch(`${base}/api/images/..%2f..%2fmodel.json`)).status, 404);
+    for (const images of ['x', ['data:image/svg+xml;base64,PHN2Zz4='], ['data:image/jpeg;base64,PHN2Zz4='], Array(11).fill(image.slice(0, 40))]) assert.equal((await post(`${url}/prompt`, { text: 'Hi', images })).status, 400);
+    await store.saveModel({ id: 'blind', name: 'Blind', images: 0, context: 128_000, private: true });
+    const refused = await post(`${url}/prompt`, { text: 'Hi', images: [image] });
+    assert.equal(refused.status, 400); assert.match((await refused.json()).error, /Blind can’t see images/);
   } finally { await app.close(); }
 });
