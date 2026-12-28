@@ -31,7 +31,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: node node_modules/electron/install.js
       # A single test that hangs fails after three minutes instead of holding the build for six hours.
-      - run: npm test -- --test-timeout=180000
+      - run: npm test -- --test-timeout=180000 --test-reporter=spec
       # Checks the app starts and answers. The window is found by its title, so this works the same on every system.
       - name: Start the built app
         if: runner.os != 'Windows'
