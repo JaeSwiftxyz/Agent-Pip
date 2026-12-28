@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { AgentEngine } from '../src/engine.ts';
 import { SessionStore } from '../src/store.ts';
 import { contextOf, withImages } from '../src/context.ts';
+import { checkBrowserAction, pageText } from '../src/browser.ts';
 import { screenAction } from '../src/screen.ts';
 
 const call = (name: string, args: object) => ({ id: `call-${name}`, type: 'function' as const, function: { name, arguments: JSON.stringify(args) } });
@@ -501,14 +502,35 @@ test('on his own computer nothing asks, and the screen tool is offered; elsewher
   engine.ownComputer = true;
   await engine.prompt(session.id, 'Make things');
   assert.equal(await readFile(join(root, '.git/hooks/x'), 'utf8'), 'hi'); assert.ok((await readdir(root)).includes('made.txt'));
-  assert.ok(!(await store.get(session.id)).events.some(e => e.type === 'permission')); assert.ok(offered[0].includes('use_screen'));
+  assert.ok(!(await store.get(session.id)).events.some(e => e.type === 'permission')); assert.ok(offered[0].includes('use_screen') && offered[0].includes('use_browser'));
   await store.saveModel({ id: 'blind', name: 'Blind', images: 0, context: 128_000, private: true });
-  await engine.prompt(session.id, 'Again'); assert.ok(!offered.at(-1)!.includes('use_screen'));
+  await engine.prompt(session.id, 'Again'); assert.ok(!offered.at(-1)!.includes('use_screen')); assert.ok(offered.at(-1)!.includes('use_browser'));
 
   let turn = 0;
-  const other = await setup(async (_messages: any[], tools: any[]) => { assert.ok(!tools.some(tool => tool.function.name === 'use_screen')); return turn++ ? { content: 'Oh.' } : { content: '', tool_calls: [call('use_screen', { action: 'look' })] }; });
+  const other = await setup(async (_messages: any[], tools: any[]) => { assert.ok(!tools.some(tool => /^use_/.test(tool.function.name))); return turn++ ? { content: 'Oh.' } : { content: '', tool_calls: [call('use_screen', { action: 'look' }), call('use_browser', { actions: [{ action: 'read' }] })] }; });
   await other.engine.prompt(other.session.id, 'Look');
-  assert.match((await other.store.get(other.session.id)).messages.find(m => m.role === 'tool')!.content, /Unknown tool/);
+  const refused = (await other.store.get(other.session.id)).messages.filter(m => m.role === 'tool');
+  assert.equal(refused.length, 2); for (const { content } of refused) assert.match(content, /Unknown tool/);
+});
+
+test('a page becomes text with numbered controls, and bad browser actions are refused', () => {
+  let id = 0; const nodes: any[] = [];
+  const node = (role: string, name = '', children: any[] = [], extra: object = {}) => { const made = { nodeId: `${++id}`, backendDOMNodeId: id, role: { value: role }, name: { value: name }, childIds: children.map(child => child.nodeId), ...extra }; nodes.push(made); return made; };
+  const words = (text: string) => node('StaticText', text), on = (name: string) => ({ properties: [{ name, value: { value: true } }] });
+  node('RootWebArea', 'Shop', [
+    node('heading', 'Tea', [words('Tea')]),
+    node('none', '', [node('paragraph', '', [words('See '), node('link', 'our  list', [words('our list')]), words(', or ask.')])], { ignored: true }),
+    node('list', '', [node('listitem', '', [node('ListMarker', '•'), words('Green')]), node('listitem', '', [])]),
+    node('textbox', 'Name', [words('Pip')], { value: { value: 'Pip' } }), node('checkbox', 'Gift', [], on('checked')), node('button', 'Buy', [], on('disabled')),
+    node('combobox', 'Size', [node('MenuListPopup', '', [node('option', 'Large', [], on('selected'))])]),
+  ]);
+  const byName = (name: string) => nodes.find(n => n.name.value === name).backendDOMNodeId;
+  assert.equal(pageText([nodes.at(-1), ...nodes.slice(0, -1)]), `# Tea\nSee [${byName('our  list')} our list], or ask.\n- Green\n[${byName('Name')} textbox Name = Pip] [${byName('Gift')} checkbox Gift (checked)] [${byName('Buy')} button Buy (disabled)] [${byName('Size')} combobox Size]\n[${byName('Large')} option Large (selected)]`);
+  assert.equal(pageText([]), '');
+  nodes.length = 0; node('RootWebArea', '', [node('navigation', '', [words('Menu')]), node('main', '', [words('Story')])]);
+  assert.equal(pageText([nodes.at(-1), ...nodes.slice(0, -1)]), 'Story\n\nAround the main part:\nMenu');
+  for (const args of [{ action: 'open', url: 'http://localhost:3000' }, { action: 'open', url: 'file:///config/a.html' }, { action: 'click', ref: 1 }, { action: 'type', ref: 1, text: '' }, { action: 'scroll', pages: -2 }, { action: 'tab', tab: 1 }, { action: 'read' }, { action: 'back' }]) checkBrowserAction(args);
+  for (const args of [{ action: 'open', url: 'example.com' }, { action: 'open', url: 'javascript:alert(1)' }, { action: 'click' }, { action: 'click', ref: '1' }, { action: 'type', ref: 1 }, { action: 'select', ref: 1 }, { action: 'scroll', pages: 0 }, { action: 'tab' }, { action: 'exec' }]) assert.throws(() => checkBrowserAction(args));
 });
 
 test('screenshots follow the tool results they belong to, and only the latest are sent', async () => {

@@ -29,7 +29,20 @@ export const toolDefinitions = [
   definition('web_search', 'Search the web. Returns up to five results with their addresses and matching text.', schema({ query: { type: 'string', description: 'At most 400 characters.' } }, ['query'])),
   definition('read_page', 'Read one public web page as text. Addresses the user gave you or that came from web results open straight away; the user is asked about any other.', schema({ url: { type: 'string' } }, ['url'])),
 ];
-/** Only offered where the whole computer is Pip's. */
+/** This and use_screen are only offered where the whole computer is Pip's. */
+export const browserTool = definition('use_browser', 'Use the web browser on your screen directly. Does up to 20 actions in order, waiting for pages to load, then gives you the page as text, so a read at the end is not needed. Much quicker and surer than use_screen for anything on a web page. In the text, links read [number name] and other controls [number kind name]; pass the number as ref. Numbers belong to the page you were last shown, so end the call at an action that opens another page, back included. Put everything on one page into one call, such as filling in a whole form. For pictures, layout, or something on the page that is not in the text, use use_screen.', schema({
+  actions: { type: 'array', minItems: 1, maxItems: 20, items: schema({
+    action: { type: 'string', enum: ['open', 'read', 'click', 'type', 'select', 'scroll', 'back', 'tab'], description: 'type replaces what is in a box. select picks from a combobox or listbox. read only looks.' },
+    url: { type: 'string', description: 'For open: a full address, also file:// or a local server.' },
+    ref: { type: 'number' },
+    text: { type: 'string', description: 'For type, the text. For select, the name of the choice.' },
+    enter: { type: 'boolean', description: 'Press Return after typing.' },
+    pages: { type: 'number', description: 'How many screens to scroll: positive is down, negative is up. Only needed when a page loads more as it is scrolled.' },
+    tab: { type: 'number', description: 'Which tab to switch to, from the list of tabs.' },
+    from: { type: 'number', description: 'For read: the character to go on from in a long page. Each read in a call gives its own part.' },
+    seconds: { type: 'number', description: 'Wait this long after the action, up to 30. Only for when something was still missing.' },
+  }, ['action']) },
+}, ['actions']));
 export const screenTool = definition('use_screen', 'See and use your own screen. Does up to 20 actions in order, then shows you one screenshot of the result. Positions are pixels in the latest screenshot. Every call takes seconds, so put everything you can already foresee into one: click a field, type, press Return. End the call where you need to see what happened before you can go on, such as a menu or window whose contents you do not know yet.', schema({
   actions: { type: 'array', minItems: 1, maxItems: 20, items: schema({
     action: { type: 'string', enum: ['look', 'click', 'double_click', 'right_click', 'move', 'drag', 'scroll', 'type', 'key'] },

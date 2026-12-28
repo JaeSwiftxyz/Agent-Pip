@@ -4,5 +4,7 @@ export VENICE_API_KEY="$(cat /run/venice-key.txt)"
 export HOME=/config AGENT_PIP_ROOT=/config AGENT_PIP_HOST=0.0.0.0 AGENT_PIP_OWN_COMPUTER=1
 # The desktop's screen, so the programs Pip starts open where they can be watched.
 export DISPLAY=:1 XAUTHORITY=/config/.XDG/Xauthority XDG_RUNTIME_DIR=/config/.XDG
+# Lets use_browser control every Chromium window. The port can only be reached from inside this container.
+echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --remote-debugging-port=9222"' > /etc/chromium.d/agent-pip
 cd /config
 exec s6-setuidgid abc /opt/node/bin/node /opt/agent-pip/src/server.ts

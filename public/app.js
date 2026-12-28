@@ -94,7 +94,7 @@
   function markdownView(text) {
     const view = element('div', 'markdown'); view.append(...window.pipMarkdown.parse(text).map(blockView)); return view;
   }
-  const actionText = ({ action, x, y, to_x, to_y, text }) => [action.replace('_', ' '), x === undefined ? '' : `at ${x}, ${y}`, to_x === undefined ? '' : `to ${to_x}, ${to_y}`, text].filter(Boolean).join(' ');
+  const actionText = ({ action, x, y, to_x, to_y, text, url }) => [action.replace('_', ' '), x === undefined ? '' : `at ${x}, ${y}`, to_x === undefined ? '' : `to ${to_x}, ${to_y}`, text, url].filter(Boolean).join(' ');
   function callSummary(call) {
     try {
       const args = JSON.parse(call.function.arguments);

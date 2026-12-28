@@ -46,22 +46,26 @@ export function screenAction(args: any, { width, height, x: atX, y: atY }: Scree
   }
 }
 
+async function currentScreen(signal: AbortSignal): Promise<Screen> {
+  const [width, height, x, y] = (await run('xdotool', ['getdisplaygeometry', 'getmouselocation'], { signal })).stdout.match(/\d+/g)!.map(Number);
+  return { width, height, x, y };
+}
+export async function movePointer(x: number, y: number, signal: AbortSignal) {
+  for (const step of screenAction({ action: 'move', x, y }, await currentScreen(signal))) await run('xdotool', step, { signal });
+}
+
 /** Does some things in a row on the Linux desktop Agent Pip runs on, then takes a picture of the result. */
 export async function useScreen(args: any, signal: AbortSignal) {
   // One action may also be given by itself, as it was in older sessions.
   const actions: any[] = Array.isArray(args.actions) ? args.actions : [args];
   if (!actions.length || actions.length > 20) throw new Error('use_screen takes from 1 to 20 actions.');
-  const screen = async (): Promise<Screen> => {
-    const [width, height, x, y] = (await run('xdotool', ['getdisplaygeometry', 'getmouselocation'], { signal })).stdout.match(/\d+/g)!.map(Number);
-    return { width, height, x, y };
-  };
   // All are checked first, so a mistake in the last does not leave the rest half done.
-  const start = await screen(); for (const action of actions) screenAction(action, start);
+  const start = await currentScreen(signal); for (const action of actions) screenAction(action, start);
   let acted = false;
   for (const action of actions) {
     // What the last action opened needs a moment before it can take the next.
     if (acted) await pause(300, undefined, { signal });
-    for (const step of screenAction(action, await screen())) {
+    for (const step of screenAction(action, await currentScreen(signal))) {
       try { await run('xdotool', step, { signal, timeout: 60_000 }); }
       // Stopped in the middle of a drag, the button would stay down.
       catch (error) { if (step.includes('mousedown')) await run('xdotool', ['mouseup', '1']).catch(() => {}); throw error; }
