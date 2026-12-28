@@ -2,6 +2,13 @@ import type { AssistantMessage, Message, ToolCall } from './types.ts';
 
 export type VeniceEvent = { type: 'text' | 'reasoning'; text: string } | { type: 'tool'; name: string; arguments: string };
 
+export async function checkKey(key: string, fetchImpl: typeof fetch = fetch) {
+  const response = await fetchImpl('https://api.venice.ai/api/v1/api_keys/rate_limits', { headers: { Authorization: `Bearer ${key}` } })
+    .catch(() => { throw new Error('Could not reach Venice to check the key. Try again when you are online.'); });
+  if (response.status === 401 || response.status === 403) throw new Error('Venice did not accept that key.');
+  if (!response.ok) throw new Error(`Venice could not check the key just now (${response.status}).`);
+}
+
 export async function streamVenice(
   messages: Message[],
   tools: unknown[],

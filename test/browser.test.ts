@@ -14,3 +14,7 @@ test('every element the page scripts look up exists in the markup', async () => 
 test('model and file text is never inserted as HTML', async () => {
   for (const script of ['app.js', 'markdown.js']) assert.doesNotMatch(await read(script), /innerHTML|insertAdjacentHTML/);
 });
+
+test('the page avoids browser prompts, which desktop windows do not support', async () => {
+  assert.doesNotMatch(await read('app.js'), /[^.\w](prompt|alert|confirm)\(/);
+});

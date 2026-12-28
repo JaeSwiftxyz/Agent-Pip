@@ -7,10 +7,17 @@ import type { Session, SessionEvent } from './types.ts';
 
 export const fingerprint = (text: string) => createHash('sha256').update(text).digest('hex');
 
+export function dataDirectory(platform = process.platform as string, env: NodeJS.ProcessEnv = process.env, home = homedir()) {
+  if (env.AGENT_PIP_DATA_DIR) return env.AGENT_PIP_DATA_DIR;
+  if (platform === 'darwin') return join(home, 'Library', 'Application Support', 'agent-pip');
+  if (platform === 'win32') return join(env.APPDATA || join(home, 'AppData', 'Roaming'), 'agent-pip');
+  return join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'agent-pip');
+}
+
 export class SessionStore {
   readonly directory: string;
   private queues = new Map<string, Promise<void>>();
-  constructor(directory = process.env.AGENT_PIP_DATA_DIR || join(homedir(), 'Library', 'Application Support', 'agent-pip')) {
+  constructor(directory = dataDirectory()) {
     this.directory = directory;
   }
   private file(id: string) { return join(this.directory, 'sessions', `${id}.json`); }

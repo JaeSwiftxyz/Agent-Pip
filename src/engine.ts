@@ -171,6 +171,8 @@ export class AgentEngine {
     await this.store.append(sessionId, { type: 'message', data: { role: 'user', content: `I undid your edit to ${edit.path}. ${outcome}` } satisfies Message });
   }
   async stopAll() {
-    await Promise.all([...this.runs].map(async ([id, run]) => { await this.stop(id); await run.busy; }));
+    const runs = [...this.runs];
+    await Promise.all(runs.map(async ([id, run]) => { await this.stop(id); await run.busy; }));
+    return runs.length;
   }
 }

@@ -39,10 +39,10 @@ function chooseFolderOnMac(): Promise<string | null> {
   }));
 }
 
-export async function createServer(options: { store?: SessionStore; engine?: AgentEngine; port?: number; root?: string; chooseFolder?: () => Promise<string | null> } = {}) {
+export async function createServer(options: { store?: SessionStore; engine?: AgentEngine; port?: number; root?: string | null; chooseFolder?: () => Promise<string | null>; saveKey?: (key: string) => Promise<void> } = {}) {
   const store = options.store || new SessionStore();
   const engine = options.engine || new AgentEngine(store);
-  const defaultRoot = options.root ? await realpath(resolve(options.root)) : await realpath(process.cwd());
+  const defaultRoot = options.root === null ? null : await realpath(resolve(options.root || process.cwd()));
   const server: Server = createHttpServer(async (request, response) => {
     try {
       const url = new URL(request.url || '/', `http://${request.headers.host || '127.0.0.1'}`);
@@ -50,11 +50,17 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
       const localHost = /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host);
       if (!localHost || (origin && new URL(origin).host !== host)) return json(response, 403, { error: 'Cross-origin request rejected.' });
       if (request.method === 'POST' && !/^application\/json(?:\s*;|$)/.test(request.headers['content-type'] || '')) return json(response, 415, { error: 'JSON Content-Type required.' });
-      if (url.pathname === '/api/config') return json(response, 200, { model: process.env.VENICE_MODEL || 'arlen-1', configured: Boolean(process.env.VENICE_API_KEY), root: defaultRoot, canChooseFolder: process.platform === 'darwin' });
+      if (url.pathname === '/api/config') return json(response, 200, { model: process.env.VENICE_MODEL || 'arlen-1', configured: Boolean(process.env.VENICE_API_KEY), root: defaultRoot, canChooseFolder: Boolean(options.chooseFolder) || process.platform === 'darwin', canSaveKey: Boolean(options.saveKey) });
+      if (url.pathname === '/api/key' && request.method === 'POST' && options.saveKey) {
+        const { key } = await body(request);
+        if (typeof key !== 'string' || !key.trim()) return json(response, 400, { error: 'Paste a Venice API key.' });
+        await options.saveKey(key.trim()); return json(response, 200, { ok: true });
+      }
       if (url.pathname === '/api/sessions' && request.method === 'GET') return json(response, 200, await store.list(url.searchParams.get('query') || ''));
       if (url.pathname === '/api/sessions' && request.method === 'POST') {
         const data = await body(request);
         const root = typeof data.root === 'string' ? await projectRoot(data.root) : defaultRoot;
+        if (!root) return json(response, 400, { error: 'Choose a project folder.' });
         return json(response, 201, { ...await store.create(root), busy: false });
       }
       if (url.pathname === '/api/choose-folder' && request.method === 'POST') return json(response, 200, { root: await (options.chooseFolder || chooseFolderOnMac)() });

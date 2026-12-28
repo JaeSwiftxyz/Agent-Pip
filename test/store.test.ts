@@ -3,7 +3,7 @@ import { mkdtemp, readFile, realpath, unlink, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { SessionStore } from '../src/store.ts';
+import { dataDirectory, SessionStore } from '../src/store.ts';
 
 async function setup() {
   const dir = await mkdtemp(join(tmpdir(), 'agent-pip-store-'));
@@ -52,4 +52,11 @@ test('reports malformed session JSON and locks a busy session', async () => {
   await store.append(session.id, { type: 'text', text: 'after retry' });
   await writeFile(join(dir, 'sessions', `${session.id}.json`), '{bad json');
   await assert.rejects(store.get(session.id), /Invalid session JSON/);
+});
+
+test('keeps data where each system expects it', () => {
+  assert.equal(dataDirectory('darwin', {}, '/Users/pip'), join('/Users/pip', 'Library', 'Application Support', 'agent-pip'));
+  assert.equal(dataDirectory('win32', { APPDATA: '/roaming' }, '/Users/pip'), join('/roaming', 'agent-pip'));
+  assert.equal(dataDirectory('linux', {}, '/home/pip'), join('/home/pip', '.local', 'share', 'agent-pip'));
+  assert.equal(dataDirectory('linux', { AGENT_PIP_DATA_DIR: '/elsewhere' }, '/home/pip'), '/elsewhere');
 });

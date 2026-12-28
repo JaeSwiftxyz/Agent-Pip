@@ -1,9 +1,47 @@
 {
   "name": "agent-pip",
+  "productName": "Agent Pip",
   "version": "0.1.0",
+  "description": "A cosy local coding companion",
+  "author": "Jae",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=26.13.0" },
-  "scripts": { "test": "node --test test/*.test.ts", "start": "node src/server.ts" },
-  "bin": { "agent-pip": "bin/agent-pip" }
+  "main": "desktop/main.js",
+  "engines": {
+    "node": ">=24.24.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "start": "node src/server.ts",
+    "app": "electron .",
+    "dist": "electron-builder --mac"
+  },
+  "bin": {
+    "agent-pip": "bin/agent-pip"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.jaeswift.agent-pip",
+    "files": [
+      "desktop/main.js",
+      "src/**",
+      "public/**"
+    ],
+    "publish": null,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.developer-tools",
+      "icon": "desktop/icon.png",
+      "identity": "-",
+      "hardenedRuntime": false
+    }
+  }
 }

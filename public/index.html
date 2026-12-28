@@ -2,13 +2,14 @@
 <main class="app">
   <header class="topbar">
     <div class="brand"><div class="brand-mark"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#efab77" d="M3 2h10v2h2v8h-2v2H3v-2H1V4h2z"/><path fill="#f4e5c8" d="M4 5h8v6H4z"/><path fill="#3d3540" d="M5 7h2v2H5zm4 0h2v2H9z"/><path fill="#efab77" d="M6 12h4v2H6z"/></svg></div><div><h1>Agent Pip</h1><p>A softer place to build things</p></div></div>
-    <div class="project"><span class="live"><i></i><span id="provider-status">Connecting…</span></span><span class="project-name">No project yet</span></div>
+    <div class="project"><button class="live" id="key" type="button" disabled><i></i><span id="provider-status">Connecting…</span></button><span class="project-name">No project yet</span></div>
   </header>
   <div class="app-body">
   <aside class="session-rail" aria-label="Sessions">
     <nav class="rail-nav" aria-label="Workspace navigation">
       <button class="rail-button active" type="button" id="home"><svg viewBox="0 0 16 16"><path d="m2 7 6-5 6 5M4 6v8h8V6M6 14v-5h4v5"/></svg><span class="rail-text">Home</span></button>
       <button class="rail-button" type="button" id="search"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4"/><path d="m10 10 4 4"/></svg><span class="rail-text">Search sessions</span></button>
+      <input id="session-search" type="search" aria-label="Search sessions" placeholder="Search…" hidden>
       <button class="rail-button new-session" type="button" id="new-session"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg><span class="rail-text">New session</span></button>
     </nav>
     <div class="rail-label">Recent workshops</div>
@@ -44,8 +45,14 @@
   <p>Pip can read anything in this folder without asking, and what it reads is sent to Venice. Edits and commands still need your approval.</p>
   <div id="recent-projects"></div>
   <button class="send" id="choose-folder" type="button" hidden>Choose folder…</button>
-  <form id="project-form"><label for="project-path">Or type the full path</label><div><input id="project-path" required autocomplete="off" spellcheck="false" placeholder="~/Documents/my-project"><button class="send">Start session</button></div></form>
+  <form class="field" id="project-form"><label for="project-path">Or type the full path</label><div><input id="project-path" required autocomplete="off" spellcheck="false" placeholder="~/Documents/my-project"><button class="send">Start session</button></div></form>
   <p id="project-error" role="alert"></p>
+</dialog>
+<dialog id="key-dialog" aria-labelledby="key-title">
+  <div class="dialog-head"><h2 id="key-title">Your Venice key</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
+  <p>Pip thinks with Arlen, through Venice. Make a key in your Venice settings under API and paste it here. It is encrypted and kept on this computer, and only ever sent to Venice.</p>
+  <form class="field" id="key-form"><label for="key-input">API key</label><div><input id="key-input" type="password" required autofocus autocomplete="off" spellcheck="false"><button class="send">Save key</button></div></form>
+  <p id="key-error" role="alert"></p>
 </dialog>
 <dialog id="changes-dialog" aria-labelledby="changes-title">
   <div class="dialog-head"><h2 id="changes-title">Changes in this session</h2><form method="dialog"><button class="rail-button">Close</button></form></div>

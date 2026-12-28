@@ -2,9 +2,19 @@
 
 A cosy local coding companion: a ginger cat in a rainy pixel workshop, driven by a real tool-using agent. This is an early working version, not a published desktop application.
 
-## Run
+## Mac app
 
-Requires Node 26.13 or newer. There are no npm packages to install.
+```sh
+npm ci --ignore-scripts
+node node_modules/electron/install.js
+npm run dist
+```
+
+This builds `dist/Agent Pip-<version>-arm64.dmg` for Apple silicon. The app asks for a Venice key once and encrypts it with the Mac's keychain. It is not signed with an Apple developer certificate, so other Macs will warn before opening it. `npm run app` runs it without building. Windows and Linux builds are not ready yet.
+
+## Run in a browser
+
+Requires Node 24.24 or newer. Nothing needs installing for this; the npm packages are only for the Mac app.
 
 ```sh
 cd agent-pip

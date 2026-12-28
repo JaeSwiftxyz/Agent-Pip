@@ -1,6 +1,6 @@
 (() => {
   const $ = selector => document.querySelector(selector);
-  let current = null, lastEvent = 0, busy = false, rendered = '', defaultRoot = '', live = {}, polling = false;
+  let current = null, lastEvent = 0, busy = false, rendered = '', defaultRoot = null, live = {}, polling = false;
   const folderName = root => root.split('/').filter(Boolean).at(-1) || root;
   const commandText = argv => argv.map(part => /^[^\s"'\\]+$/.test(part) ? part : JSON.stringify(part)).join(' ');
   const report = error => window.pipRoom.toast(error.message);
@@ -26,7 +26,7 @@
     }
     if (!sessions.length) list.append(element('span', 'rail-label', 'No workshops found.'));
   }
-  async function refreshSessions(query = '') { renderSessions(await api(`/api/sessions?query=${encodeURIComponent(query)}`)); }
+  async function refreshSessions(query = $('#session-search').value) { renderSessions(await api(`/api/sessions?query=${encodeURIComponent(query)}`)); }
   function diffView(diff) {
     const pre = element('pre');
     diff.split('\n').forEach((line, index) => pre.append(element('span', index < 2 ? '' : { '+': 'add', '-': 'remove' }[line[0]] || '', `${line}\n`)));
@@ -222,7 +222,7 @@
   async function openPicker() {
     try {
       const recent = [...new Set((await api('/api/sessions')).map(session => session.root))].slice(0, 6);
-      $('#recent-projects').replaceChildren(...[...new Set([...recent, defaultRoot])].map(root => {
+      $('#recent-projects').replaceChildren(...[...new Set([...recent, defaultRoot].filter(Boolean))].map(root => {
         const button = element('button', 'project-option'); button.type = 'button'; button.title = root;
         button.append(element('strong', '', folderName(root)), element('span', '', root));
         button.addEventListener('click', () => startSession(root)); return button;
@@ -266,7 +266,27 @@
   }
   $('#changes').addEventListener('click', () => { renderChanges(); $('#changes-dialog').showModal(); });
   $('#home').addEventListener('click', () => scrollTo({ top: 0, behavior: 'smooth' }));
-  $('#search').addEventListener('click', () => { const query = prompt('Search your workshops'); if (query !== null) refreshSessions(query).catch(report); });
+  $('#search').addEventListener('click', () => {
+    const field = $('#session-search'); field.hidden = !field.hidden;
+    if (field.hidden) { field.value = ''; refreshSessions().catch(report); } else field.focus();
+  });
+  $('#session-search').addEventListener('input', () => refreshSessions().catch(report));
+  async function showProvider() {
+    const config = await api('/api/config');
+    defaultRoot = config.root; $('#choose-folder').hidden = !config.canChooseFolder; $('#key').disabled = !config.canSaveKey;
+    $('#provider-status').textContent = config.configured ? config.model : 'Venice key needed';
+    return config;
+  }
+  $('#key').addEventListener('click', () => { $('#key-error').textContent = ''; $('#key-dialog').showModal(); });
+  $('#key-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = $('#key-form').querySelector('button'); button.disabled = true; $('#key-error').textContent = '';
+    try {
+      await api('/api/key', { method: 'POST', body: JSON.stringify({ key: $('#key-input').value }) });
+      $('#key-input').value = ''; $('#key-dialog').close(); await showProvider();
+    } catch (error) { $('#key-error').textContent = error.message; }
+    finally { button.disabled = false; }
+  });
   $('#reset').addEventListener('click', () => { if (busy) { window.pipRoom.toast('Pip is still working. Stop the reply first.'); return; } window.pipRoom.setAction('idle'); window.pipRoom.toast('Rest time. Your session is unchanged.'); });
   async function poll() {
     if (!busy || polling) return;
@@ -284,10 +304,8 @@
   setInterval(poll, 150);
   (async () => {
     try {
-      const config = await api('/api/config');
-      defaultRoot = config.root; $('#choose-folder').hidden = !config.canChooseFolder;
-      $('#provider-status').textContent = config.configured ? config.model : 'Venice key needed';
-      if (!config.configured) window.pipRoom.toast('Set VENICE_API_KEY where you start Agent Pip.');
+      const config = await showProvider();
+      if (!config.configured) { if (config.canSaveKey) $('#key').click(); else window.pipRoom.toast('Set VENICE_API_KEY where you start Agent Pip.'); }
       const sessions = await api('/api/sessions'); renderSessions(sessions);
       if (sessions[0]) await openSession(sessions[0].id);
     } catch (error) { report(error); }

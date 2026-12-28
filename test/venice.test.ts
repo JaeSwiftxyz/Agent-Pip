@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { streamVenice } from '../src/venice.ts';
+import { checkKey, streamVenice } from '../src/venice.ts';
 
 const encoder = new TextEncoder();
 function responseFrom(chunks: string[], status = 200) {
@@ -57,4 +57,12 @@ test('requires a server-side API key', async () => {
 test('honours an already-aborted signal', async () => {
   const controller = new AbortController(); controller.abort();
   await assert.rejects(streamVenice([], [], controller.signal, () => {}), error => error.name === 'AbortError');
+});
+
+test('checks a key with Venice before it is kept', async () => {
+  const answer = (status: number) => async (_url: any, init: any) => { assert.equal(init.headers.Authorization, 'Bearer k'); return new Response('{}', { status }); };
+  await checkKey('k', answer(200) as any);
+  await assert.rejects(checkKey('k', answer(401) as any), /did not accept/);
+  await assert.rejects(checkKey('k', answer(503) as any), /503/);
+  await assert.rejects(checkKey('k', (async () => { throw new TypeError('fetch failed'); }) as any), /Could not reach Venice/);
 });

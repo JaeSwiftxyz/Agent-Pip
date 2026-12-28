@@ -146,3 +146,21 @@ test('compacts through the API and reports the size of the conversation', async 
     const after = await get(); assert.ok(after.tokens < 1000); assert.equal(after.messages.length, 2);
   } finally { await app.close(); }
 });
+
+test('desktop options: no default folder, and a key that can be saved but not read', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'agent-pip-desktop-')), saved: string[] = [];
+  const app = await createServer({ store: new SessionStore(join(root, 'data')), port: 0, root: null, saveKey: async key => { if (key === 'refused') throw new Error('Venice did not accept that key.'); saved.push(key); } });
+  const base = `http://127.0.0.1:${app.port}`;
+  try {
+    const config = await (await fetch(`${base}/api/config`)).json();
+    assert.equal(config.root, null); assert.equal(config.canSaveKey, true);
+    assert.equal((await post(`${base}/api/sessions`, {})).status, 400);
+    assert.equal((await post(`${base}/api/key`, { key: '  a-new-key \n' })).status, 200); assert.deepEqual(saved, ['a-new-key']);
+    assert.equal((await post(`${base}/api/key`, { key: ' ' })).status, 400);
+    const refused = await post(`${base}/api/key`, { key: 'refused' });
+    assert.equal(refused.status, 400); assert.match((await refused.json()).error, /did not accept/);
+    assert.equal((await fetch(`${base}/api/key`)).status, 404);
+  } finally { await app.close(); }
+  const plain = await setup();
+  try { assert.equal((await post(`${plain.base}/api/key`, { key: 'x' })).status, 404); } finally { await plain.app.close(); }
+});
