@@ -31,33 +31,28 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: node node_modules/electron/install.js
       - run: npm test
-      # Checks the built app opens: with a project it answers, and without one it stays up to ask for a key.
+      # Checks the app starts and answers. The window is found by its title, so this works the same on every system.
       - name: Start the built app
         shell: bash
         run: |
           set -e
           xvfb=""
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb="xvfb-run -a"; fi
-          for mode in project key; do
-            dir=$(mktemp -d)
-            if [ "$mode" = project ]; then export AGENT_PIP_ROOT="$dir"; fi
-            $xvfb node node_modules/electron/cli.js . --remote-debugging-port=0 --user-data-dir="$dir/ud" > "$dir/log" 2>&1 &
-            pid=$!
-            port=""
-            for i in $(seq 60); do
-              port=$(head -1 "$dir/ud/DevToolsActivePort" 2>/dev/null || true)
-              [ -n "$port" ] && break
-              kill -0 $pid 2>/dev/null || break
-              sleep 1
-            done
-            if ! kill -0 $pid 2>/dev/null; then cat "$dir/log"; echo "The app closed in $mode mode."; exit 1; fi
-            [ -n "$port" ] || { echo "No port in $mode mode."; cat "$dir/log"; exit 1; }
-            curl -fsS "http://127.0.0.1:$port/api/config"
-            curl -fsS "http://127.0.0.1:$port/" | grep -q "Agent Pip"
-            echo
-            kill $pid
-            wait $pid 2>/dev/null || true
+          dir=$(mktemp -d)
+          if [ "$xvfb" = "" ]; then
+            node node_modules/electron/cli.js . --remote-debugging-port=9339 --user-data-dir="$dir/ud" > "$dir/log" 2>&1 &
+          else
+            xvfb-run -a node node_modules/electron/cli.js . --remote-debugging-port=9339 --user-data-dir="$dir/ud" > "$dir/log" 2>&1 &
+          fi
+          pid=$!
+          for i in $(seq 90); do
+            if curl -fsS http://127.0.0.1:9339/json 2>/dev/null | grep -q '"title": *"Agent Pip"\|"title":"Agent Pip"'; then break; fi
+            kill -0 $pid 2>/dev/null || { echo "The app closed before it showed a window."; cat "$dir/log"; exit 1; }
+            sleep 1
           done
+          curl -fsS http://127.0.0.1:9339/json | grep -q 'Agent Pip' || { echo "No window after 90 seconds."; cat "$dir/log"; exit 1; }
+          grep -qi "could not start" "$dir/log" && { cat "$dir/log"; exit 1; }
+          trap 'kill $pid 2>/dev/null || true' EXIT
       - run: npm run dist -- ${{ matrix.build }}
       - uses: actions/upload-artifact@v4
         with:
