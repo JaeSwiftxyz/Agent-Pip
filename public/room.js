@@ -73,13 +73,13 @@
   }
   // Built by docs/art/make-sprites.py: one animation per row, 72x60 per frame, feet at (36,58), facing left.
   // Sitting poses: which row, how many frames before the same ones with his eyes shut, and the row of his tail.
-  const sitting={build:{row:3,frames:4,tail:10},test:{row:4,frames:3,tail:11},read:{row:5,frames:2,tail:12},tea:{row:6,frames:2,tail:12},wave:{row:7,frames:2,tail:12},cheer:{row:8,tail:12},sorry:{row:9,tail:12}};
+  const sitting={build:{row:3,frames:4,tail:10},test:{row:4,frames:3,tail:11},read:{row:5,frames:2,tail:12},tea:{row:6,frames:2,tail:12},wave:{row:7,frames:2,tail:13},cheer:{row:8,tail:14},sorry:{row:9,tail:15}};
   const sprites=new Image();sprites.src='/pip.png';
   function drawCat(t){
     if(!sprites.complete||!sprites.naturalWidth)return;
     const beat=ms=>Math.floor(t/ms),pose=actor.jump?'jump':!actor.arrived?'walk':asking?'wave':states[action].pose||action;
     const seat=sitting[pose],hop=pose==='cheer'&&t-actor.since<3000&&beat(200)%2;
-    let column={idle:beat(1400)%2,walk:Math.floor(actor.travel/4)%8,jump:0,build:[0,1,1,2,3,3][beat(130)%6],test:[1,0,2,0,1,2,0,0][beat(120)%8],wave:beat(240)%14<6?beat(240)%2:0,cheer:hop?1:0}[pose]??beat(1500)%2;
+    let column={idle:beat(1400)%2,walk:Math.floor(actor.travel/4)%8,jump:0,build:[0,1,1,2,3,3][beat(130)%6],test:[1,0,2,0,1,2,0,0][beat(120)%8],wave:beat(240)%14<6?beat(240)%2:0}[pose]??beat(1500)%2;
     if(seat?.frames&&t%4300<150)column+=seat.frames;
     const row=seat?.row??{idle:0,walk:1,jump:2}[pose];
     const x=Math.round(actor.x),y=Math.round(actor.y)-(hop?3:0),flip=(pose==='walk'||pose==='jump')&&actor.facing>0?-1:1;

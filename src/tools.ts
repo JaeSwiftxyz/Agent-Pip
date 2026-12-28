@@ -1,8 +1,8 @@
 import { isUtf8 } from 'node:buffer';
-import { spawn } from 'node:child_process';
 import { chmod, lstat, readFile, readdir, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { Message, ToolCall } from './types.ts';
+import { BackgroundCommands, launch } from './commands.ts';
 import { createDiff } from './diff.ts';
 import { askWeb } from './venice.ts';
 
@@ -22,11 +22,13 @@ export const toolDefinitions = [
   definition('search_text', 'Recursively search literal text in project files.', schema({ query: { type: 'string' }, path: { type: 'string' } }, ['query'])),
   definition('edit_file', 'Replace one passage in an existing text file after the user approves the diff. old_text must match the file exactly, including whitespace, and appear only once; include surrounding lines to make it unique. Prefer this over write_file for existing files.', schema({ path: { type: 'string' }, old_text: { type: 'string' }, new_text: { type: 'string' } }, ['path', 'old_text', 'new_text'])),
   definition('write_file', 'Create a text file, or replace all of its content, after the user approves the diff.', schema({ path: { type: 'string' }, content: { type: 'string' } }, ['path', 'content'])),
-  definition('run_command', 'Run an approved command as an argv array, without a shell.', schema({ argv: { type: 'array', items: { type: 'string' } }, timeoutMs: { type: 'number' } }, ['argv'])),
+  definition('run_command', 'Run an approved command as an argv array, without a shell. Set background to true for servers, watchers and anything else that does not end by itself, or that takes minutes: it returns a number after a few seconds and the command keeps running, even after your reply.', schema({ argv: { type: 'array', items: { type: 'string' } }, timeoutMs: { type: 'number' }, background: { type: 'boolean' } }, ['argv'])),
+  definition('check_command', 'Read what a background command has printed since you last checked, and whether it is still running.', schema({ id: { type: 'number' }, seconds: { type: 'number', description: 'Wait this long first, up to 60, or until the command ends.' } }, ['id'])),
+  definition('stop_command', 'Stop a background command you started.', schema({ id: { type: 'number' } }, ['id'])),
   definition('web_search', 'Search the web. Returns up to five results with their addresses and matching text.', schema({ query: { type: 'string', description: 'At most 400 characters.' } }, ['query'])),
   definition('read_page', 'Read one public web page as text. Addresses the user gave you or that came from web results open straight away; the user is asked about any other.', schema({ url: { type: 'string' } }, ['url'])),
 ];
-export const planTools = toolDefinitions.filter(tool => ['read_file', 'list_files', 'search_text', 'web_search', 'read_page'].includes(tool.function.name));
+export const planTools = toolDefinitions.filter(tool => ['read_file', 'list_files', 'search_text', 'web_search', 'read_page', 'check_command'].includes(tool.function.name));
 
 /** Whether a command runs a project's tests, so Pip can react to the outcome. A guess that only changes what he does in his room. */
 export function runsTests(argv: string[]) {
@@ -128,31 +130,15 @@ export async function prepareTool(call: ToolCall, root: string, signal = new Abo
 }
 
 async function command(prepared: PreparedTool, signal: AbortSignal, onOutput: (text: string) => void): Promise<string> {
-  const env = { ...process.env };
-  for (const key of Object.keys(env)) if (/^(VENICE_|.*(?:API_KEY|TOKEN|SECRET|PASSWORD|KEY|PAT|CREDENTIAL))/i.test(key) && !/^(PATH|XDG_|HOME|USER|SHELL|TERM)/i.test(key)) delete env[key];
-  return new Promise(resolveResult => {
-    const child = spawn(prepared.args.argv[0], prepared.args.argv.slice(1), { cwd: prepared.root, env, shell: false, detached: true });
-    let output = '', settled = false;
-    const terminate = () => {
-      if (!child.pid) return;
-      try { process.kill(-child.pid, 'SIGTERM'); } catch {}
-      // Not unref'd: a quitting server must live long enough to finish this.
-      setTimeout(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch {} }, 500);
-    };
-    const timeout = setTimeout(() => { output += '\nCommand timed out.'; terminate(); }, Math.min(Math.max(Number(prepared.args.timeoutMs) || 120_000, 1), 600_000));
-    const abort = () => { output += '\nCommand cancelled.'; terminate(); };
-    signal.addEventListener('abort', abort, { once: true });
-    const append = (data: Buffer) => { if (output.length < 100_000) output += data.toString(); onOutput(data.toString()); };
-    child.stdout.on('data', append); child.stderr.on('data', append);
-    let code: number | null = null;
-    const finish = () => {
-      if (settled) return; settled = true; clearTimeout(timeout); signal.removeEventListener('abort', abort);
-      resolveResult(`${output.trim()}\nExit code: ${code ?? 'cancelled'}`.trim());
-    };
-    child.on('error', error => { output += `\n${error.message}`; finish(); });
-    child.on('exit', exitCode => { code = exitCode; child.stdout.destroy(); child.stderr.destroy(); finish(); });
-    if (signal.aborted) abort();
-  });
+  let output = '';
+  const { terminate, ended } = launch(prepared.args.argv, prepared.root, text => { if (output.length < 100_000) output += text; onOutput(text); });
+  const timeout = setTimeout(() => { output += '\nCommand timed out.'; terminate(); }, Math.min(Math.max(Number(prepared.args.timeoutMs) || 120_000, 1), 600_000));
+  const abort = () => { output += '\nCommand cancelled.'; terminate(); };
+  signal.addEventListener('abort', abort, { once: true });
+  if (signal.aborted) abort();
+  const code = await ended;
+  clearTimeout(timeout); signal.removeEventListener('abort', abort);
+  return `${output.trim()}\nExit code: ${code ?? 'cancelled'}`.trim();
 }
 
 async function replaceFile(path: string, content: string, mode: number) {
@@ -171,7 +157,7 @@ export async function restoreFile(root: string, requested: string, before: strin
   else await replaceFile(path, before, (await stat(path)).mode & 0o777);
 }
 
-export async function executePrepared(prepared: PreparedTool, signal: AbortSignal, onOutput: (text: string) => void = () => {}): Promise<ToolResult> {
+export async function executePrepared(prepared: PreparedTool, signal: AbortSignal, onOutput: (text: string) => void = () => {}, commands = new BackgroundCommands()): Promise<ToolResult> {
   if (signal.aborted) throw signal.reason;
   const { name, args, root } = prepared;
   if (name === 'read_file') {
@@ -208,6 +194,9 @@ export async function executePrepared(prepared: PreparedTool, signal: AbortSigna
     await replaceFile(path, prepared.content!, prepared.mode ?? 0o600);
     return { content: `Wrote ${relative(root, path)}.`, activity: 'build' };
   }
+  if (name === 'run_command' && args.background === true) return { content: await commands.start(args.argv, root, signal), activity: 'test' };
+  if (name === 'check_command') return { content: await commands.check(args.id, Number(args.seconds) || 0, signal), activity: 'read' };
+  if (name === 'stop_command') { await commands.stop(args.id); return { content: await commands.check(args.id, 0, signal), activity: 'read' }; }
   if (name === 'run_command') return { content: await command(prepared, signal, onOutput), activity: 'test' };
   return { content: `Unknown tool: ${name}`, activity: 'read' };
 }

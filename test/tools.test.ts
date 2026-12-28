@@ -20,7 +20,7 @@ async function project() {
 const call = (name: string, args: unknown) => ({ id: '1', type: 'function' as const, function: { name, arguments: JSON.stringify(args) } });
 
 test('declares the tools', () => {
-  assert.deepEqual(toolDefinitions.map(t => t.function.name), ['read_file', 'list_files', 'search_text', 'edit_file', 'write_file', 'run_command', 'web_search', 'read_page']);
+  assert.deepEqual(toolDefinitions.map(t => t.function.name), ['read_file', 'list_files', 'search_text', 'edit_file', 'write_file', 'run_command', 'check_command', 'stop_command', 'web_search', 'read_page']);
 });
 
 test('reads and lists contained files, including spaces and symlinks', async () => {

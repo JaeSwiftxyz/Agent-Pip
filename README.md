@@ -1,6 +1,8 @@
+![Pip, a ginger pixel cat, asleep on the rug in his workshop on a rainy evening](docs/workshop.png)
+
 # Agent Pip
 
-A cosy local coding companion: a ginger cat in a rainy pixel workshop, driven by a real tool-using agent. This is an early working version, not a published desktop application.
+A cosy coding agent for your Mac: a ginger cat in a rainy pixel workshop who reads your project, edits files, runs commands and looks things up, asking before anything risky. He thinks through [Venice](https://venice.ai), so you need a Venice API key. This is an early version.
 
 ## Mac app
 
@@ -17,7 +19,6 @@ This builds `dist/Agent Pip-<version>-arm64.dmg` for Apple silicon. The app asks
 Requires Node 24.24 or newer. Nothing needs installing for this; the npm packages are only for the Mac app.
 
 ```sh
-cd agent-pip
 export VENICE_API_KEY='…'
 npm start
 ```
@@ -34,7 +35,7 @@ The key stays in the Node server, not in browser code. A missing key is reported
 ./bin/agent-pip run --session <id> "Continue here"
 ```
 
-`--approve-writes` and `--approve-commands` explicitly allow those actions. Without either flag, those approvals are **denied** in the one-shot CLI. Replies go to stdout; workshop activity and errors go to stderr. Interactive CLI, desktop packaging, MCP, plugins and providers other than Venice are deferred.
+`--approve-writes` and `--approve-commands` explicitly allow those actions. Without either flag, those approvals are **denied** in the one-shot CLI. Replies go to stdout; workshop activity and errors go to stderr. An interactive command line, MCP, plugins and providers other than Venice are not included.
 
 ## Plan and Build
 
@@ -49,6 +50,10 @@ Pip can search the web and read public pages through Venice, at $0.01 a call on 
 ## Messages while Pip works
 
 Send a message during a reply and it waits as **Pending**. Pip reads it at his next step, once any edit or command he has started is finished. **Take back** returns it to the message box, and **Stop** does that too before ending the reply. Rename or delete a session with **⋯** beside its name.
+
+## Long-running commands
+
+Pip can start a dev server, watcher or long build in the background. It needs your approval like any command, then keeps running while he carries on and after his reply ends, and he can read its output later. **Running** above the chat shows each one's output, a link if it printed a local address, and **Stop**. Quitting Agent Pip or deleting the session stops them.
 
 ## Models and images
 
@@ -72,7 +77,7 @@ Sessions are JSON in `~/Library/Application Support/agent-pip` unless `AGENT_PIP
 
 ## Art and tests
 
-Pip is a sprite sheet, `public/pip.png`: sleeping, walking, jumping, hammering, typing, reading, drinking tea, waving, cheering and looking sheepish. He waves when he needs your approval, and cheers or looks sheepish when a command that looks like a test run passes or fails. The room is light from 7am to 7pm until you press **Daylight** or **Evening**. `docs/art/make-sprites.py` builds it from the chosen concept picture in `docs/art/concepts` (needs Python with Pillow and numpy; running the app does not). The room is drawn in code.
+Pip is a sprite sheet, `public/pip.png`: sleeping, walking, jumping, hammering, typing, reading, drinking tea, waving, cheering and looking sheepish. He waves when he needs your approval, and cheers or looks sheepish when a command that looks like a test run passes or fails. The room is light from 7am to 7pm until you press **Daylight** or **Evening**. `docs/art/make-sprites.py` builds it from two of the pictures in `docs/art/concepts` (needs Python with Pillow and numpy; running the app does not). The room is drawn in code.
 
 ```sh
 npm test

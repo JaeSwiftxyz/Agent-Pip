@@ -298,7 +298,7 @@ test('plan mode cannot edit or run anything, even a command that is always allow
   const { store, session, engine, root } = await setup(transport);
   await store.allowCommand(session.root, ['/usr/bin/touch', 'made.txt']);
   await engine.prompt(session.id, 'Plan it', { mode: 'plan', approveWrites: true, approveCommands: true });
-  assert.deepEqual(sent[0].tools, ['read_file', 'list_files', 'search_text', 'web_search', 'read_page']);
+  assert.deepEqual(sent[0].tools, ['read_file', 'list_files', 'search_text', 'check_command', 'web_search', 'read_page']);
   assert.match(sent[0].messages[0].content, /Mode: Plan/); assert.equal('mode' in sent[0].messages[1], false);
   const saved = await store.get(session.id);
   assert.equal(saved.messages[0].mode, 'plan');
@@ -384,7 +384,7 @@ test('a plan message sent during a manual compaction is still only a plan', asyn
   for (let i = 0; i < 2; i++) await store.append(session.id, { type: 'message', data: { role: 'user', content: 'x'.repeat(60_000) } });
   const compacting = engine.compact(session.id); await waitFor(() => tools.length === 2);
   await engine.send(session.id, 'Two', { mode: 'plan' }); finish({ content: 'A summary.' }); await compacting;
-  assert.deepEqual(tools, [8, 8, 5]);
+  assert.deepEqual(tools, [10, 10, 6]);
 });
 
 test('fills in tool results lost in a crash before going on', async () => {
@@ -456,4 +456,28 @@ test('shows whether tests passed, and only for tests', async () => {
   for (argv of [[join(root, 'pytest'), '0'], [join(root, 'pytest'), '1'], ['/bin/echo', 'hi']]) await engine.prompt(session.id, 'Go', { approveCommands: true });
   const shown = (await store.get(session.id)).events.filter(e => e.type === 'activity' && !['tea', 'idle'].includes(e.text!)).map(e => e.text);
   assert.deepEqual(shown, ['test', 'passed', 'test', 'failed', 'run']);
+});
+
+test('a background command outlives the reply, can be read later, and ends with the app', async () => {
+  const sent: any[][] = []; let next: any;
+  const { store, session, engine } = await setup(async (messages: any[]) => { sent.push(messages); return messages.at(-1).role === 'user' ? { content: '', tool_calls: [next] } : { content: 'Done.' }; });
+  const last = async () => (await store.get(session.id)).messages.findLast(m => m.role === 'tool')!.content;
+  const go = (name: string, args: object, options = {}) => { next = call(name, args); return engine.prompt(session.id, 'Go', { approveCommands: true, ...options }); };
+  const server = ['node', '-e', 'console.log("up"); process.on("SIGTERM", () => {}); setTimeout(() => console.log("later"), 3500); setInterval(() => {}, 1000)'];
+  await go('run_command', { argv: server, background: true });
+  assert.match(await last(), /Background command 1 .*\nStill running after 3 seconds\n\nup$/s);
+  assert.equal(engine.isBusy(session.id), false); assert.match(sent.at(-1)![0].content, /Running in the background now: 1 \(node/);
+  await go('check_command', { id: 1, seconds: 2 }, { mode: 'plan' }); assert.match(await last(), /later$/); assert.doesNotMatch(await last(), /\nup/);
+  await go('stop_command', { id: 1 }); assert.match(await last(), /Stopped/); assert.equal(engine.commands(session.id).running().length, 0);
+  await go('run_command', { argv: ['node', '-e', 'console.error("port in use"); process.exit(1)'], background: true }); assert.match(await last(), /Exit code: 1\n\nport in use/);
+  await go('run_command', { argv: ['no-such-program'], background: true }); assert.match(await last(), /ENOENT/);
+  await go('check_command', { id: 9 }); assert.match(await last(), /no background command 9/);
+  await go('run_command', { argv: ['sleep', '60'], background: true }); assert.equal(await engine.stopAll(), 1); assert.equal(engine.commands(session.id).running().length, 0);
+});
+
+test('stopping the reply while a background command starts ends it too', async () => {
+  const { store, session, engine } = await setup(async (messages: any[]) => messages.at(-1).role === 'user' ? { content: '', tool_calls: [call('run_command', { argv: ['sleep', '60'], background: true })] } : { content: 'Done.' });
+  const running = engine.prompt(session.id, 'Go', { approveCommands: true }); await waitFor(() => engine.commands(session.id).running().length === 1);
+  await engine.stop(session.id); await running;
+  assert.equal(engine.commands(session.id).running().length, 0); assert.match((await store.get(session.id)).messages.at(-1)!.content, /stopped/i);
 });

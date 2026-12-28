@@ -12,34 +12,35 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 HERE = Path(__file__).parent
-SOURCE = np.asarray(Image.open(HERE / 'concepts/a-storybook.png').convert('RGB')).astype(int)
+# The two pictures stacked, with the second shrunk so its cats are the size of the first one's.
+STORYBOOK, MOODS = (Image.open(HERE / 'concepts' / name).convert('RGB') for name in ('a-storybook.png', 'moods.png'))
+RATIO, BELOW = 0.589, STORYBOOK.height
+SOURCE = Image.new('RGB', (STORYBOOK.width, BELOW * 2), (62, 39, 52))
+SOURCE.paste(STORYBOOK)
+SOURCE.paste(MOODS.resize((round(MOODS.width * RATIO), round(MOODS.height * RATIO)), Image.BOX), (0, BELOW))
+SOURCE = np.asarray(SOURCE).astype(int)
 SCALE, CELL, FEET = 0.19, (72, 60), 58
 
 
 # Where his eyes are in the picture, for each sitting cat.
-EYES = [(206, 542, 217, 566), (258, 552, 271, 578), (619, 560, 632, 581), (677, 556, 688, 578), (1010, 551, 1023, 571), (1069, 552, 1080, 571)]
-PAINT = {'dark': (62, 28, 26), 'fur': (240, 154, 72), 'deep': (200, 88, 38)}
+EYES = [(206, 542, 217, 566), (258, 552, 271, 578), (619, 560, 632, 581), (677, 556, 688, 578), (1010, 551, 1023, 571), (1069, 552, 1080, 571), (198, 1151, 211, 1170), (260, 1139, 273, 1159)]
 
 
-def with_eyes(look, make):
-    """Runs `make` on the concept picture with different eyes painted in."""
+def moods(*points):
+    """Points in moods.png as points in SOURCE."""
+    return [(x * RATIO, y * RATIO + BELOW) for x, y in points]
+
+
+def with_eyes_shut(make):
+    """Runs `make` on the pictures with closed eyes painted in."""
     global SOURCE
     original = SOURCE
     picture = Image.fromarray(SOURCE.astype(np.uint8))
     draw = ImageDraw.Draw(picture)
-    for index, (left, top, right, bottom) in enumerate(EYES):
+    for left, top, right, bottom in EYES:
         x, y = (left + right) // 2, (top + bottom) // 2
-        draw.rectangle((left - 3, top - 3, right + 3, bottom + 3), fill=PAINT['fur'])
-        if look == 'shut':
-            draw.rectangle((x - 10, y + 2, x + 10, y + 8), fill=PAINT['dark'])
-        if look == 'happy':
-            draw.rectangle((x - 6, y - 6, x + 6, y), fill=PAINT['dark'])
-            draw.rectangle((x - 12, y, x - 6, y + 7), fill=PAINT['dark'])
-            draw.rectangle((x + 6, y, x + 12, y + 7), fill=PAINT['dark'])
-        if look == 'sorry':
-            draw.rectangle((x - 9, y, x + 3, y + 11), fill=PAINT['dark'])
-            inner = 1 if index % 2 == 0 else -1
-            draw.line((x - 12 * inner, y - 12, x + 9 * inner, y - 22), fill=PAINT['deep'], width=8)
+        draw.rectangle((left - 3, top - 3, right + 3, bottom + 3), fill=(240, 154, 72))
+        draw.rectangle((x - 10, y + 2, x + 10, y + 8), fill=(62, 28, 26))
     SOURCE = np.asarray(picture).astype(int)
     try:
         return make()
@@ -174,12 +175,18 @@ TAILS = {
     'hammer': ((80, 435, 385, 722), [(84, 600), (186, 600), (186, 655), (196, 662), (196, 704), (84, 704)], (180, 684), (232, 716)),
     'typing': ((455, 445, 790, 728), [(460, 584), (520, 584), (522, 650), (546, 654), (546, 700), (460, 700)], (534, 676), (622, 716)),
     'reading': ((845, 440, 1150, 725), [(850, 594), (912, 594), (914, 656), (936, 660), (936, 706), (850, 706)], (926, 684), (1000, 716)),
+    'waving': ((60, 1040, 365, 1345), moods((110, 640), (215, 640), (218, 750), (256, 760), (256, 830), (110, 830)), moods((244, 792))[0], (222, 1326)),
+    'cheering': ((395, 1040, 710, 1345), moods((680, 640), (780, 640), (785, 750), (828, 760), (828, 830), (680, 830)), moods((816, 792))[0], (563, 1326)),
+    'sorry': ((740, 1060, 1040, 1345), moods((1265, 650), (1365, 650), (1368, 750), (1404, 765), (1404, 830), (1265, 830)), moods((1392, 795))[0], (907, 1326)),
 }
 # The same outlines without the join, so nothing is left behind when the tail moves.
 STUMPS = {
     'hammer': [(84, 600), (186, 600), (186, 640), (166, 668), (166, 704), (84, 704)],
     'typing': [(460, 584), (520, 584), (522, 650), (535, 654), (535, 700), (460, 700)],
     'reading': [(850, 594), (912, 594), (914, 656), (926, 660), (928, 706), (850, 706)],
+    'waving': moods((110, 640), (215, 640), (218, 750), (240, 760), (244, 830), (110, 830)),
+    'cheering': moods((680, 640), (780, 640), (785, 750), (810, 758), (818, 830), (680, 830)),
+    'sorry': moods((1265, 650), (1365, 650), (1368, 750), (1388, 760), (1394, 830), (1265, 830)),
 }
 
 
@@ -210,14 +217,21 @@ def typing():
     return [both] + [frame([cat, turn(region(cat, paw), (0, 0), 0, (0, -9))], 622, 716) for paw in (left, right)]
 
 
-def reading():
-    return frame([without(cut_out(TAILS['reading'][0]), STUMPS['reading'])], 1000, 716)
+def tailless(name):
+    box, _outline, _joint, place = TAILS[name]
+    return without(cut_out(box), STUMPS[name]), place
 
 
-def bookless():
-    """The reading pose without the book: his tummy, the rest of him, and his near paw."""
+def seated(name):
+    cat, place = tailless(name)
+    return frame([cat], *place)
+
+
+def tea():
+    """The reading pose with the book swapped for a mug held in both paws."""
     cat = cut_out(TAILS['reading'][0])
     near = region(cat, [(960, 616), (999, 616), (999, 658), (960, 658)])
+    far = near.transpose(Image.FLIP_LEFT_RIGHT)
     rest = without(cat, [(976, 584), (1050, 612), (1080, 588), (1112, 574), (1146, 574), (1146, 654), (1090, 676), (1070, 688), (976, 662)])
     # The book hid his tummy, so paint one behind what is left.
     tummy = Image.new('RGBA', cat.size)
@@ -225,32 +239,7 @@ def bookless():
     draw.ellipse((940, 560, 1112, 712), fill=(158, 66, 32, 255))
     draw.ellipse((945, 560, 1107, 708), fill=(222, 120, 48, 255))
     draw.ellipse((984, 560, 1078, 690), fill=(250, 226, 188, 255))
-    return tummy, without(rest, STUMPS['reading']), near
-
-
-def sitting():
-    """`bookless` for poses that show his front: a clean paw, a smaller tummy and a shadow under his chin."""
-    tummy, rest, near = bookless()
-    near = region(near, [(966, 624), (974, 619), (988, 619), (995, 627), (996, 645), (989, 654), (974, 655), (966, 648)])
-    outline = Image.new('RGBA', near.size)
-    ImageDraw.Draw(outline).ellipse((959, 613, 1002, 660), fill=(150, 58, 28, 255))
-    outline.alpha_composite(near)
-    draw = ImageDraw.Draw(tummy)
-    draw.ellipse((975, 560, 1090, 700), fill=(222, 120, 48, 255))
-    draw.ellipse((996, 570, 1072, 684), fill=(250, 226, 188, 255))
-    draw.ellipse((984, 560, 1084, 612), fill=(226, 172, 132, 255))
-    return tummy, rest, outline
-
-
-def far_paw(near, x, y):
-    """The near paw mirrored, with its centre moved to x and lowered by y."""
-    return turn(near.transpose(Image.FLIP_LEFT_RIGHT), (0, 0), 0, (x - (near.width - 980), y))
-
-
-def tea():
-    """Sitting with a mug held in both paws."""
-    tummy, rest, near = bookless()
-    mug = Image.new('RGBA', rest.size)
+    mug = Image.new('RGBA', cat.size)
     draw = ImageDraw.Draw(mug)
     outline, glaze, dark, band = (110, 62, 48, 255), (243, 222, 184, 255), (212, 172, 126, 255), (112, 146, 110, 255)
     draw.rounded_rectangle((994, 606, 1068, 680), 14, fill=outline)
@@ -259,51 +248,15 @@ def tea():
     draw.rectangle((1000, 654, 1062, 665), fill=band)
     draw.ellipse((994, 596, 1068, 620), fill=outline)
     draw.ellipse((1001, 601, 1061, 615), fill=(150, 92, 54, 255))
-    return frame([tummy, rest, mug, turn(near, (0, 0), 0, (14, 8)), far_paw(near, 1072, 8)], 1000, 716)
-
-
-def raised_arm(size, shoulder, paw):
-    """A striped arm with a cream paw, to go behind his body."""
-    arm = Image.new('RGBA', size)
-    draw = ImageDraw.Draw(arm)
-    (x, y), (u, v) = shoulder, paw
-    outline, fur, stripe, cream, pad = (150, 58, 28, 255), (236, 140, 58, 255), (206, 92, 38, 255), (253, 232, 196, 255), (238, 158, 130, 255)
-    draw.line((x, y, u, v), fill=outline, width=48)
-    draw.line((x, y, u, v), fill=fur, width=36)
-    middle = [(x + (u - x) * k, y + (v - y) * k) for k in (0.42, 0.6)]
-    draw.line((*middle[0], *middle[1]), fill=stripe, width=36)
-    draw.ellipse((u - 27, v - 27, u + 27, v + 27), fill=outline)
-    draw.ellipse((u - 21, v - 21, u + 21, v + 21), fill=cream)
-    draw.ellipse((u - 8, v - 5, u + 8, v + 9), fill=pad)
-    return arm
+    # Mirrored paw: land its centre on the mug's right side.
+    return frame([tummy, without(rest, STUMPS['reading']), mug, turn(near, (0, 0), 0, (14, 8)), turn(far, (0, 0), 0, (1072 - (cat.width - 980), 8))], 1000, 716)
 
 
 def wave():
-    tummy, rest, near = sitting()
-    return [frame([raised_arm(rest.size, (1070, 640), paw), tummy, rest, turn(near, (0, 0), 0, (6, 16))], 1000, 716) for paw in ((1146, 566), (1128, 548))]
-
-
-def cheer():
-    tummy, rest, near = sitting()
-    # The near arm is part of his side, so hide it under fur before raising a new one.
-    side = Image.new('RGBA', rest.size)
-    ImageDraw.Draw(side).polygon([(946, 600), (1000, 600), (1000, 664), (946, 664)], fill=(222, 120, 48, 255))
-    side = Image.fromarray(np.dstack([np.asarray(side)[..., :3], np.minimum(np.asarray(side)[..., 3], np.asarray(rest)[..., 3])]), 'RGBA')
-    arms = [raised_arm(rest.size, (1070, 640), (1144, 536)), raised_arm(rest.size, (950, 640), (890, 536))]
-    return [frame([tummy, rest, turn(near, (0, 0), 0, (14, 8)), far_paw(near, 1072, 8)], 1000, 716), frame([*arms, tummy, rest, side], 1000, 716)]
-
-
-def sorry():
-    """Ears down, paws together, looking at the floor."""
-    tummy, rest, near = sitting()
-    left, right = [(940, 440), (984, 440), (1008, 486), (988, 500), (962, 524), (940, 524)], [(1108, 440), (1062, 440), (1046, 480), (1074, 500), (1092, 520), (1108, 520)]
-    ears = [turn(region(rest, left), (976, 512), 62, (-6, 14)), turn(region(rest, right), (1082, 510), -62, (8, 14))]
-    # Round off his head where the ears were.
-    head = Image.new('RGBA', rest.size)
-    draw = ImageDraw.Draw(head)
-    draw.ellipse((940, 474, 1106, 610), fill=(158, 66, 32, 255))
-    draw.ellipse((946, 480, 1100, 610), fill=(240, 154, 72, 255))
-    return frame([*ears, head, tummy, without(without(rest, left), right), turn(near, (0, 0), 0, (30, 0)), far_paw(near, 1054, 0)], 1000, 716)
+    cat, place = tailless('waving')
+    arm = moods((512, 440), (605, 440), (605, 570), (560, 670), (498, 690), (498, 636), (524, 590), (524, 530), (512, 520))
+    moving, rest = region(cat, arm), without(cat, arm)
+    return [frame([turn(moving, moods((512, 660))[0], angle), rest], *place) for angle in (0, -12)]
 
 
 def settle(cell, row):
@@ -311,7 +264,7 @@ def settle(cell, row):
 
 
 def blinking(make):
-    return make() + with_eyes('shut', make)
+    return make() + with_eyes_shut(make)
 
 
 sleep = still((80, 150, 395, 356), 240, 350)
@@ -321,14 +274,12 @@ rows = [
     [still((850, 90, 1165, 362), 1010, 356)],
     blinking(hammer),
     blinking(typing),
-    blinking(lambda: settle(reading(), 46)),
+    blinking(lambda: settle(seated('reading'), 46)),
     blinking(lambda: settle(tea(), 46)),
     blinking(wave),
-    with_eyes('happy', cheer),
-    with_eyes('sorry', lambda: settle(sorry(), 46)),
-    tail('hammer'),
-    tail('typing'),
-    tail('reading'),
+    settle(seated('cheering'), 46),
+    settle(seated('sorry'), 46),
+    *map(tail, TAILS),
 ]
 sheet = Image.new('RGBA', (CELL[0] * 8, CELL[1] * len(rows)))
 for y, frames in enumerate(rows):

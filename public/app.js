@@ -1,6 +1,6 @@
 (() => {
   const $ = selector => document.querySelector(selector);
-  let current = null, lastEvent = 0, busy = false, rendered = '', defaultRoot = null, live = {}, polling = false, config = null, attached = [], mode = 'build';
+  let current = null, lastEvent = 0, busy = false, rendered = '', defaultRoot = null, live = {}, polling = false, config = null, attached = [], mode = 'build', commands = [];
   const folderName = root => root.split('/').filter(Boolean).at(-1) || root;
   const commandText = argv => argv.map(part => /^[^\s"'\\]+$/.test(part) ? part : JSON.stringify(part)).join(' ');
   const report = error => window.pipRoom.toast(error.message);
@@ -78,7 +78,7 @@
   function callSummary(call) {
     try {
       const args = JSON.parse(call.function.arguments);
-      return Array.isArray(args.argv) ? commandText(args.argv) : [args.query, args.path, args.url].filter(Boolean).join(' in ');
+      return Array.isArray(args.argv) ? `${commandText(args.argv)}${args.background ? ' (in the background)' : ''}` : args.id ? `Command ${args.id}` : [args.query, args.path, args.url].filter(Boolean).join(' in ');
     } catch { return call.function.arguments; }
   }
   const openThinking = new Set();
@@ -132,7 +132,7 @@
   function approvalView(event) {
     const data = event.data;
     const box = element('div', 'tool-call approval');
-    box.append(element('div', 'tool-call-head', `Approve ${{ write: 'file edit', command: 'command', page: 'opening this web page' }[data.kind]}?`));
+    box.append(element('div', 'tool-call-head', `Approve ${{ write: 'file edit', command: data.args.background ? 'command, to keep running in the background' : 'command', page: 'opening this web page' }[data.kind]}?`));
     box.append(data.kind === 'write' ? diffView(data.diff) : element('pre', '', data.args.url || commandText(data.args.argv)));
     const controls = element('div', 'approval-controls');
     for (const [label, answer] of [['Allow', { allow: true }], ...(data.kind === 'page' ? [] : [[data.kind === 'write' ? 'Allow all edits' : 'Always allow', { allow: true, always: true }]]), ['Deny', { allow: false }]]) {
@@ -213,6 +213,7 @@
     window.pipRoom.setAsking(questions.length > 0);
     // Rebuilding when nothing changed would swallow clicks on the approval buttons.
     const key = `${session.id} ${session.events.length} ${session.busy}`;
+    if (switched) { commands = []; renderCommands(); refreshCommands(); }
     if (key === rendered) return;
     rendered = key;
     const views = session.events.filter(e => e.type === 'compact' || (e.type === 'message' && (e.data.content || e.data.tool_calls || e.data.images || e.text))).map(e => e.type === 'compact' ? compactView(e) : messageView(e));
@@ -248,7 +249,7 @@
       if (activity) window.pipRoom.setAction(activity.text);
       if (failure) window.pipRoom.toast(failure.text);
       renderSession(session);
-      if (wasBusy && !busy) await refreshSessions();
+      if (wasBusy && !busy) { await refreshSessions(); await refreshCommands(); }
     } catch (error) { report(error); }
   }
   function renderAttached() {
@@ -354,6 +355,41 @@
     try { await api(`/api/sessions/${current.id}/compact`, { method: 'POST', body: '{}' }); await loadEvents(); }
     catch (error) { report(error); }
   });
+  const commandRows = new Map();
+  function commandRow({ id, argv }) {
+    const row = element('div', 'tool-call'), status = element('span'), head = element('div', 'tool-call-head', commandText(argv)), output = element('pre'), controls = element('div', 'approval-controls');
+    const link = element('a', '', 'Open in browser'), button = element('button', 'send', 'Stop'); link.target = '_blank'; link.rel = 'noreferrer'; button.type = 'button';
+    button.addEventListener('click', async () => {
+      button.disabled = true; $('#commands-error').textContent = '';
+      try { await api(`/api/sessions/${current.id}/end-command`, { method: 'POST', body: JSON.stringify({ id }) }); await refreshCommands(); }
+      catch (error) { button.disabled = false; $('#commands-error').textContent = error.message; }
+    });
+    head.append(status); controls.append(button, link); row.append(head, output, controls);
+    return { row, status, output, controls, link };
+  }
+  function renderCommands() {
+    const running = commands.filter(command => command.status === null).length;
+    $('#commands').hidden = !running; $('#commands').textContent = `Running (${running})`;
+    if (!commands.length) commandRows.clear();
+    for (const command of commands) {
+      if (!commandRows.has(command.id)) commandRows.set(command.id, commandRow(command));
+      const { status, output, controls, link } = commandRows.get(command.id), follow = atEnd(output);
+      status.textContent = command.status || 'Running'; controls.hidden = command.status !== null;
+      const address = command.output.match(/https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?[^\s"'<>)]*/)?.[0];
+      link.hidden = !address; if (address) { link.href = address; link.title = address; }
+      if (output.textContent !== command.output) { output.textContent = command.output; if (follow) output.scrollTop = output.scrollHeight; }
+      output.hidden = !command.output;
+    }
+    const rows = commands.map(command => commandRows.get(command.id).row).reverse(), list = $('#commands-list');
+    // Moving rows that are already in place would swallow a click on Stop.
+    if (rows.length !== list.children.length || rows.some((row, index) => row !== list.children[index])) list.replaceChildren(...rows);
+  }
+  async function refreshCommands() {
+    const id = current.id;
+    try { const latest = await api(`/api/sessions/${id}/commands`); if (current.id === id) { commands = latest; renderCommands(); } }
+    catch (error) { report(error); }
+  }
+  $('#commands').addEventListener('click', () => { $('#commands-error').textContent = ''; renderCommands(); $('#commands-dialog').showModal(); });
   function undoButton(edit) {
     const button = element('button', 'send', 'Undo'); button.type = 'button';
     button.addEventListener('click', async () => {
@@ -455,6 +491,7 @@
   }
   addEventListener('hashchange', () => openSession(location.hash.slice(1)));
   setInterval(poll, 150);
+  setInterval(() => { if (current && (busy || commands.some(command => command.status === null))) refreshCommands(); }, 2000);
   (async () => {
     try {
       await showProvider();

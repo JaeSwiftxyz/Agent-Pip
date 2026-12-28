@@ -97,7 +97,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         return json(response, 201, await describe(await store.create(root)));
       }
       if (url.pathname === '/api/choose-folder' && request.method === 'POST') return json(response, 200, { root: await (options.chooseFolder || chooseFolderOnMac)() });
-      const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|compact|undo|disallow|withdraw|rename|auto-edits|delete|stop|events|live))?$/);
+      const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|compact|undo|disallow|withdraw|rename|auto-edits|commands|end-command|delete|stop|events|live))?$/);
       if (match) {
         const id = match[1], action = match[2];
         if (action === 'live' && request.method === 'GET') return json(response, 200, engine.live(id));
@@ -127,6 +127,8 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
           if (!Array.isArray(argv)) return json(response, 400, { error: 'Argv must be a list.' });
           await store.disallowCommand(session.root, argv); return json(response, 200, { ok: true });
         }
+        if (action === 'commands' && request.method === 'GET') return json(response, 200, engine.commands(id).list());
+        if (action === 'end-command' && request.method === 'POST') { await engine.commands(id).stop((await body(request)).id, 'Stopped by the user'); return json(response, 200, { ok: true }); }
         if (action === 'withdraw' && request.method === 'POST') return json(response, 200, engine.withdraw(id, (await body(request)).id));
         if (action === 'rename' && request.method === 'POST') {
           const { title } = await body(request);
@@ -140,7 +142,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         }
         if (action === 'delete' && request.method === 'POST') {
           if (engine.isBusy(id)) return json(response, 409, { error: 'Pip is still working in this session. Stop him first.' });
-          await store.remove(id); return json(response, 200, { ok: true });
+          await engine.commands(id).stopAll(); await store.remove(id); return json(response, 200, { ok: true });
         }
         if (action === 'stop' && request.method === 'POST') { await engine.stop(id); return json(response, 200, { ok: true }); }
         if (action === 'events' && request.method === 'GET') {

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { relative } from 'node:path';
 import { fingerprint, sameCommand, SessionStore } from './store.ts';
 import { streamVenice } from './venice.ts';
+import { BackgroundCommands } from './commands.ts';
 import { COMPACT_AT_TOKENS, contextOf, withImages } from './context.ts';
 import { loadInstructions } from './instructions.ts';
 import { executePrepared, knownAddresses, prepareTool, planTools, restoreFile, runsTests, toolDefinitions, type Permission, type PreparedTool } from './tools.ts';
@@ -28,11 +29,17 @@ const STEP_LIMIT = 50;
 
 export class AgentEngine {
   private runs = new Map<string, Run>();
+  private background = new Map<string, BackgroundCommands>();
   private store: SessionStore;
   private transport: Transport;
   /** Told when the user may want to come back: an approval is waiting, or a reply ended by itself. */
   onNews?: (news: News) => void;
   constructor(store: SessionStore, transport: Transport = streamVenice) { this.store = store; this.transport = transport; }
+  /** What this session left running in the background. */
+  commands(sessionId: string) {
+    const known = this.background.get(sessionId) || new BackgroundCommands();
+    this.background.set(sessionId, known); return known;
+  }
   isBusy(sessionId: string) { return this.runs.has(sessionId); }
   pendingApprovals(sessionId: string) {
     return [...(this.runs.get(sessionId)?.approvals.values() || [])].map(({ id, kind, diff, prepared }) => ({ id, kind, diff, tool: prepared.name, args: prepared.args }));
@@ -101,8 +108,9 @@ export class AgentEngine {
     let canRetryCompact = true, limited = false, rules = '', model: Model;
     const ask = async (messages: Message[], onEvent: Parameters<Transport>[3]) => {
       const sent = await withImages(messages, model, name => this.store.readImage(name));
+      const running = this.commands(sessionId).running();
       const tools = model.chatOnly ? [] : mode === 'plan' ? planTools : toolDefinitions;
-      const instructed = `${system} Today is ${new Date().toDateString()}.\n\n${model.chatOnly ? chatOnly : modes[mode || 'build']}${rules}`;
+      const instructed = `${system} Today is ${new Date().toDateString()}.\n\n${model.chatOnly ? chatOnly : modes[mode || 'build']}${rules}${running.length ? `\n\nRunning in the background now: ${running.map(({ id, argv }) => `${id} (${argv.join(' ')})`).join(', ')}.` : ''}`;
       return this.transport([{ role: 'system', content: instructed }, ...sent], tools, signal, onEvent, model.id);
     };
     try {
@@ -138,7 +146,7 @@ export class AgentEngine {
             if (mode === 'plan' && !planTools.some(tool => tool.function.name === call.function.name)) throw new Error(`${call.function.name} is not available in Plan mode. Nothing was changed.`);
             const prepared = await prepareTool(call, session.root, signal);
             const testing = prepared.name === 'run_command' && runsTests(prepared.args.argv);
-            await activity(prepared.approval === 'write' ? 'build' : testing ? 'test' : ({ run_command: 'run', web_search: 'web', read_page: 'web' } as Record<string, string>)[prepared.name] || 'read');
+            await activity(prepared.approval === 'write' ? 'build' : testing ? 'test' : ({ run_command: 'run', check_command: 'run', stop_command: 'run', web_search: 'web', read_page: 'web' } as Record<string, string>)[prepared.name] || 'read');
             if (prepared.approval) {
               const automatic = { write: options.approveWrites, command: options.approveCommands, page: false }[prepared.approval];
               const interactive = options.interactive !== false;
@@ -166,7 +174,7 @@ export class AgentEngine {
               path: relative(session.root, prepared.path!), after: fingerprint(prepared.content!),
               before: prepared.created ? null : await this.store.saveBackup(prepared.before!),
             } : {};
-            const result = await executePrepared(prepared, signal, text => { run.live.output = (run.live.output + text).slice(-4000); });
+            const result = await executePrepared(prepared, signal, text => { run.live.output = (run.live.output + text).slice(-4000); }, this.commands(sessionId));
             await record({ type: 'tool', data: { tool: prepared.name, args: prepared.args, diff: prepared.diff, ...undo, result: result.content } });
             await record({ type: 'message', data: { role: 'tool', tool_call_id: call.id, name: call.function.name, content: result.content } satisfies Message });
             const code = testing && /Exit code: (\d+)$/.exec(result.content)?.[1];
@@ -256,6 +264,7 @@ export class AgentEngine {
   async stopAll() {
     const runs = [...this.runs];
     await Promise.all(runs.map(async ([id, run]) => { await this.stop(id); await run.busy; }));
-    return runs.length;
+    const ended = await Promise.all([...this.background.values()].map(commands => commands.stopAll()));
+    return runs.length + ended.reduce((sum, count) => sum + count, 0);
   }
 }

@@ -254,3 +254,17 @@ test('switches auto-accepting edits on and off', async () => {
     assert.equal((await post(`${url}/auto-edits`, { on: 'yes' })).status, 400);
   } finally { await app.close(); }
 });
+
+test('lists background commands, ends them, and ends them when the session is deleted', async () => {
+  const { app, base, root } = await setup();
+  try {
+    const session = await (await post(`${base}/api/sessions`, { root })).json(), url = `${base}/api/sessions/${session.id}`, commands = app.engine.commands(session.id);
+    const list = async () => (await fetch(`${url}/commands`)).json();
+    assert.deepEqual(await list(), []);
+    const starting = [commands.start(['sleep', '60'], root, new AbortController().signal), commands.start(['sleep', '61'], root, new AbortController().signal)]; await Promise.all(starting);
+    assert.deepEqual((await list()).map((c: any) => [c.id, c.argv[1], c.status]), [[1, '60', null], [2, '61', null]]);
+    assert.equal((await post(`${url}/end-command`, { id: 1 })).status, 200); assert.equal((await post(`${url}/end-command`, { id: 7 })).status, 400);
+    assert.deepEqual((await list()).map((c: any) => c.status), ['Stopped by the user', null]);
+    assert.equal((await post(`${url}/delete`, {})).status, 200); assert.equal(commands.running().length, 0);
+  } finally { await app.close(); }
+});

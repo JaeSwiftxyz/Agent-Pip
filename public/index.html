@@ -31,7 +31,7 @@
       </div>
     </section>
     <section class="conversation" aria-label="Agent conversation">
-      <div class="conversation-head"><h2>Let’s make something</h2><div><button id="auto-edits" type="button" role="switch" aria-checked="false" title="When on, Pip edits files in this session without asking. Commands still ask." hidden>Auto-accept edits</button><button id="changes" type="button" hidden></button><button id="allowed" type="button" hidden></button><button id="compact" type="button" hidden>Compact</button></div></div>
+      <div class="conversation-head"><h2>Let’s make something</h2><div><button id="auto-edits" type="button" role="switch" aria-checked="false" title="When on, Pip edits files in this session without asking. Commands still ask." hidden>Auto-accept edits</button><button id="commands" type="button" hidden></button><button id="changes" type="button" hidden></button><button id="allowed" type="button" hidden></button><button id="compact" type="button" hidden>Compact</button></div></div>
       <div class="messages" id="messages"></div>
       <form class="composer" id="composer"><div class="composer-box"><div id="attachments" hidden></div><textarea id="prompt" aria-label="Message Pip" placeholder="Ask Pip to make something…"></textarea><div class="composer-bottom"><span class="composer-hint" id="composer-hint">Enter to send</span><div><button id="provider" type="button" title="Choose a model" disabled><span id="provider-status">Connecting…</span></button><button id="attach" type="button">Add image</button><button class="send" id="stop" type="button" hidden>Stop</button><button class="send" id="send" type="submit">Send ↗</button></div><input id="image-files" type="file" accept="image/*" multiple hidden></div></div><p class="footer-note" id="footer-note"></p></form>
     </section>
@@ -72,6 +72,12 @@
   <p>Pip runs exactly these commands in this project without asking. What a command does can change if the project’s files change.</p>
   <p id="allowed-error" role="alert"></p>
   <div id="allowed-list"></div>
+</dialog>
+<dialog id="commands-dialog" aria-labelledby="commands-title">
+  <div class="dialog-head"><h2 id="commands-title">Running in the background</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
+  <p>Commands you approved that keep going after Pip’s reply. They stop when you quit Agent Pip.</p>
+  <p id="commands-error" role="alert"></p>
+  <div id="commands-list"></div>
 </dialog>
 <dialog id="changes-dialog" aria-labelledby="changes-title">
   <div class="dialog-head"><h2 id="changes-title">Changes in this session</h2><form method="dialog"><button class="rail-button">Close</button></form></div>

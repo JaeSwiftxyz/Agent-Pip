@@ -28,9 +28,10 @@ export async function runCli(argv: string[], io: CliIO): Promise<number> {
   const prompt = prompts.join(' ').trim();
   if (!prompt) { io.stderr('Provide a prompt. Try agent-pip run "Explain this project".\n'); return 1; }
   const store = new SessionStore();
+  let engine: any;
   try {
     const session = sessionId ? await store.get(sessionId) : await store.create(root);
-    const engine = io.engineFactory ? io.engineFactory(store) : new AgentEngine(store);
+    engine = io.engineFactory ? io.engineFactory(store) : new AgentEngine(store);
     io.stderr(`Workshop: ${session.id}\nProject: ${session.root}\n`);
     let lastMessage = 0;
     const stop = () => { void engine.stop(session.id); };
@@ -59,4 +60,6 @@ export async function runCli(argv: string[], io: CliIO): Promise<number> {
     if (error) { io.stderr(`${error.text}\n`); return 1; }
     return 0;
   } catch (error) { io.stderr(`${error instanceof Error ? error.message : String(error)}\n`); return 1; }
+  // Anything left running in the background would outlive this command.
+  finally { await engine?.stopAll?.(); }
 }

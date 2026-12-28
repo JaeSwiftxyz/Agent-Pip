@@ -10,4 +10,4 @@ Known limit: an edit can change what an always-allowed command does (such as `np
 
 Not included: choosing a search provider, reading pages that need a login, auto-accepting commands.
 
-**The cat.** He blinks and swishes his tail, waves while an approval waits, and cheers or looks sheepish when a command that looks like a test run passes or fails. Other commands no longer say "running the tests". The new poses are built from the original concept picture, so he stays the same cat. The room follows the clock until a lighting button is pressed.
+**The cat.** He blinks and swishes his tail, waves while an approval waits, and cheers or looks sheepish when a command that looks like a test run passes or fails. Other commands no longer say "running the tests". The new poses were drawn from the original concept picture, so he stays the same cat. The room follows the clock until a lighting button is pressed.
