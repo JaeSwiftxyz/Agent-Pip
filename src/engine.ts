@@ -226,7 +226,7 @@ export class AgentEngine {
     if (approval === 'page') return knownAddresses(session.messages).has(args.url);
     // Git runs scripts it finds in its own folder, so edits there always ask.
     if (!session.autoEdits) return false;
-    // Somewhere inside a .git folder: the path may use \\\\ on Windows.
+    // Somewhere inside a .git folder. Paths may use backslashes on Windows.
     const parts = relative(session.root, path!).split(/[\\\\/]/);
     return !parts.some(part => part.toLowerCase() === '.git');
   }
