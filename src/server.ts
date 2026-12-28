@@ -43,9 +43,10 @@ function chooseFolderOnMac(): Promise<string | null> {
   }));
 }
 
-export async function createServer(options: { store?: SessionStore; engine?: AgentEngine; port?: number; root?: string | null; chooseFolder?: () => Promise<string | null>; saveKey?: (key: string) => Promise<void>; models?: () => Promise<Model[]> } = {}) {
+export async function createServer(options: { store?: SessionStore; engine?: AgentEngine; port?: number; host?: string; ownComputer?: boolean; root?: string | null; chooseFolder?: () => Promise<string | null>; saveKey?: (key: string) => Promise<void>; savePc?: (details: any) => Promise<void>; models?: () => Promise<Model[]> } = {}) {
   const store = options.store || new SessionStore();
   const engine = options.engine || new AgentEngine(store);
+  engine.ownComputer = Boolean(options.ownComputer);
   const defaultRoot = options.root === null ? null : await realpath(resolve(options.root || process.cwd()));
   const describe = async (session: Session) => {
     const { tokens, canCompact } = contextOf(session);
@@ -70,7 +71,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
       const localHost = /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host);
       if (!localHost || (origin && new URL(origin).host !== host)) return json(response, 403, { error: 'Cross-origin request rejected.' });
       if (request.method === 'POST' && !/^application\/json(?:\s*;|$)/.test(request.headers['content-type'] || '')) return json(response, 415, { error: 'JSON Content-Type required.' });
-      if (url.pathname === '/api/config') return json(response, 200, { model: await store.model(), configured: Boolean(process.env.VENICE_API_KEY), root: defaultRoot, canChooseFolder: Boolean(options.chooseFolder) || process.platform === 'darwin', canSaveKey: Boolean(options.saveKey) });
+      if (url.pathname === '/api/config') return json(response, 200, { model: await store.model(), configured: Boolean(process.env.VENICE_API_KEY), root: defaultRoot, canChooseFolder: Boolean(options.chooseFolder) || process.platform === 'darwin', canSaveKey: Boolean(options.saveKey), ownComputer: engine.ownComputer });
       if (url.pathname === '/api/models' && request.method === 'GET') return json(response, 200, await (options.models || listModels)());
       if (url.pathname === '/api/model' && request.method === 'POST') {
         const { id } = await body(request);
@@ -90,6 +91,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         if (typeof key !== 'string' || !key.trim()) return json(response, 400, { error: 'Paste a Venice API key.' });
         await options.saveKey(key.trim()); return json(response, 200, { ok: true });
       }
+      if (url.pathname === '/api/pc' && request.method === 'POST' && options.savePc) { await options.savePc(await body(request)); return json(response, 200, { ok: true }); }
       if (url.pathname === '/api/states' && request.method === 'GET') return json(response, 200, engine.states());
       if (url.pathname === '/api/sessions' && request.method === 'GET') return json(response, 200, await store.list(url.searchParams.get('query') || ''));
       if (url.pathname === '/api/sessions' && request.method === 'POST') {
@@ -173,13 +175,13 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
       json(response, error.code === 'ENOENT' || /not found|Approval/i.test(message) ? 404 : /busy|working/i.test(message) ? 409 : 400, { error: message });
     }
   });
-  await new Promise<void>(resolveListen => server.listen(options.port ?? 4173, '127.0.0.1', resolveListen));
+  await new Promise<void>(resolveListen => server.listen(options.port ?? 4173, options.host || '127.0.0.1', resolveListen));
   const address = server.address();
   return { server, engine, port: typeof address === 'object' && address ? address.port : 0, close: () => new Promise<void>((resolveClose, reject) => server.close(error => error ? reject(error) : resolveClose())) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const app = await createServer({ root: process.env.AGENT_PIP_ROOT });
+  const app = await createServer({ root: process.env.AGENT_PIP_ROOT, host: process.env.AGENT_PIP_HOST, ownComputer: process.env.AGENT_PIP_OWN_COMPUTER === '1' });
   console.log(`Agent Pip is awake at http://127.0.0.1:${app.port}`);
   console.log(`Project: ${await realpath(process.env.AGENT_PIP_ROOT || process.cwd())}`);
   if (!process.env.VENICE_API_KEY) console.log('Set VENICE_API_KEY before sending a prompt.');

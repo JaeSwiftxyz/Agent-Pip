@@ -5,7 +5,7 @@
   ctx.imageSmoothingEnabled = false;
   const $ = s => document.querySelector(s);
   const byClock = () => { const hour = new Date().getHours(); return hour >= 7 && hour < 19 ? 'day' : 'night'; };
-  let action = 'idle', asking = false, time, toastTimer;
+  let action = 'idle', asking = false, webcam = false, since = 0, pastime = 'watch', pastimeUntil = 0, time, toastTimer;
   const actor = {x:261, y:266, facing:1, travel:0, path:[], arrived:true, since:0, jump:null};
   const C = {wall:'#3b3037',wall2:'#41343a',floor:'#493832',floorLine:'#5a4034',wood:'#76513d',woodHi:'#93694a',woodDark:'#51382f',ink:'#27242e',cream:'#efd0a0',fox:'#cc8059',foxHi:'#e7a06b',foxDark:'#94523f',cream2:'#f2dbb2',green:'#72895c',greenHi:'#9dae72',blue:'#73909a',red:'#b76d60',gold:'#d9ab64'};
   const p = (x,y,w,h,c) => {ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h)};
@@ -74,7 +74,7 @@
   // Built by docs/art/make-sprites.py: one animation per row, 72x60 per frame, feet at (36,58), facing left.
   // Sitting poses: which row, how many frames before the same ones with his eyes shut, and the row of his tail.
   const sitting={build:{row:3,frames:4,tail:10},test:{row:4,frames:3,tail:11},read:{row:5,frames:2,tail:12},tea:{row:6,frames:2,tail:12},wave:{row:7,frames:2,tail:13},cheer:{row:8,tail:14},sorry:{row:9,tail:15}};
-  const sprites=new Image();sprites.src='/pip.png';
+  const sprites=new Image();sprites.src='pip.png';
   function drawCat(t){
     if(!sprites.complete||!sprites.naturalWidth)return;
     const beat=ms=>Math.floor(t/ms),pose=actor.jump?'jump':!actor.arrived?'walk':asking?'wave':states[action].pose||action;
@@ -91,7 +91,7 @@
   }
   // Coordinates are where his feet rest. Perches are furniture, so he jumps on and off them.
   const FLOOR=222,spots={idle:{x:261,y:266},read:{x:88,y:180,perch:true},build:{x:226,y:154,perch:true},test:{x:238,y:154,perch:true},tea:{x:388,y:234}};
-  spots.web=spots.read;spots.run=spots.passed=spots.failed=spots.test;
+  spots.web=spots.read;spots.screen=spots.run=spots.passed=spots.failed=spots.test;
   function walkTo(destination){
     const spot=spots[destination];
     actor.path=[];actor.jump=null;
@@ -104,7 +104,13 @@
     if(!spot.perch||actor.y===spot.y)actor.path.push({x:spot.x,y:spot.y});
     speak();
   }
-  function speak(){$('#speech').textContent=!actor.arrived?'On my way…':asking?'Is this all right?':states[action].speech;$('#scene-state').textContent=asking?'waiting for your answer':states[action].label}
+  function speak(){
+    // At his desk he does not walk anywhere.
+    const state=webcam?action==='idle'?pastimes[pastime]:{...states[action],...atDesk[action]}:states[action];
+    $('#speech').textContent=!webcam&&!actor.arrived?'On my way…':asking?'Is this all right?':state.speech||'';
+    $('#speech').hidden=!state.speech&&!asking;
+    $('#scene-state').textContent=asking?'waiting for your answer':state.label;
+  }
   function arrive(){actor.arrived=true;actor.since=performance.now();speak()}
   let previousFrame=0;
   function draw(t){
@@ -119,6 +125,18 @@
       if(dest.jump){actor.jump={startY:actor.y,endY:dest.y,elapsed:0};actor.path.shift()}
       else if(dist<=step){actor.x=dest.x;actor.y=dest.y;actor.path.shift();if(!actor.path.length)arrive()}
       else{actor.x+=dx/dist*step;actor.y+=dy/dist*step;actor.travel+=step}
+    }
+    if(webcam){
+      if(action==='idle'&&t>pastimeUntil){
+        const others=['watch','tea','read',...(t-since>90_000?['asleep']:[])].filter(name=>name!==pastime);
+        pastime=others[Math.floor(Math.random()*others.length)];pastimeUntil=t+25_000+Math.random()*35_000;speak();
+      }
+      // His paws are empty while he works. He is pleased or sorry for a moment, then carries on.
+      const doing=action==='idle'?pastime:['passed','failed'].includes(action)&&t-since<4000?action:'work';
+      window.pipWebcam.draw(ctx,t,{pose:asking?'wave':doing,since,night:time==='night'});
+      const speech=$('#speech'),scale=canvas.offsetWidth/canvas.width;
+      speech.style.left=`${Math.round(canvas.offsetLeft+128*scale)}px`;speech.style.top=`${Math.round(canvas.offsetTop+(doing==='asleep'&&!asking?46:28)*scale)}px`;
+      return requestAnimationFrame(draw);
     }
     drawRoom(t);
     drawCat(t);
@@ -143,13 +161,27 @@
     web:{label:'looking things up',speech:'I’m sure I read about this…',pose:'read'},
     build:{label:'at the workbench',speech:'A little tap here…'},
     run:{label:'running a command',speech:'Let’s see what this does…',pose:'test'},
+    screen:{label:'using his computer',speech:'Click, click…',pose:'test'},
     test:{label:'running the tests',speech:'Moment of truth.'},
     passed:{label:'tests passed',speech:'They pass!',pose:'cheer'},
     failed:{label:'tests failed',speech:'Oh dear.',pose:'sorry'},
     tea:{label:'taking a tea break',speech:'You should have one too.'}
   };
+  // What he is called and says at his desk, where it differs from the workshop, and what he does there with nothing to do.
+  const atDesk={tea:{label:'thinking it over',speech:'Hmm, let me see…'},build:{label:'making something'}};
+  const pastimes={watch:{label:'watching his screen'},tea:states.tea,read:{label:'reading a good book',speech:'Just one more chapter…'},asleep:{label:'asleep at his desk',speech:'Zzz…'}};
+  // He always starts by watching his screen, so nothing is in his paws the moment he finishes.
+  function settle(){since=performance.now();pastime='watch';pastimeUntil=since+15_000+Math.random()*20_000;}
   window.pipRoom={
-    setAction(name){action=states[name]?name:'idle';walkTo(action);},
+    // Beside his desktop he is seen through its webcam. On his own he gets the whole workshop.
+    setView(view){
+      webcam=view==='both';settle();
+      [canvas.width,canvas.height]=webcam?[256,160]:[720,300];ctx.imageSmoothingEnabled=false;
+      $('#scene-name').textContent=webcam?'Pip’s webcam':'Pip’s workshop';
+      canvas.setAttribute('aria-label',webcam?'Pip, a ginger pixel-art kitten, face on at his computer, as his webcam sees him.':'A cosy pixel-art workshop. Pip, a small cat companion, moves between the bookshelf, workbench and terminal.');
+      speak();
+    },
+    setAction(name){action=states[name]?name:'idle';settle();walkTo(action);speak();},
     setAsking(on){if(asking!==on){asking=on;speak();}},
     toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').classList.add('show');toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),2500)}
   };

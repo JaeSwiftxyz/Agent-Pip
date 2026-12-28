@@ -10,7 +10,7 @@ export type Message = {
   tool_calls?: ToolCall[];
   tool_call_id?: string;
   name?: string;
-  /** Names of saved images the user attached. */
+  /** Names of saved images the user attached, or of the screenshot a tool took. */
   images?: string[];
   /** How Pip was asked to work, on messages the user typed. */
   mode?: Mode;

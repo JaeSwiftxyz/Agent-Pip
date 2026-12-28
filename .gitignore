@@ -3,3 +3,4 @@ dist/
 .env*
 *.enc
 .DS_Store
+pc/venice-key.txt

@@ -40,7 +40,7 @@
   }
   async function refreshStates() {
     // Failures are reported by the calls the user is waiting for; this one just tries again.
-    try { states = await api('/api/states'); renderStates(); } catch {}
+    try { states = await api('api/states'); renderStates(); } catch {}
   }
   let chosen = null;
   function openSessionOptions(session) {
@@ -48,7 +48,7 @@
     $('#delete-session').textContent = 'Delete session…'; $('#session-dialog').showModal();
   }
   async function changeSession(action, body) {
-    try { await api(`/api/sessions/${chosen.id}/${action}`, { method: 'POST', body: JSON.stringify(body) }); $('#session-dialog').close(); return true; }
+    try { await api(`api/sessions/${chosen.id}/${action}`, { method: 'POST', body: JSON.stringify(body) }); $('#session-dialog').close(); return true; }
     catch (error) { $('#session-error').textContent = error.message; return false; }
   }
   $('#rename-form').addEventListener('submit', async event => {
@@ -60,9 +60,9 @@
   $('#delete-session').addEventListener('click', async () => {
     if ($('#delete-session').textContent === 'Delete session…') { $('#delete-session').textContent = 'Yes, delete it for good'; return; }
     if (!await changeSession('delete', {})) return;
-    if (chosen.id === current?.id) { history.replaceState(null, '', '/'); location.reload(); } else refreshSessions().catch(report);
+    if (chosen.id === current?.id) { history.replaceState(null, '', location.pathname); location.reload(); } else refreshSessions().catch(report);
   });
-  async function refreshSessions(query = $('#session-search').value) { renderSessions(await api(`/api/sessions?query=${encodeURIComponent(query)}`)); }
+  async function refreshSessions(query = $('#session-search').value) { renderSessions(await api(`api/sessions?query=${encodeURIComponent(query)}`)); }
   function diffView(diff) {
     const pre = element('pre');
     diff.split('\n').forEach((line, index) => pre.append(element('span', index < 2 ? '' : { '+': 'add', '-': 'remove' }[line[0]] || '', `${line}\n`)));
@@ -97,7 +97,7 @@
   function callSummary(call) {
     try {
       const args = JSON.parse(call.function.arguments);
-      return Array.isArray(args.argv) ? `${commandText(args.argv)}${args.background ? ' (in the background)' : ''}` : args.id ? `Command ${args.id}` : [args.query, args.path, args.url].filter(Boolean).join(' in ');
+      return Array.isArray(args.argv) ? `${commandText(args.argv)}${args.background ? ' (in the background)' : ''}` : args.action ? [args.action.replace('_', ' '), args.x === undefined ? '' : `at ${args.x}, ${args.y}`, args.to_x === undefined ? '' : `to ${args.to_x}, ${args.to_y}`, args.text].filter(Boolean).join(' ') : args.id ? `Command ${args.id}` : [args.query, args.path, args.url].filter(Boolean).join(' in ');
     } catch { return call.function.arguments; }
   }
   const openThinking = new Set();
@@ -110,7 +110,7 @@
   }
   function imagesView(names) {
     const images = element('div', 'images');
-    images.append(...names.map(name => { const image = element('img'); image.src = `/api/images/${name}`; image.alt = 'Attached image'; return image; }));
+    images.append(...names.map(name => { const image = element('img'); image.src = `api/images/${name}`; image.alt = 'Attached image'; return image; }));
     return images;
   }
   function pendingView(message) {
@@ -159,7 +159,7 @@
       if (answer.always) button.title = data.kind === 'write' ? 'Write this and every later edit in this session without asking. Commands still ask.' : `Run exactly this command in ${folderName(current.root)} without asking from now on`;
       button.addEventListener('click', async () => {
         const buttons = [...controls.children]; buttons.forEach(b => { b.disabled = true; });
-        try { await api(`/api/approvals/${data.id}`, { method: 'POST', body: JSON.stringify(answer) }); await loadEvents(); }
+        try { await api(`api/approvals/${data.id}`, { method: 'POST', body: JSON.stringify(answer) }); await loadEvents(); }
         catch (error) { buttons.forEach(b => { b.disabled = false; }); report(error); }
       });
       controls.append(button);
@@ -225,8 +225,8 @@
     setMode(switched && session.messages.findLast(message => message.mode)?.mode || mode);
     $('#stop').hidden = !busy;
     renderLive();
-    $('#auto-edits').hidden = false; $('#auto-edits').setAttribute('aria-checked', String(Boolean(session.autoEdits)));
-    $('#build-note').textContent = session.autoEdits ? 'edits freely, asks before commands' : 'makes changes, with your approval';
+    $('#auto-edits').hidden = config.ownComputer; $('#auto-edits').setAttribute('aria-checked', String(Boolean(session.autoEdits)));
+    $('#build-note').textContent = config.ownComputer ? 'does it all, on his own computer' : session.autoEdits ? 'edits freely, asks before commands' : 'makes changes, with your approval';
     const { usd = 0, diem = 0 } = session.cost || {}; $('#cost').hidden = !usd && !diem;
     $('#cost').textContent = [...(usd || !diem ? [usd < .001 ? 'under $0.001' : `$${usd.toFixed(usd < .1 ? 3 : 2)}`] : []), ...(diem ? [`${diem.toFixed(3)} Diem`] : [])].join(' + ');
     $('#allowed').hidden = !session.allowed.length; $('#allowed').textContent = `Always allowed (${session.allowed.length})`;
@@ -253,7 +253,7 @@
   }
   async function openSession(id) {
     try {
-      const session = await api(`/api/sessions/${id}`);
+      const session = await api(`api/sessions/${id}`);
       lastEvent = session.events.at(-1)?.id || 0; renderSession(session);
       window.pipRoom.setAction(busy ? session.events.findLast(e => e.type === 'activity')?.text || 'tea' : 'idle');
     } catch (error) { report(error); }
@@ -261,7 +261,7 @@
   async function loadEvents() {
     const id = current.id;
     try {
-      const session = await api(`/api/sessions/${id}`);
+      const session = await api(`api/sessions/${id}`);
       // Polls can finish out of order, or after another session was opened.
       if (current.id !== id || session.events.length < current.events.length) return;
       const fresh = session.events.filter(event => event.id > lastEvent), wasBusy = busy;
@@ -310,14 +310,14 @@
   document.addEventListener('dragover', event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); });
   document.addEventListener('drop', event => { if (event.dataTransfer.files.length) { event.preventDefault(); attach([...event.dataTransfer.files]); } });
   async function sendPrompt(text, images = []) {
-    await api(`/api/sessions/${current.id}/prompt`, { method: 'POST', body: JSON.stringify({ text, images, mode }) });
+    await api(`api/sessions/${current.id}/prompt`, { method: 'POST', body: JSON.stringify({ text, images, mode }) });
     await loadEvents(); await refreshSessions();
   }
   async function takeBack(id) {
-    for (const message of await api(`/api/sessions/${current.id}/withdraw`, { method: 'POST', body: JSON.stringify({ id }) })) {
+    for (const message of await api(`api/sessions/${current.id}/withdraw`, { method: 'POST', body: JSON.stringify({ id }) })) {
       $('#prompt').value = [$('#prompt').value, message.text].filter(Boolean).join('\n\n');
       for (const name of message.images || []) {
-        const image = await (await fetch(`/api/images/${name}`)).blob(), reader = new FileReader();
+        const image = await (await fetch(`api/images/${name}`)).blob(), reader = new FileReader();
         attached.push(await new Promise(resolve => { reader.onload = () => resolve(reader.result); reader.readAsDataURL(image); }));
       }
     }
@@ -325,7 +325,7 @@
   }
   $('#stop').addEventListener('click', async () => {
     $('#stop').disabled = true;
-    try { await takeBack(); await api(`/api/sessions/${current.id}/stop`, { method: 'POST', body: '{}' }); await loadEvents(); }
+    try { await takeBack(); await api(`api/sessions/${current.id}/stop`, { method: 'POST', body: '{}' }); await loadEvents(); }
     catch (error) { report(error); }
     finally { $('#stop').disabled = false; }
   });
@@ -360,7 +360,7 @@
   $('#prompt').addEventListener('input', async () => {
     const found = mention(), turn = ++lookup;
     if (!found) return hideFiles();
-    try { const next = await api(`/api/sessions/${current.id}/files?query=${encodeURIComponent(found[1])}`); if (turn === lookup && mention()) { picked = 0; showFiles(next); } }
+    try { const next = await api(`api/sessions/${current.id}/files?query=${encodeURIComponent(found[1])}`); if (turn === lookup && mention()) { picked = 0; showFiles(next); } }
     catch (error) { report(error); }
   });
   $('#prompt').addEventListener('blur', hideFiles);
@@ -378,7 +378,7 @@
   async function startSession(root) {
     $('#project-error').textContent = '';
     try {
-      const session = await api('/api/sessions', { method: 'POST', body: JSON.stringify({ root }) });
+      const session = await api('api/sessions', { method: 'POST', body: JSON.stringify({ root }) });
       lastEvent = 0; renderSession(session); window.pipRoom.setAction('idle');
       $('#project-dialog').close(); $('#project-path').value = ''; $('#prompt').focus();
       await refreshSessions();
@@ -386,7 +386,7 @@
   }
   async function openPicker() {
     try {
-      const recent = [...new Set((await api('/api/sessions')).map(session => session.root))].slice(0, 6);
+      const recent = [...new Set((await api('api/sessions')).map(session => session.root))].slice(0, 6);
       $('#recent-projects').replaceChildren(...[...new Set([...recent, defaultRoot].filter(Boolean))].map(root => {
         const button = element('button', 'project-option'); button.type = 'button'; button.title = root;
         button.append(element('strong', '', folderName(root)), element('span', '', root));
@@ -399,12 +399,12 @@
   $('#project-form').addEventListener('submit', event => { event.preventDefault(); startSession($('#project-path').value); });
   $('#choose-folder').addEventListener('click', async () => {
     $('#choose-folder').disabled = true; $('#project-error').textContent = '';
-    try { const { root } = await api('/api/choose-folder', { method: 'POST', body: '{}' }); if (root) await startSession(root); }
+    try { const { root } = await api('api/choose-folder', { method: 'POST', body: '{}' }); if (root) await startSession(root); }
     catch (error) { $('#project-error').textContent = error.message; }
     finally { $('#choose-folder').disabled = false; }
   });
   $('#compact').addEventListener('click', async () => {
-    try { await api(`/api/sessions/${current.id}/compact`, { method: 'POST', body: '{}' }); await loadEvents(); }
+    try { await api(`api/sessions/${current.id}/compact`, { method: 'POST', body: '{}' }); await loadEvents(); }
     catch (error) { report(error); }
   });
   const commandRows = new Map();
@@ -413,7 +413,7 @@
     const link = element('a', '', 'Open in browser'), button = element('button', 'send', 'Stop'); link.target = '_blank'; link.rel = 'noreferrer'; button.type = 'button';
     button.addEventListener('click', async () => {
       button.disabled = true; $('#commands-error').textContent = '';
-      try { await api(`/api/sessions/${current.id}/end-command`, { method: 'POST', body: JSON.stringify({ id }) }); await refreshCommands(); }
+      try { await api(`api/sessions/${current.id}/end-command`, { method: 'POST', body: JSON.stringify({ id }) }); await refreshCommands(); }
       catch (error) { button.disabled = false; $('#commands-error').textContent = error.message; }
     });
     head.append(status); controls.append(button, link); row.append(head, output, controls);
@@ -438,7 +438,7 @@
   }
   async function refreshCommands() {
     const id = current.id;
-    try { const latest = await api(`/api/sessions/${id}/commands`); if (current.id === id) { commands = latest; renderCommands(); } }
+    try { const latest = await api(`api/sessions/${id}/commands`); if (current.id === id) { commands = latest; renderCommands(); } }
     catch (error) { report(error); }
   }
   $('#commands').addEventListener('click', () => { $('#commands-error').textContent = ''; renderCommands(); $('#commands-dialog').showModal(); });
@@ -447,7 +447,7 @@
     button.addEventListener('click', async () => {
       button.disabled = true; $('#changes-error').textContent = '';
       try {
-        await api(`/api/sessions/${current.id}/undo`, { method: 'POST', body: JSON.stringify({ event: edit.id }) });
+        await api(`api/sessions/${current.id}/undo`, { method: 'POST', body: JSON.stringify({ event: edit.id }) });
         await loadEvents(); renderChanges();
         if (!writes(current).size) $('#changes-dialog').close();
       } catch (error) { button.disabled = false; $('#changes-error').textContent = error.message; }
@@ -469,7 +469,7 @@
       const row = element('div', 'allowed-row'), button = element('button', 'send', 'Remove'); button.type = 'button';
       button.addEventListener('click', async () => {
         button.disabled = true;
-        try { await api(`/api/sessions/${current.id}/disallow`, { method: 'POST', body: JSON.stringify({ argv }) }); await loadEvents(); renderAllowed(); if (!current.allowed.length) $('#allowed-dialog').close(); }
+        try { await api(`api/sessions/${current.id}/disallow`, { method: 'POST', body: JSON.stringify({ argv }) }); await loadEvents(); renderAllowed(); if (!current.allowed.length) $('#allowed-dialog').close(); }
         catch (error) { button.disabled = false; $('#allowed-error').textContent = error.message; }
       });
       row.append(element('code', '', commandText(argv)), button); return row;
@@ -477,7 +477,7 @@
   }
   $('#allowed').addEventListener('click', () => { $('#allowed-error').textContent = ''; renderAllowed(); $('#allowed-dialog').showModal(); });
   $('#auto-edits').addEventListener('click', async () => {
-    try { await api(`/api/sessions/${current.id}/auto-edits`, { method: 'POST', body: JSON.stringify({ on: !current.autoEdits }) }); await loadEvents(); }
+    try { await api(`api/sessions/${current.id}/auto-edits`, { method: 'POST', body: JSON.stringify({ on: !current.autoEdits }) }); await loadEvents(); }
     catch (error) { report(error); }
   });
   $('#changes').addEventListener('click', () => { renderChanges(); $('#changes-dialog').showModal(); });
@@ -487,9 +487,21 @@
     if (field.hidden) { field.value = ''; refreshSessions().catch(report); } else field.focus();
   });
   $('#session-search').addEventListener('input', () => refreshSessions().catch(report));
+  function showView(view) {
+    $('.workspace').dataset.view = view; localStorage.setItem('pip-view', view);
+    document.querySelectorAll('[data-show]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.show === view)));
+    window.pipRoom.setView(view);
+    // Loaded when first wanted, then kept, so switching back is instant. pc/nginx.conf serves it beside this page.
+    if (view !== 'pip' && !$('#desktop').src) $('#desktop').src = '../desktop/';
+  }
+  document.querySelectorAll('[data-show]').forEach(button => button.addEventListener('click', () => showView(button.dataset.show)));
+  // The desktop takes the keyboard whenever it loads or reconnects. Only a click on it should.
+  addEventListener('blur', () => setTimeout(() => { if (document.activeElement === $('#desktop') && !$('#desktop').matches(':hover')) $('#prompt').focus(); }));
+  $('#full-screen').addEventListener('click', () => $('#desktop').requestFullscreen().catch(report));
   async function showProvider() {
-    config = await api('/api/config');
+    config = await api('api/config');
     defaultRoot = config.root; $('#choose-folder').hidden = !config.canChooseFolder; $('#change-key').hidden = !config.canSaveKey; $('#provider').disabled = false;
+    $('#this-computer').setAttribute('aria-pressed', String(!config.ownComputer)); $('#pips-pc').setAttribute('aria-pressed', String(config.ownComputer));
     $('#provider-status').textContent = config.configured ? config.model.name : 'Venice key needed';
     $('#footer-note').textContent = `${config.model.name} through Venice · your key is only ever sent to Venice.`;
   }
@@ -504,7 +516,7 @@
       const size = model.context >= 1e6 ? `${Math.round(model.context / 1e5) / 10}M` : `${Math.round(model.context / 1000)}k`;
       button.append(element('strong', '', chosen ? `${model.name} · in use` : model.name), element('span', '', [model.private ? model.enclave ? 'Private, secure hardware' : 'Private' : 'Anonymised', ...(model.chatOnly ? ['chat only'] : []), model.images ? 'sees images' : 'no images', `${size} context`, `$${model.price.map(price => Number(price.toFixed(2)) || price).join(' in, $')} out`, ...(model.retires ? [`ends ${new Date(model.retires).toLocaleDateString()}`] : [])].join(' · ')));
       button.addEventListener('click', async () => {
-        try { await api('/api/model', { method: 'POST', body: JSON.stringify({ id: model.id }) }); await showProvider(); $('#model-dialog').close(); $('#prompt').focus(); if (model.chatOnly) window.pipRoom.toast(`${model.name} can only chat. It can’t read, edit or run anything.`); }
+        try { await api('api/model', { method: 'POST', body: JSON.stringify({ id: model.id }) }); await showProvider(); $('#model-dialog').close(); $('#prompt').focus(); if (model.chatOnly) window.pipRoom.toast(`${model.name} can only chat. It can’t read, edit or run anything.`); }
         catch (error) { $('#model-error').textContent = error.message; }
       });
       return button;
@@ -513,7 +525,7 @@
   }
   async function openModels() {
     $('#model-error').textContent = ''; $('#model-search').value = ''; renderModels(); $('#model-dialog').showModal();
-    try { models = await api('/api/models'); renderModels(); $('#model-list [aria-current]')?.scrollIntoView({ block: 'center' }); }
+    try { models = await api('api/models'); renderModels(); $('#model-list [aria-current]')?.scrollIntoView({ block: 'center' }); }
     catch (error) { $('#model-error').textContent = error.message; }
   }
   $('#model-search').addEventListener('input', () => { renderModels(); $('#model-list').scrollTop = 0; });
@@ -523,17 +535,31 @@
     event.preventDefault();
     const button = $('#key-form').querySelector('button'); button.disabled = true; $('#key-error').textContent = '';
     try {
-      await api('/api/key', { method: 'POST', body: JSON.stringify({ key: $('#key-input').value }) });
+      await api('api/key', { method: 'POST', body: JSON.stringify({ key: $('#key-input').value }) });
       $('#key-input').value = ''; $('#key-dialog').close(); await showProvider();
     } catch (error) { $('#key-error').textContent = error.message; }
     finally { button.disabled = false; }
   });
+  $('#pc-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = $('#pc-form').querySelector('button'); button.disabled = true; $('#pc-error').textContent = '';
+    // The app opens Pip's PC in this window once the details are right.
+    try { await api('api/pc', { method: 'POST', body: JSON.stringify({ address: $('#pc-address').value, user: $('#pc-user').value, password: $('#pc-password').value }) }); }
+    catch (error) { $('#pc-error').textContent = error.message; }
+    finally { button.disabled = false; }
+  });
+  // Only the desktop app can switch. It watches for these addresses, as Pip's PC is another site and cannot call the app.
+  if (navigator.userAgent.includes('Electron/')) {
+    $('#where').hidden = false; if (navigator.platform.startsWith('Mac')) $('#this-computer').textContent = 'This Mac';
+    $('#this-computer').addEventListener('click', () => { if (config?.ownComputer) location.href = 'agent-pip:this-computer'; });
+    $('#pips-pc').addEventListener('click', () => { if (!config?.ownComputer) location.href = 'agent-pip:pc'; });
+  }
   async function poll() {
     if (!busy || polling) return;
     polling = true;
     const id = current.id;
     try {
-      const state = await api(`/api/sessions/${id}/live`);
+      const state = await api(`api/sessions/${id}/live`);
       if (current.id !== id) return;
       const changed = !state.busy || state.version !== live.version;
       live = state;
@@ -548,8 +574,10 @@
   (async () => {
     try {
       await showProvider();
-      if (!config.configured) { if (config.canSaveKey) openKey(); else window.pipRoom.toast('Set VENICE_API_KEY where you start Agent Pip.'); }
-      const sessions = await api('/api/sessions'); renderSessions(sessions);
+      if (config.ownComputer) { document.body.classList.add('own'); $('#views').hidden = false; showView(localStorage.getItem('pip-view') || (innerWidth > 650 ? 'both' : 'pip')); }
+      if (location.search === '?pc') { history.replaceState(null, '', location.pathname + location.hash); $('#pc-dialog').showModal(); }
+      else if (!config.configured) { if (config.canSaveKey) openKey(); else window.pipRoom.toast('Set VENICE_API_KEY where you start Agent Pip.'); }
+      const sessions = await api('api/sessions'); renderSessions(sessions);
       const wanted = sessions.find(session => session.id === location.hash.slice(1)) || sessions[0];
       if (wanted) await openSession(wanted.id);
     } catch (error) { report(error); }

@@ -1,0 +1,34 @@
+# Pip's own computer: a Linux desktop with Agent Pip running inside it as the desktop's own user. See README.md in this folder.
+# Both ports can only be reached from the server itself; nginx.conf puts HTTPS and a password in front.
+name: pip-pc
+services:
+  desktop:
+    build:
+      context: ..
+      dockerfile: pc/Dockerfile
+    container_name: pip-pc
+    hostname: pip-pc
+    environment:
+      - TZ=Europe/London
+      - PUID=1000
+      - PGID=1000
+      - TITLE=Pip's PC
+      # A fixed screen, so it never changes size while Pip is using it. The page expects 8:5.
+      - SELKIES_MANUAL_WIDTH=1280
+      - SELKIES_MANUAL_HEIGHT=800
+      - SELKIES_SCALING_DPI=96
+    shm_size: 1gb
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:7420:3001"
+      - "127.0.0.1:7421:4173"
+    volumes:
+      # Everything in his home folder: his files, his settings and your chats.
+      - pip-home:/config
+      - ./venice-key.txt:/run/venice-key.txt:ro
+    deploy:
+      resources:
+        limits:
+          memory: 3200M
+volumes:
+  pip-home:

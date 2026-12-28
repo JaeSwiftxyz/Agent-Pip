@@ -22,12 +22,24 @@ export function contextOf(session: Session) {
   return { messages, cut, tokens: tokensIn(messages), canCompact: cut > from };
 }
 
+// Each screenshot costs thousands of tokens at every step, and old ones show a screen that has changed.
+const KEEP_SCREENSHOTS = 3;
 /** Puts the images themselves into the messages, newest first until the model has no room for more. The mode is for the page only. */
 export async function withImages(messages: Message[], model: Model, readImage: (name: string) => Promise<Buffer>) {
-  let room = model.images;
-  const sent: unknown[] = [];
+  let room = model.images, screenshots = KEEP_SCREENSHOTS;
+  const sent: any[] = [];
   for (const { images, mode, ...message } of messages.toReversed()) {
     if (!images) { sent.unshift(message); continue; }
+    if (message.role === 'tool') {
+      const data = room > 0 && screenshots > 0 ? await readImage(images[0]).catch(() => null) : null;
+      // Models read a picture inside a tool result as text, so it follows the results as a message of its own.
+      if (data) {
+        room--; screenshots--;
+        const after = sent.findIndex(({ role }) => role !== 'tool');
+        sent.splice(after < 0 ? sent.length : after, 0, { role: 'user', content: [{ type: 'text', text: 'Screenshot from use_screen:' }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${data.toString('base64')}` } }] });
+      }
+      sent.unshift(message); continue;
+    }
     const parts: unknown[] = [];
     for (const name of images.toReversed()) {
       const data = room > 0 ? await readImage(name).catch(() => null) : null;

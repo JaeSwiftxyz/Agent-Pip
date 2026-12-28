@@ -1,4 +1,4 @@
-![Pip, a ginger pixel cat, asleep on the rug in his workshop on a rainy evening](docs/workshop.png)
+![Pip on his webcam beside his Linux desktop. Asked for a web page about a cat who writes code, he writes it, opens it in his browser and checks it on his screen.](docs/pip-at-work.gif)
 
 # Agent Pip
 
@@ -6,6 +6,10 @@
 > **Extremely early alpha.** Agent Pip may not work properly, or at all, at times. He is being actively developed, so expect things to break and change. He can edit files and run commands on your computer: use him on projects you have backed up, and read what he asks before you allow it.
 
 A cosy coding agent for your computer: a ginger cat in a rainy pixel workshop who reads your project, edits files, runs commands and looks things up, asking before anything risky. He thinks through [Venice](https://venice.ai), so you need a Venice API key. There is a Mac app and a Linux app for now; Windows is still to come.
+
+Above, sped up, he is on [a computer of his own](#give-pip-his-own-computer). On yours, he lives in his workshop:
+
+![Pip, a ginger pixel cat, asleep on the rug in his workshop on a rainy evening](docs/workshop.png)
 
 ## Download
 
@@ -37,6 +41,17 @@ npm start
 Open the printed loopback URL. **New session** asks which folder Pip should work in: a recent one, the macOS folder chooser, or a typed path. A session stays with its folder. The folder you started the server in (or `AGENT_PIP_ROOT`) is always offered. The model is **Arlen** (`arlen-1`) until you pick another; `VENICE_MODEL` overrides the choice.
 
 The key stays in the Node server, not in browser code. A missing key is reported in the interface.
+
+## Give Pip his own computer
+
+Pip can have a Linux desktop of his own on a server you rent or own. You open one web page, chat to him and watch him work: he sees his screen, clicks, types, browses and installs software. **[Set up Pip’s PC](pc/README.md)** goes through it step by step.
+
+There is no shared or public one. Pip's PC only exists if you set it up, on your server, with your password and your Venice key.
+
+> [!CAUTION]
+> **On his own computer Pip never asks before doing anything.** Only give him a server, or at least a container, that has nothing on it you would mind losing.
+
+To have the desktop app open there, press **Pip’s PC** at the top of its window and sign in once. It opens there from then on; **This Mac** (or **This computer**) beside it switches back. The two have separate chats and files, and the app’s notifications are only for the one on your own computer.
 
 ## Command line
 
@@ -88,11 +103,11 @@ Tools are confined to the session's approved project root, including symlinks. R
 
 What Pip reads is sent to Venice, so choose a project folder rather than your home folder. While Pip works, the chat shows its thinking, reply, tool calls and command output as they arrive. Thinking is saved with the session, collapsed above each reply, and is not sent back to the model. At about 150,000 tokens, or sooner on a smaller model, Pip compacts the conversation: he works from a summary plus your recent messages, while the full chat stays visible. **Compact** does it sooner. A reply pauses after 50 steps and offers **Continue**. **Changes** lists the edits Pip wrote in a session; files altered by an approved command are not tracked. **Undo** takes back the latest edit to a file, unless the file has changed since; the earlier contents are kept in `backups` beside the sessions. **Stop** ends the reply and any command it started, and quitting the server does the same.
 
-Sessions are JSON in `~/Library/Application Support/agent-pip` on a Mac or `~/.local/share/agent-pip` on Linux, unless `AGENT_PIP_DATA_DIR` overrides it. Session content includes prompts, replies, tool arguments and results; the Venice API key is not saved there. No remote service is run by Agent Pip, no automatic publishing or git push is performed, and the HTTP server binds to `127.0.0.1` only.
+Sessions are JSON in `~/Library/Application Support/agent-pip` on a Mac or `~/.local/share/agent-pip` on Linux, unless `AGENT_PIP_DATA_DIR` overrides it. Session content includes prompts, replies, tool arguments and results; the Venice API key is not saved there. No remote service is run by Agent Pip, no automatic publishing or git push is performed, and the HTTP server binds to `127.0.0.1` only, unless you set `AGENT_PIP_HOST` as Pip’s PC does inside its container.
 
 ## Art and tests
 
-Pip is a sprite sheet, `public/pip.png`: sleeping, walking, jumping, hammering, typing, reading, drinking tea, waving, cheering and looking sheepish. He waves when he needs your approval, and cheers or looks sheepish when a command that looks like a test run passes or fails. The room is light from 7am to 7pm until you press **Daylight** or **Evening**. `docs/art/make-sprites.py` builds it from two of the pictures in `docs/art/concepts` (needs Python with Pillow and numpy; running the app does not). The room is drawn in code.
+Pip is a sprite sheet, `public/pip.png`: sleeping, walking, jumping, hammering, typing, reading, drinking tea, waving, cheering and looking sheepish. He waves when he needs your approval, and cheers or looks sheepish when a command that looks like a test run passes or fails. The room is light from 7am to 7pm until you press **Daylight** or **Evening**. `docs/art/make-sprites.py` builds it from two of the pictures in `docs/art/concepts` (needs Python with Pillow and numpy; running the app does not). The room is drawn in code. Beside his desktop he is seen through his webcam instead: `public/webcam.png`, built by `docs/art/make-webcam.py` (which also needs scipy) and moved by `public/webcam.js`.
 
 ```sh
 npm test

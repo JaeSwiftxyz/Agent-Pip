@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, realpath, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -162,7 +162,7 @@ test('desktop options: no default folder, and a key that can be saved but not re
     assert.equal((await fetch(`${base}/api/key`)).status, 404);
   } finally { await app.close(); }
   const plain = await setup();
-  try { assert.equal((await post(`${plain.base}/api/key`, { key: 'x' })).status, 404); } finally { await plain.app.close(); }
+  try { for (const path of ['key', 'pc']) assert.equal((await post(`${plain.base}/api/${path}`, { key: 'x' })).status, 404); } finally { await plain.app.close(); }
 });
 
 test('lists the rules in use and the commands always allowed, and removes them', async () => {
@@ -276,4 +276,11 @@ test('suggests project files and reports session states', async () => {
     assert.deepEqual(await (await fetch(`${base}/api/sessions/${session.id}/files?query=tea%20l`)).json(), ['tea list.md']);
     assert.deepEqual(await (await fetch(`${base}/api/states`)).json(), {});
   } finally { await app.close(); }
+});
+
+test('the page only uses relative links, so it also works under a folder of another site', async () => {
+  for (const file of ['index.html', 'app.js', 'room.js', 'webcam.js', 'markdown.js', 'styles.css']) {
+    const text = await readFile(new URL(`../public/${file}`, import.meta.url), 'utf8');
+    assert.deepEqual(text.match(/(?:["'`]|url\()\/[a-z][\w-]*[\/.][^"'`)\s]*/g) || [], [], file);
+  }
 });

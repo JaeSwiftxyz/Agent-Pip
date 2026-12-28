@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { AgentEngine } from '../src/engine.ts';
 import { SessionStore } from '../src/store.ts';
-import { contextOf } from '../src/context.ts';
+import { contextOf, withImages } from '../src/context.ts';
+import { screenAction } from '../src/screen.ts';
 
 const call = (name: string, args: object) => ({ id: `call-${name}`, type: 'function' as const, function: { name, arguments: JSON.stringify(args) } });
 async function setup(transport: any) {
@@ -491,4 +492,41 @@ test('adds up what every request in a session cost, and shows which sessions nee
   await waitFor(() => engine.pendingApprovals(session.id).length === 1); assert.deepEqual(engine.states(), { [session.id]: 'waiting' });
   await engine.respond(engine.pendingApprovals(session.id)[0].id, true); await running;
   assert.deepEqual((await store.get(session.id)).cost, { usd: 0.51, diem: 1 }); assert.deepEqual(engine.states(), {});
+});
+
+test('on his own computer nothing asks, and the screen tool is offered; elsewhere neither is so', async () => {
+  const offered: string[][] = [];
+  const transport = async (messages: any[], tools: any[]) => { offered.push(tools.map(tool => tool.function.name)); return messages.at(-1).role === 'user' ? { content: '', tool_calls: [call('write_file', { path: '.git/hooks/x', content: 'hi' }), call('run_command', { argv: ['/usr/bin/touch', 'made.txt'] })] } : { content: 'Done.' }; };
+  const { store, session, engine, root } = await setup(transport);
+  engine.ownComputer = true;
+  await engine.prompt(session.id, 'Make things');
+  assert.equal(await readFile(join(root, '.git/hooks/x'), 'utf8'), 'hi'); assert.ok((await readdir(root)).includes('made.txt'));
+  assert.ok(!(await store.get(session.id)).events.some(e => e.type === 'permission')); assert.ok(offered[0].includes('use_screen'));
+  await store.saveModel({ id: 'blind', name: 'Blind', images: 0, context: 128_000, private: true });
+  await engine.prompt(session.id, 'Again'); assert.ok(!offered.at(-1)!.includes('use_screen'));
+
+  let turn = 0;
+  const other = await setup(async (_messages: any[], tools: any[]) => { assert.ok(!tools.some(tool => tool.function.name === 'use_screen')); return turn++ ? { content: 'Oh.' } : { content: '', tool_calls: [call('use_screen', { action: 'look' })] }; });
+  await other.engine.prompt(other.session.id, 'Look');
+  assert.match((await other.store.get(other.session.id)).messages.find(m => m.role === 'tool')!.content, /Unknown tool/);
+});
+
+test('screenshots follow the tool results they belong to, and only the latest are sent', async () => {
+  const shot = (n: number) => ({ role: 'tool' as const, tool_call_id: `${n}`, content: `shot ${n}`, images: [`${n}`] });
+  const asked = (...ids: number[]) => ({ role: 'assistant' as const, content: '', tool_calls: ids.map(id => ({ ...call('use_screen', {}), id: `${id}` })) });
+  const model = { id: 'm', name: 'M', images: 10, context: 1e6, private: true };
+  const sent = await withImages([asked(1), shot(1), asked(2, 3), shot(2), shot(3), asked(4), shot(4), { role: 'assistant', content: 'Done.' }], model, async name => Buffer.from(name));
+  const brief = sent.map((m: any) => m.role === 'user' ? `image ${Buffer.from(m.content[1].image_url.url.split(',')[1], 'base64')}` : m.content || 'call');
+  assert.deepEqual(brief, ['call', 'shot 1', 'call', 'shot 2', 'shot 3', 'image 2', 'image 3', 'call', 'shot 4', 'image 4', 'Done.']);
+  assert.ok(sent.every((m: any) => !('images' in m)));
+});
+
+test('screen actions become exact pointer and key presses, and bad ones are refused', () => {
+  const screen = { width: 100, height: 50 }, act = (args: object) => screenAction(args, screen).join(' ');
+  assert.equal(act({ action: 'look' }), '');
+  assert.equal(act({ action: 'click', x: 10.4, y: 20 }), 'mousemove 10 20 click 1');
+  assert.equal(act({ action: 'scroll', x: 1, y: 2, notches: -3 }), 'mousemove 1 2 click --repeat 3 --delay 30 4');
+  assert.equal(act({ action: 'type', text: '--help me' }), 'type --delay 15 -- --help me');
+  assert.equal(act({ action: 'key', text: 'ctrl+s Return' }), 'key -- ctrl+s Return');
+  for (const args of [{ action: 'click', x: 100, y: 1 }, { action: 'click' }, { action: 'drag', x: 1, y: 1 }, { action: 'scroll', x: 1, y: 1 }, { action: 'type' }, { action: 'exec' }]) assert.throws(() => act(args));
 });

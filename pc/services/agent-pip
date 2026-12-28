@@ -1,0 +1,8 @@
+#!/usr/bin/with-contenv bash
+# Started and restarted by the desktop container. Only root can read the key file, so it is read before switching user.
+export VENICE_API_KEY="$(cat /run/venice-key.txt)"
+export HOME=/config AGENT_PIP_ROOT=/config AGENT_PIP_HOST=0.0.0.0 AGENT_PIP_OWN_COMPUTER=1
+# The desktop's screen, so the programs Pip starts open where they can be watched.
+export DISPLAY=:1 XAUTHORITY=/config/.XDG/Xauthority XDG_RUNTIME_DIR=/config/.XDG
+cd /config
+exec s6-setuidgid abc /opt/node/bin/node /opt/agent-pip/src/server.ts

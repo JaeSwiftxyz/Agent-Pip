@@ -1,7 +1,7 @@
 {
   "name": "agent-pip",
   "productName": "Agent Pip",
-  "version": "0.9.6",
+  "version": "0.9.8",
   "description": "A cosy local coding companion",
   "author": "Jae",
   "license": "MIT",
@@ -26,6 +26,11 @@
   },
   "build": {
     "appId": "com.jaeswift.agent-pip",
+    "files": [
+      "desktop/main.js",
+      "src/**",
+      "public/**"
+    ],
     "electronFuses": {
       "runAsNode": false,
       "enableNodeOptionsEnvironmentVariable": false,

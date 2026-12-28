@@ -29,6 +29,14 @@ export const toolDefinitions = [
   definition('web_search', 'Search the web. Returns up to five results with their addresses and matching text.', schema({ query: { type: 'string', description: 'At most 400 characters.' } }, ['query'])),
   definition('read_page', 'Read one public web page as text. Addresses the user gave you or that came from web results open straight away; the user is asked about any other.', schema({ url: { type: 'string' } }, ['url'])),
 ];
+/** Only offered where the whole computer is Pip's. */
+export const screenTool = definition('use_screen', 'See and use your own screen. Does one thing, then shows you a screenshot. Positions are pixels in the latest screenshot. Look first, and check each screenshot before the next action.', schema({
+  action: { type: 'string', enum: ['look', 'click', 'double_click', 'right_click', 'move', 'drag', 'scroll', 'type', 'key'] },
+  x: { type: 'number' }, y: { type: 'number' }, to_x: { type: 'number', description: 'Where a drag ends.' }, to_y: { type: 'number' },
+  notches: { type: 'number', description: 'How far to scroll: positive is down, negative is up.' },
+  text: { type: 'string', description: 'For type, the text. For key, names such as Return, ctrl+s or alt+F4, separated by spaces when there are several.' },
+  seconds: { type: 'number', description: 'Wait this long before the screenshot, up to 30, when something needs time to open.' },
+}, ['action']));
 export const planTools = toolDefinitions.filter(tool => ['read_file', 'list_files', 'search_text', 'web_search', 'read_page', 'check_command'].includes(tool.function.name));
 
 /** Whether a command runs a project's tests, so Pip can react to the outcome. A guess that only changes what he does in his room. */

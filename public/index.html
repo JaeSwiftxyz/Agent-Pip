@@ -1,8 +1,8 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Agent Pip</title><link rel="icon" href="/icon.png"><link rel="stylesheet" href="/styles.css"></head><body>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Agent Pip</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="styles.css"></head><body>
 <main class="app">
   <header class="topbar">
-    <div class="brand"><img class="brand-mark" src="/icon.png" alt=""><div><h1>Agent Pip</h1><p>A softer place to build things</p></div></div>
-    <div class="project"><span class="project-name">No project yet</span></div>
+    <div class="brand"><img class="brand-mark" src="icon.png" alt=""><div><h1>Agent Pip</h1><p>A softer place to build things</p></div></div>
+    <div class="project"><div class="time-controls" id="where" role="group" aria-label="Where Pip works" hidden><button type="button" id="this-computer">This computer</button><button type="button" id="pips-pc">Pip’s PC</button></div><span class="project-name">No project yet</span></div>
   </header>
   <div class="app-body">
   <aside class="session-rail" aria-label="Sessions">
@@ -16,15 +16,18 @@
     <div class="session-list"></div>
     <div class="rail-footer"><i></i><span>Local workspace</span></div>
   </aside>
-  <div class="workspace">
+  <div class="workspace" data-view="pip">
     <section class="left" aria-label="Your companion's workshop">
+      <div class="stage">
       <div class="room-wrap">
         <canvas id="room" width="720" height="300" role="img" aria-label="A cosy pixel-art workshop. Pip, a small cat companion, moves between the bookshelf, workbench and terminal."></canvas>
-        <div class="scene-label"><strong>Pip’s workshop</strong><span class="weather"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M3 8h10M4 5l-1-2m5 2V2m4 3 1-2M4 11l-1 2m5-2v3m4-3 1 2"/></svg><span id="weather">rainy evening</span></span></div>
+        <div class="scene-label"><strong id="scene-name">Pip’s workshop</strong><span class="weather"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M3 8h10M4 5l-1-2m5 2V2m4 3 1-2M4 11l-1 2m5-2v3m4-3 1 2"/></svg><span id="weather">rainy evening</span></span></div>
         <div class="scene-badge"><i></i><span id="scene-state">asleep on the rug</span></div>
         <div class="speech" id="speech">Zzz…</div>
       </div>
-      <div class="room-bottom"><p class="room-caption">A tiny companion for <span>thoughtful work.</span></p><div class="time-controls" aria-label="Room lighting"><button type="button" data-time="day" aria-pressed="false">Daylight</button><button type="button" data-time="night" aria-pressed="true">Evening</button></div></div>
+      <iframe id="desktop" title="Pip’s desktop" allow="clipboard-read; clipboard-write; fullscreen; autoplay"></iframe>
+      </div>
+      <div class="room-bottom"><p class="room-caption">A tiny companion for <span>thoughtful work.</span></p><div id="views" hidden><div class="time-controls" role="group" aria-label="What to show"><button type="button" data-show="pip">Pip</button><button type="button" data-show="both">Both</button><button type="button" data-show="desktop">Desktop</button></div><button id="full-screen" type="button">Full screen</button></div><div class="time-controls" aria-label="Room lighting"><button type="button" data-time="day" aria-pressed="false">Daylight</button><button type="button" data-time="night" aria-pressed="true">Evening</button></div></div>
       <div class="activity" role="group" aria-label="How Pip works">
         <button type="button" data-mode="plan" aria-pressed="false"><svg viewBox="0 0 16 16"><path d="M2 3h5v10H2zm7 0h5v10H9zM4 5h1m6 0h1M4 7h1m6 0h1"/></svg>Plan<span>reads, looks things up, changes nothing</span></button>
         <button type="button" data-mode="build" aria-pressed="true"><svg viewBox="0 0 16 16"><path d="m3 12 8-8 2 2-8 8H3zm7-9 2-1 2 2-1 2M2 14h12"/></svg>Build<span id="build-note">makes changes, with your approval</span></button>
@@ -67,6 +70,12 @@
   <form class="field" id="key-form"><label for="key-input">API key</label><div><input id="key-input" type="password" required autofocus autocomplete="off" spellcheck="false"><button class="send">Save key</button></div></form>
   <p id="key-error" role="alert"></p>
 </dialog>
+<dialog id="pc-dialog" aria-labelledby="pc-title">
+  <div class="dialog-head"><h2 id="pc-title">Pip’s PC</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
+  <p>Sign in to the computer you set up for Pip, and this app opens there from now on. Switch back at any time at the top of the window. The password is kept on this computer.</p>
+  <form class="field" id="pc-form"><label for="pc-address">Address</label><div><input id="pc-address" required autofocus autocomplete="off" spellcheck="false" placeholder="https://pip.example.com"></div><label for="pc-user">Username</label><div><input id="pc-user" required autocomplete="off" spellcheck="false"></div><label for="pc-password">Password</label><div><input id="pc-password" type="password" required autocomplete="off"><button class="send">Sign in</button></div></form>
+  <p id="pc-error" role="alert"></p>
+</dialog>
 <dialog id="allowed-dialog" aria-labelledby="allowed-title">
   <div class="dialog-head"><h2 id="allowed-title">Always allowed here</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
   <p>Pip runs exactly these commands in this project without asking. What a command does can change if the project’s files change.</p>
@@ -86,4 +95,4 @@
   <div id="changes-list"></div>
 </dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/room.js"></script><script src="/markdown.js"></script><script src="/app.js"></script></body></html>
+<script src="webcam.js"></script><script src="room.js"></script><script src="markdown.js"></script><script src="app.js"></script></body></html>
