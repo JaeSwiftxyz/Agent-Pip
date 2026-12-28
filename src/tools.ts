@@ -6,7 +6,7 @@ import { createDiff } from './diff.ts';
 
 export type PreparedTool = {
   call: ToolCall; name: string; args: any; root: string;
-  approval: 'write' | 'command' | null; diff?: string; path?: string; before?: string; mode?: number;
+  approval: 'write' | 'command' | null; diff?: string; path?: string; before?: string; content?: string; mode?: number;
 };
 export type ToolResult = { content: string; activity: 'read' | 'build' | 'test' };
 
@@ -17,7 +17,8 @@ export const toolDefinitions = [
   definition('read_file', 'Read a UTF-8 text file inside the project.', schema({ path: { type: 'string' } }, ['path'])),
   definition('list_files', 'List files in a project directory.', schema({ path: { type: 'string' } }, ['path'])),
   definition('search_text', 'Recursively search literal text in project files.', schema({ query: { type: 'string' }, path: { type: 'string' } }, ['query'])),
-  definition('write_file', 'Replace a text file after the user approves the diff.', schema({ path: { type: 'string' }, content: { type: 'string' } }, ['path', 'content'])),
+  definition('edit_file', 'Replace one passage in an existing text file after the user approves the diff. old_text must match the file exactly, including whitespace, and appear only once; include surrounding lines to make it unique. Prefer this over write_file for existing files.', schema({ path: { type: 'string' }, old_text: { type: 'string' }, new_text: { type: 'string' } }, ['path', 'old_text', 'new_text'])),
+  definition('write_file', 'Create a text file, or replace all of its content, after the user approves the diff.', schema({ path: { type: 'string' }, content: { type: 'string' } }, ['path', 'content'])),
   definition('run_command', 'Run an approved command as an argv array, without a shell.', schema({ argv: { type: 'array', items: { type: 'string' } }, timeoutMs: { type: 'number' } }, ['argv'])),
 ];
 
@@ -78,14 +79,22 @@ export async function prepareTool(call: ToolCall, root: string, signal = new Abo
   const prepared: PreparedTool = { call, name: call.function.name, args, root, approval: null };
   if (prepared.name === 'read_file' || prepared.name === 'list_files') await contained(root, string(args.path, '.'));
   if (prepared.name === 'search_text') await contained(root, string(args.path, '.'));
-  if (prepared.name === 'write_file') {
-    const { path } = await contained(root, string(args.path), true);
+  if (prepared.name === 'write_file' || prepared.name === 'edit_file') {
+    const { path } = await contained(root, string(args.path), prepared.name === 'write_file');
     const before = await readText(path).catch(error => error.code === 'ENOENT' || /not found/i.test(error.message) ? '' : Promise.reject(error));
-    if (typeof args.content !== 'string') throw new Error('write_file content must be a string.');
-    if (args.content.length > 1_000_000) throw new Error('write_file content exceeds 1 MB.');
-    prepared.approval = 'write'; prepared.path = path; prepared.before = before;
+    let content = args.content;
+    if (prepared.name === 'edit_file') {
+      if (typeof args.old_text !== 'string' || !args.old_text || typeof args.new_text !== 'string') throw new Error('edit_file needs a non-empty old_text and a new_text string.');
+      const parts = before.split(args.old_text);
+      if (parts.length === 1) throw new Error('old_text was not found in the file. Read the file again and copy the passage exactly.');
+      if (parts.length > 2) throw new Error('old_text appears more than once. Include surrounding lines to make it unique.');
+      content = parts.join(args.new_text);
+    }
+    if (typeof content !== 'string') throw new Error('write_file content must be a string.');
+    if (content.length > 1_000_000) throw new Error('The file would exceed 1 MB.');
+    prepared.content = content; prepared.approval = 'write'; prepared.path = path; prepared.before = before;
     prepared.mode = await stat(path).then(info => info.mode & 0o777).catch(() => 0o600);
-    prepared.diff = createDiff(relative(root, path), before, args.content);
+    prepared.diff = createDiff(relative(root, path), before, content);
   } else if (prepared.name === 'run_command') {
     if (!Array.isArray(args.argv) || !args.argv.length || args.argv.some((x: unknown) => typeof x !== 'string')) throw new Error('run_command argv must be a non-empty string array.');
     prepared.approval = 'command';
@@ -126,7 +135,9 @@ export async function executePrepared(prepared: PreparedTool, signal: AbortSigna
   const { name, args, root } = prepared;
   if (name === 'read_file') {
     const { path } = await contained(root, string(args.path));
-    return { content: (await readText(path)).slice(0, 100_000), activity: 'read' };
+    const text = await readText(path), limit = 100_000;
+    const note = `\n[Cut short: first ${limit.toLocaleString('en-GB')} of ${text.length.toLocaleString('en-GB')} characters. Find the rest with search_text and change it with edit_file, not write_file.]`;
+    return { content: text.length > limit ? text.slice(0, limit) + note : text, activity: 'read' };
   }
   if (name === 'list_files') {
     const { path } = await contained(root, string(args.path, '.'));
@@ -139,13 +150,13 @@ export async function executePrepared(prepared: PreparedTool, signal: AbortSigna
     if (!(await stat(path)).isDirectory()) throw new Error('search_text path must be a directory.');
     return { content: await search(path, args.query), activity: 'read' };
   }
-  if (name === 'write_file') {
+  if (name === 'write_file' || name === 'edit_file') {
     const { path } = await contained(root, string(args.path), true);
     if (!(await stat(dirname(path))).isDirectory()) throw new Error('Parent is not a directory.');
     const current = await readFile(path, 'utf8').catch(error => error.code === 'ENOENT' ? '' : Promise.reject(error));
     if (current !== prepared.before) throw new Error('File changed since approval; review a new diff before writing.');
     const temporary = `${path}.${process.pid}.tmp`;
-    await writeFile(temporary, args.content, { flag: 'wx', mode: prepared.mode ?? 0o600 });
+    await writeFile(temporary, prepared.content!, { flag: 'wx', mode: prepared.mode ?? 0o600 });
     await chmod(temporary, prepared.mode ?? 0o600);
     await rename(temporary, path);
     return { content: `Wrote ${relative(root, path)}.`, activity: 'build' };

@@ -19,8 +19,8 @@ async function project() {
 }
 const call = (name: string, args: unknown) => ({ id: '1', type: 'function' as const, function: { name, arguments: JSON.stringify(args) } });
 
-test('declares the five first-version tools', () => {
-  assert.deepEqual(toolDefinitions.map(t => t.function.name), ['read_file', 'list_files', 'search_text', 'write_file', 'run_command']);
+test('declares the tools', () => {
+  assert.deepEqual(toolDefinitions.map(t => t.function.name), ['read_file', 'list_files', 'search_text', 'edit_file', 'write_file', 'run_command']);
 });
 
 test('reads and lists contained files, including spaces and symlinks', async () => {
@@ -128,4 +128,35 @@ test('createDiff shows changed lines with nearby context, not the whole file', (
   assert.ok(diff.includes(' line 7')); assert.ok(diff.includes(' line 13'));
   assert.ok(!diff.includes(' line 6')); assert.ok(!diff.includes(' line 20'));
   assert.ok(diff.includes('-line 10')); assert.ok(diff.includes('+thirty'));
+});
+
+test('edit_file changes one exact passage and refuses missing, repeated or stale ones', async () => {
+  const { root } = await project();
+  const path = join(root, 'menu.txt'); await writeFile(path, 'tea: 1\ncake: 2\ntea: 3\n');
+  const edit = (old_text: string, new_text: string) => prepareTool(call('edit_file', { path: 'menu.txt', old_text, new_text }), root);
+  const prepared = await edit('cake: 2', "cake: $& $'");
+  assert.equal(prepared.approval, 'write'); assert.match(prepared.diff, /-cake: 2/);
+  await executePrepared(prepared, new AbortController().signal);
+  assert.equal(await readFile(path, 'utf8'), "tea: 1\ncake: $& $'\ntea: 3\n");
+  await assert.rejects(edit('coffee', 'x'), /not found/i);
+  await assert.rejects(edit('tea', 'x'), /more than once/);
+  await assert.rejects(edit('', 'x'), /old_text/);
+  await assert.rejects(prepareTool(call('edit_file', { path: 'missing.txt', old_text: 'a', new_text: 'b' }), root), /not found/i);
+  const stale = await edit('tea: 3', 'tea: 4'); await writeFile(path, 'changed\n');
+  await assert.rejects(executePrepared(stale, new AbortController().signal), /changed/i);
+});
+
+test('says when a long file was cut short', async () => {
+  const { root } = await project();
+  await writeFile(join(root, 'long.txt'), 'z'.repeat(150_000));
+  const { content } = await executePrepared(await prepareTool(call('read_file', { path: 'long.txt' }), root), new AbortController().signal);
+  assert.match(content, /first 100,000 of 150,000 characters/);
+});
+
+test('createDiff copes with small edits and full rewrites of very long files', () => {
+  const lines = Array.from({ length: 60_000 }, (_, i) => `line ${i + 1}`);
+  const small = createDiff('a.txt', lines.join('\n'), lines.with(49_999, 'changed').join('\n'));
+  assert.match(small, /@@ line 49997 @@/); assert.match(small, /-line 50000\n\+changed/);
+  const rewrite = createDiff('a.txt', lines.join('\n'), lines.map(line => `new ${line}`).join('\n'));
+  assert.match(rewrite, /-line 60000\n\+new line 1\n/);
 });

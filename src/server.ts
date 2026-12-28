@@ -4,6 +4,7 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { contextOf } from './context.ts';
 import { AgentEngine } from './engine.ts';
 import { SessionStore } from './store.ts';
 
@@ -57,17 +58,25 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         return json(response, 201, { ...await store.create(root), busy: false });
       }
       if (url.pathname === '/api/choose-folder' && request.method === 'POST') return json(response, 200, { root: await (options.chooseFolder || chooseFolderOnMac)() });
-      const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|stop|events|live))?$/);
+      const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|compact|stop|events|live))?$/);
       if (match) {
         const id = match[1], action = match[2];
         if (action === 'live' && request.method === 'GET') return json(response, 200, engine.live(id));
         const session = await store.get(id);
-        if (!action && request.method === 'GET') return json(response, 200, { ...session, busy: engine.isBusy(id) });
+        if (!action && request.method === 'GET') {
+          const { tokens, canCompact } = contextOf(session);
+          return json(response, 200, { ...session, busy: engine.isBusy(id), tokens, canCompact });
+        }
         if (action === 'prompt' && request.method === 'POST') {
           const data = await body(request);
           if (typeof data.text !== 'string' || !data.text.trim()) return json(response, 400, { error: 'Prompt must be a non-empty string.' });
           if (engine.isBusy(id)) return json(response, 409, { error: 'Pip is already working in this session.' });
           void engine.prompt(id, data.text).catch(() => {});
+          return json(response, 202, { ok: true });
+        }
+        if (action === 'compact' && request.method === 'POST') {
+          if (engine.isBusy(id)) return json(response, 409, { error: 'Pip is already working in this session.' });
+          void engine.compact(id).catch(() => {});
           return json(response, 202, { ok: true });
         }
         if (action === 'stop' && request.method === 'POST') { await engine.stop(id); return json(response, 200, { ok: true }); }

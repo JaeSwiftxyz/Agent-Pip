@@ -59,6 +59,17 @@
     }
     return article;
   }
+  function compactView(event) {
+    if (!event.text) return element('p', 'compacted', 'Pip couldn’t compact the conversation, so he is carrying on with all of it.');
+    const box = element('details', 'tool-call thinking compacted');
+    box.append(element('summary', 'tool-call-head', 'Compacted here · Pip now works from this summary and your recent messages'), element('pre', '', event.text));
+    return box;
+  }
+  function continueView() {
+    const button = element('button', 'send', 'Continue'); button.type = 'button';
+    button.addEventListener('click', () => { button.disabled = true; sendPrompt('Continue from where you stopped.').catch(error => { button.disabled = false; report(error); }); });
+    return button;
+  }
   function approvalView(event) {
     const data = event.data;
     const box = element('div', 'tool-call approval');
@@ -78,6 +89,7 @@
   }
   function statusText(session) {
     if (!session.busy) return 'Review every edit and command';
+    if (live.compacting) return `Compacting the conversation… · ${live.seconds}s`;
     const last = session.events.findLast(e => ['permission', 'approval', 'tool', 'message'].includes(e.type));
     if (last?.type === 'permission') return 'Waiting for your answer';
     const request = last?.type === 'approval' && last.data.allow && session.events.find(e => e.type === 'permission' && e.data.id === last.data.id);
@@ -110,7 +122,7 @@
     $('#composer-hint').textContent = $('#composer-hint').title = statusText(current);
     if (follow) list.scrollTop = list.scrollHeight;
   }
-  const writes = session => Map.groupBy(session.events.filter(e => e.type === 'tool' && e.data.tool === 'write_file'), e => e.data.args.path);
+  const writes = session => Map.groupBy(session.events.filter(e => e.type === 'tool' && ['write_file', 'edit_file'].includes(e.data.tool)), e => e.data.args.path);
   function renderSession(session) {
     const switched = session.id !== current?.id;
     current = session; busy = session.busy; if (switched || !busy) live = {};
@@ -120,14 +132,16 @@
     const key = `${session.id} ${session.events.length} ${session.busy}`;
     if (key === rendered) return;
     rendered = key;
-    const views = session.events.filter(e => e.type === 'message' && (e.data.content || e.data.tool_calls || e.text)).map(messageView);
+    const views = session.events.filter(e => e.type === 'compact' || (e.type === 'message' && (e.data.content || e.data.tool_calls || e.text))).map(e => e.type === 'compact' ? compactView(e) : messageView(e));
     const resolved = new Set(session.events.filter(e => e.type === 'approval').map(e => e.data?.id));
     if (busy) views.push(...session.events.filter(e => e.type === 'permission' && !resolved.has(e.data?.id)).map(approvalView));
+    if (!busy && session.events.findLast(e => e.type === 'done')?.text === 'limit') views.push(continueView());
     const list = $('#messages'), follow = switched || atEnd(list);
     list.replaceChildren(...views, liveView);
     if (follow) list.scrollTop = list.scrollHeight;
     const files = writes(session).size;
     $('#changes').hidden = !files; $('#changes').textContent = `Changes (${files})`;
+    $('#compact').hidden = busy || !session.canCompact; $('#compact').title = `About ${Math.round(session.tokens / 1000)}k tokens are sent with each step. Compacting replaces the older part with a summary; your chat stays here.`;
     $('.project-name').textContent = folderName(session.root); $('.project-name').title = session.root;
     document.title = `${session.title} · Agent Pip`;
     document.querySelectorAll('.session').forEach(button => button.classList.toggle('active', button.dataset.id === session.id));
@@ -154,6 +168,10 @@
       if (wasBusy && !busy) await refreshSessions();
     } catch (error) { report(error); }
   }
+  async function sendPrompt(text) {
+    await api(`/api/sessions/${current.id}/prompt`, { method: 'POST', body: JSON.stringify({ text }) });
+    await loadEvents(); await refreshSessions();
+  }
   $('#composer').addEventListener('submit', async event => {
     event.preventDefault();
     const text = $('#prompt').value.trim();
@@ -161,9 +179,8 @@
     if (!busy && !text) return;
     $('.send').disabled = true;
     try {
-      if (busy) await api(`/api/sessions/${current.id}/stop`, { method: 'POST', body: '{}' });
-      else { await api(`/api/sessions/${current.id}/prompt`, { method: 'POST', body: JSON.stringify({ text }) }); $('#prompt').value = ''; }
-      await loadEvents(); await refreshSessions();
+      if (busy) { await api(`/api/sessions/${current.id}/stop`, { method: 'POST', body: '{}' }); await loadEvents(); }
+      else { await sendPrompt(text); $('#prompt').value = ''; }
     } catch (error) { report(error); }
     finally { $('.send').disabled = false; }
   });
@@ -194,6 +211,10 @@
     try { const { root } = await api('/api/choose-folder', { method: 'POST', body: '{}' }); if (root) await startSession(root); }
     catch (error) { $('#project-error').textContent = error.message; }
     finally { $('#choose-folder').disabled = false; }
+  });
+  $('#compact').addEventListener('click', async () => {
+    try { await api(`/api/sessions/${current.id}/compact`, { method: 'POST', body: '{}' }); await loadEvents(); }
+    catch (error) { report(error); }
   });
   $('#changes').addEventListener('click', () => {
     $('#changes-list').replaceChildren(...[...writes(current)].map(([path, edits]) => {

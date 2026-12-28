@@ -1,17 +1,24 @@
 export function createDiff(path: string, before: string, after: string): string {
   const oldLines = before.split('\n'), newLines = after.split('\n');
   const lines: string[] = [];
+  let start = 0, oldEnd = oldLines.length, newEnd = newLines.length;
+  while (start < oldEnd && start < newEnd && oldLines[start] === newLines[start]) start++;
+  while (oldEnd > start && newEnd > start && oldLines[oldEnd - 1] === newLines[newEnd - 1]) { oldEnd--; newEnd--; }
+  for (const line of oldLines.slice(0, start)) lines.push(` ${line}`);
+  const oldChanged = oldLines.slice(start, oldEnd), newChanged = newLines.slice(start, newEnd);
+  // The comparison table grows with both sizes, so a huge rewrite is shown as one replaced block instead.
+  const comparable = oldChanged.length * newChanged.length <= 25_000_000;
+  const table = comparable ? Array.from({ length: oldChanged.length + 1 }, () => new Uint16Array(newChanged.length + 1)) : [];
+  if (comparable) for (let a = oldChanged.length - 1; a >= 0; a--) for (let b = newChanged.length - 1; b >= 0; b--) {
+    table[a][b] = oldChanged[a] === newChanged[b] ? table[a + 1][b + 1] + 1 : Math.max(table[a + 1][b], table[a][b + 1]);
+  }
   let i = 0, j = 0;
-  // A compact LCS is sufficient for the small files reviewed in this version.
-  const table = Array.from({ length: oldLines.length + 1 }, () => new Uint16Array(newLines.length + 1));
-  for (let a = oldLines.length - 1; a >= 0; a--) for (let b = newLines.length - 1; b >= 0; b--) {
-    table[a][b] = oldLines[a] === newLines[b] ? table[a + 1][b + 1] + 1 : Math.max(table[a + 1][b], table[a][b + 1]);
+  while (i < oldChanged.length || j < newChanged.length) {
+    if (comparable && i < oldChanged.length && j < newChanged.length && oldChanged[i] === newChanged[j]) { lines.push(` ${oldChanged[i++]}`); j++; }
+    else if (j < newChanged.length && (i === oldChanged.length || (comparable && table[i][j + 1] > table[i + 1][j]))) lines.push(`+${newChanged[j++]}`);
+    else lines.push(`-${oldChanged[i++]}`);
   }
-  while (i < oldLines.length || j < newLines.length) {
-    if (i < oldLines.length && j < newLines.length && oldLines[i] === newLines[j]) { lines.push(` ${oldLines[i++]}`); j++; }
-    else if (j < newLines.length && (i === oldLines.length || table[i][j + 1] > table[i + 1][j])) lines.push(`+${newLines[j++]}`);
-    else lines.push(`-${oldLines[i++]}`);
-  }
+  for (const line of oldLines.slice(oldEnd)) lines.push(` ${line}`);
   const shown = [`--- a/${path}`, `+++ b/${path}`];
   let lineNumber = 1, previous = -2;
   lines.forEach((line, index) => {

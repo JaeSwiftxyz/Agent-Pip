@@ -132,3 +132,17 @@ test('reports a session as busy only while Pip is working', async () => {
     await until(async () => !(await busy()));
   } finally { await app.close(); }
 });
+
+test('compacts through the API and reports the size of the conversation', async () => {
+  const { app, base, store, root } = await setup(async () => ({ content: 'Summary.' }));
+  const session = await store.create(root);
+  const get = async () => (await fetch(`${base}/api/sessions/${session.id}`)).json();
+  try {
+    assert.equal((await get()).canCompact, false);
+    for (const size of [120_000, 400]) await store.append(session.id, { type: 'message', data: { role: 'user', content: 'x'.repeat(size) } });
+    const before = await get(); assert.equal(before.canCompact, true); assert.ok(before.tokens > 30_000);
+    assert.equal((await post(`${base}/api/sessions/${session.id}/compact`, {})).status, 202);
+    for (let i = 0; i < 200 && (await get()).busy; i++) await new Promise(resolve => setTimeout(resolve, 10));
+    const after = await get(); assert.ok(after.tokens < 1000); assert.equal(after.messages.length, 2);
+  } finally { await app.close(); }
+});

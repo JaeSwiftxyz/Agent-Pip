@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { AgentEngine } from '../src/engine.ts';
 import { SessionStore } from '../src/store.ts';
+import { contextOf } from '../src/context.ts';
 
 const call = (name: string, args: object) => ({ id: `call-${name}`, type: 'function' as const, function: { name, arguments: JSON.stringify(args) } });
 async function setup(transport: any) {
@@ -95,13 +96,15 @@ test('non-interactive CLI denies commands rather than waiting for an answer', as
   assert.match((await store.get(session.id)).messages.find(m => m.role === 'tool').content, /denied/i);
 });
 
-test('caps repeated tool loops', async () => {
-  const transport = async () => ({ content: '', tool_calls: [call('read_file', { path: 'note.txt' })] });
+test('stops at the step limit and marks the reply as unfinished', async () => {
+  let steps = 0;
+  const transport = async () => { steps++; return { content: '', tool_calls: [call('read_file', { path: 'note.txt' })] }; };
   const { store, session, engine } = await setup(transport);
   await engine.prompt(session.id, 'Keep reading');
   const saved = await store.get(session.id);
-  assert.ok(saved.messages.filter(m => m.role === 'tool').length <= 12);
-  assert.match(saved.messages.at(-1).content, /tool loop/i);
+  assert.equal(steps, 50);
+  assert.match(saved.messages.at(-1).content, /50-step limit/);
+  assert.equal(saved.events.findLast(e => e.type === 'done').text, 'limit');
 });
 
 test('stopAll ends running commands, including ones that ignore the first signal', async () => {
@@ -140,4 +143,52 @@ test('shows thinking, text, tool calls and command output while they happen, and
   assert.deepEqual(engine.live(session.id), { busy: false });
   const replies = (await store.get(session.id)).events.filter(e => e.type === 'message' && (e.data as any).role === 'assistant');
   assert.deepEqual(replies.map(e => e.text), ['Consider tea.', undefined]);
+});
+
+const long = (label: string, tokens: number) => ({ type: 'message' as const, data: { role: 'user', content: `${label} ${'x'.repeat(tokens * 4)}` } });
+
+test('compacts a long conversation, then sends the summary and recent messages', async () => {
+  const sent: any[][] = [];
+  const transport = async (messages: any[]) => { sent.push(messages); return { content: sent.length === 1 ? 'We chose oolong.' : 'Carrying on.' }; };
+  const { store, session, engine } = await setup(transport);
+  await store.append(session.id, long('OLDEST', 140_000)); await store.append(session.id, long('NEWER', 12_000));
+  await engine.prompt(session.id, 'What next?');
+  assert.equal(sent.length, 2);
+  assert.match(JSON.stringify(sent[0]), /OLDEST/); assert.match(sent[0].at(-1).content, /summary/i);
+  const second = JSON.stringify(sent[1]);
+  assert.match(second, /We chose oolong/); assert.match(second, /NEWER/); assert.match(second, /What next/); assert.doesNotMatch(second, /OLDEST/);
+  const saved = await store.get(session.id);
+  assert.match(saved.messages[0].content, /OLDEST/); assert.equal(saved.messages.at(-1).content, 'Carrying on.');
+});
+
+test('a failed summary keeps the full history and is tried once per reply', async () => {
+  let summaries = 0, replies = 0;
+  const transport = async (messages: any[]) => {
+    if (/summary/i.test(messages.at(-1).content)) { summaries++; throw new Error('No tea.'); }
+    assert.match(JSON.stringify(messages), /OLDEST/);
+    return ++replies === 1 ? { content: '', tool_calls: [call('read_file', { path: 'note.txt' })] } : { content: 'Fine.' };
+  };
+  const { store, session, engine } = await setup(transport);
+  await store.append(session.id, long('OLDEST', 160_000));
+  await engine.prompt(session.id, 'Go on');
+  assert.equal(summaries, 1); assert.equal((await store.get(session.id)).messages.at(-1).content, 'Fine.');
+});
+
+test('compacts on request, and reports when there is nothing to compact', async () => {
+  const { store, session, engine } = await setup(async () => ({ content: 'Short version.' }));
+  await engine.compact(session.id);
+  assert.match((await store.get(session.id)).events.findLast(e => e.type === 'error').text, /Nothing to compact/);
+  await store.append(session.id, long('OLDEST', 30_000)); await store.append(session.id, long('NEWER', 100));
+  await engine.compact(session.id);
+  const saved = await store.get(session.id);
+  assert.equal(saved.events.findLast(e => e.type === 'compact').text, 'Short version.');
+  assert.equal(contextOf(saved).canCompact, false); assert.ok(contextOf(saved).tokens < 1000);
+});
+
+test('compacting never separates a tool call from its result', async () => {
+  const { store, session } = await setup(async () => ({ content: '' }));
+  await store.append(session.id, long('OLDEST', 30_000));
+  await store.append(session.id, { type: 'message', data: { role: 'assistant', content: '', tool_calls: [call('read_file', {}), call('read_file', {})] } });
+  for (let i = 0; i < 2; i++) await store.append(session.id, { type: 'message', data: { role: 'tool', tool_call_id: 'call-read_file', content: 'y'.repeat(100_000) } });
+  assert.equal(contextOf(await store.get(session.id)).cut, 1);
 });

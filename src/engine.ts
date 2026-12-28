@@ -1,16 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { SessionStore } from './store.ts';
 import { streamVenice } from './venice.ts';
+import { COMPACT_AT_TOKENS, contextOf } from './context.ts';
 import { executePrepared, prepareTool, toolDefinitions, type PreparedTool } from './tools.ts';
-import type { Message } from './types.ts';
+import type { Message, Session } from './types.ts';
 
 type Transport = typeof streamVenice;
 type Approval = { id: string; kind: 'write' | 'command'; prepared: PreparedTool; diff?: string; settle: (allow: boolean) => void };
+type Options = { approveWrites?: boolean; approveCommands?: boolean; interactive?: boolean };
 type Run = { controller: AbortController; approvals: Map<string, Approval>; busy: Promise<void>; version: number; live: Live };
 // What Pip is doing right now, in memory only. Thinking is saved as the message event's text, outside the message, so it is never sent back to the model.
-type Live = { since: number; reasoning: string; text: string; tool: { name: string; arguments: string } | null; output: string };
-const quiet = (): Live => ({ since: Date.now(), reasoning: '', text: '', tool: null, output: '' });
+type Live = { since: number; reasoning: string; text: string; tool: { name: string; arguments: string } | null; output: string; compacting: boolean };
+const quiet = (): Live => ({ since: Date.now(), reasoning: '', text: '', tool: null, output: '', compacting: false });
 const system = `You are Pip, a careful coding companion in Agent Pip. Work inside the approved project. Use the supplied tools when useful. Reads do not need approval; every write and command is reviewed by the user. Never claim a tool ran before its result arrives. Be concise and technically precise.`;
+const compactRequest = `Write a summary that will replace the conversation above, so you can continue the work from it alone. Do not call tools, and do not mention this request. Cover: what the user asked for, quoting their requirements and preferences word for word; decisions made and why; files read or changed and what matters in them; commands run and their results; anything unresolved; and the next step. Leave out nothing the user would have to repeat.`;
+const STEP_LIMIT = 50;
 
 export class AgentEngine {
   private runs = new Map<string, Run>();
@@ -27,9 +31,13 @@ export class AgentEngine {
     const { since, reasoning, ...rest } = run.live;
     return { busy: true, version: run.version, seconds: Math.round((Date.now() - since) / 1000), reasoning: reasoning.slice(-4000), ...rest };
   }
-  async prompt(sessionId: string, text: string, options: { approveWrites?: boolean; approveCommands?: boolean; interactive?: boolean } = {}) {
-    if (this.runs.has(sessionId)) throw new Error('Session is already working.');
+  async prompt(sessionId: string, text: string, options: Options = {}) {
     if (!text.trim()) throw new Error('Prompt must not be empty.');
+    return this.start(sessionId, text, options);
+  }
+  async compact(sessionId: string) { return this.start(sessionId, null, {}); }
+  private async start(sessionId: string, text: string | null, options: Options) {
+    if (this.runs.has(sessionId)) throw new Error('Session is already working.');
     const run: Run = { controller: new AbortController(), approvals: new Map(), busy: Promise.resolve(), version: 0, live: quiet() };
     this.runs.set(sessionId, run);
     run.busy = this.work(sessionId, text, run, options).finally(() => {
@@ -39,7 +47,7 @@ export class AgentEngine {
     });
     return run.busy;
   }
-  private async work(sessionId: string, text: string, run: Run, options: { approveWrites?: boolean; approveCommands?: boolean; interactive?: boolean }) {
+  private async work(sessionId: string, text: string | null, run: Run, options: Options) {
     const { signal } = run.controller;
     const record = async (entry: Parameters<SessionStore['append']>[1]) => { await this.store.append(sessionId, entry); run.version++; };
     const activity = (name: string) => record({ type: 'activity', text: name });
@@ -47,14 +55,33 @@ export class AgentEngine {
       await record({ type: 'message', text: run.live.reasoning || undefined, data: { role: 'assistant', content: `${run.live.text ? `${run.live.text}\n` : ''}Response stopped by user.` } satisfies Message });
       run.live = quiet();
     };
+    const compact = async (session: Session) => {
+      const { messages, cut, canCompact } = contextOf(session);
+      if (!canCompact) throw new Error('Nothing to compact yet.');
+      run.live = { ...quiet(), compacting: true };
+      // Same opening messages and tools as a normal step, so the provider can reuse its cached prefix.
+      const reply = await this.transport([{ role: 'system', content: system }, ...messages, { role: 'user', content: compactRequest }], toolDefinitions, signal, () => {});
+      if (!reply.content.trim() || reply.tool_calls?.length) throw new Error('The model did not return a summary.');
+      await record({ type: 'compact', text: reply.content, data: { from: cut } });
+    };
+    let canRetryCompact = true, limited = false;
     try {
       await activity('tea');
-      await record({ type: 'message', data: { role: 'user', content: text } satisfies Message });
-      for (let iteration = 0; iteration < 12; iteration++) {
+      if (text === null) await compact(await this.store.get(sessionId));
+      else await record({ type: 'message', data: { role: 'user', content: text } satisfies Message });
+      for (let iteration = 0; text !== null && iteration < STEP_LIMIT; iteration++) {
         if (signal.aborted) break;
-        const session = await this.store.get(sessionId);
+        let session = await this.store.get(sessionId), context = contextOf(session);
+        if (canRetryCompact && context.canCompact && context.tokens > COMPACT_AT_TOKENS) {
+          try { await compact(session); session = await this.store.get(sessionId); context = contextOf(session); }
+          catch (error) {
+            if (signal.aborted) throw error;
+            canRetryCompact = false;
+            await record({ type: 'compact', text: '' });
+          }
+        }
         run.live = quiet();
-        const assistant = await this.transport([{ role: 'system', content: system }, ...session.messages], toolDefinitions, signal, event => {
+        const assistant = await this.transport([{ role: 'system', content: system }, ...context.messages], toolDefinitions, signal, event => {
           if (event.type === 'tool') run.live.tool = { name: event.name, arguments: event.arguments };
           else run.live[event.type] += event.text;
         });
@@ -64,7 +91,7 @@ export class AgentEngine {
         for (const call of assistant.tool_calls) {
           try {
             const prepared = await prepareTool(call, session.root, signal);
-            const spot = prepared.name === 'write_file' ? 'build' : prepared.name === 'run_command' ? 'test' : 'read';
+            const spot = prepared.approval === 'write' ? 'build' : prepared.name === 'run_command' ? 'test' : 'read';
             await activity(spot);
             if (prepared.approval) {
               const automatic = prepared.approval === 'write' ? options.approveWrites : options.approveCommands;
@@ -94,10 +121,13 @@ export class AgentEngine {
             await record({ type: 'message', data: { role: 'tool', tool_call_id: call.id, name: call.function.name, content: message } satisfies Message });
           }
         }
-        if (iteration === 11) await record({ type: 'message', data: { role: 'assistant', content: 'Stopped at the 12-step tool loop limit.' } satisfies Message });
+        if (iteration === STEP_LIMIT - 1) {
+          limited = true;
+          await record({ type: 'message', data: { role: 'assistant', content: `Paused at the ${STEP_LIMIT}-step limit.` } satisfies Message });
+        }
       }
       if (signal.aborted) await stopped();
-      await record({ type: 'done' });
+      await record({ type: 'done', ...(limited && !signal.aborted ? { text: 'limit' } : {}) });
       await activity('idle');
       if (signal.aborted) {
         for (const approval of run.approvals.values()) approval.settle(false);
