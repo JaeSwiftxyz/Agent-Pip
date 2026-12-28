@@ -211,3 +211,5 @@ big = face.resize((face.width * 19, face.height * 19), Image.NEAREST)
 icon.alpha_composite(big, ((1024 - big.width) // 2, 924 - big.height))
 icon.putalpha(tile)
 icon.save(HERE.parents[1] / 'desktop/icon.png', optimize=True)
+# The same tile without the margin, for the page header and browser tab.
+icon.crop((100, 100, 924, 924)).resize((128, 128), Image.LANCZOS).save(HERE.parents[1] / 'public/icon.png', optimize=True)
