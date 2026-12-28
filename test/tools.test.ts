@@ -61,11 +61,12 @@ test('write approval captures diff without changing the file early', async () =>
   assert.equal(await readFile(path, 'utf8'), 'cosier cat\nhello world\n');
 });
 
-test('new files need an existing contained parent', async () => {
+test('new files may make folders, but only inside the project', async () => {
   const { root } = await project();
   const prepared = await prepareTool(call('write_file', { path: 'new.txt', content: 'new\n' }), root);
   assert.match(prepared.diff, /\+new/);
-  await assert.rejects(prepareTool(call('write_file', { path: 'missing/new.txt', content: 'new' }), root), /parent.*not found/i);
+  await executePrepared(await prepareTool(call('write_file', { path: 'missing/new.txt', content: 'new' }), root), new AbortController().signal);
+  assert.equal(await readFile(join(root, 'missing', 'new.txt'), 'utf8'), 'new');
   await assert.rejects(prepareTool(call('write_file', { path: '../project-sibling/new.txt', content: 'new' }), root), /outside the project root/);
 });
 
@@ -177,4 +178,13 @@ test('finds files by name first, without git internals, dependencies or links', 
   await mkdir(join(root, 'node_modules')); await writeFile(join(root, 'node_modules', 'code.js'), ''); await mkdir(join(root, 'code')); await writeFile(join(root, 'code', 'z.ts'), '');
   assert.deepEqual(await findFiles(root, 'CODE'), ['code/', 'src/code.ts', 'code/z.ts']);
   assert.deepEqual(await findFiles(root, 'link'), []); assert.ok((await findFiles(root, '')).includes('a file.txt'));
+});
+
+test('a new file gets the folders it needs', async () => {
+  const { root } = await project();
+  const prepared = await prepareTool(call('write_file', { path: 'fresh/place/note.txt', content: 'hi' }), root);
+  await executePrepared(prepared, new AbortController().signal);
+  assert.equal(await readFile(join(root, 'fresh', 'place', 'note.txt'), 'utf8'), 'hi');
+  const blocked = await prepareTool(call('write_file', { path: 'a file.txt/inside.txt', content: 'no' }), root).catch(e => e);
+  assert.ok(blocked instanceof Error);
 });

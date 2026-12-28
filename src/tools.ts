@@ -1,5 +1,6 @@
 import { isUtf8 } from 'node:buffer';
-import { chmod, lstat, readFile, readdir, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { chmod, lstat, mkdir, readFile, readdir, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { Message, ToolCall } from './types.ts';
 import { BackgroundCommands, launch } from './commands.ts';
@@ -48,8 +49,10 @@ async function contained(root: string, requested: string, allowMissing = false) 
   try { path = await realpath(path); }
   catch (error) {
     if (!allowMissing || error.code !== 'ENOENT') throw new Error(`Path not found: ${requested}`);
-    const parent = await realpath(dirname(path)).catch(() => { throw new Error(`Parent not found: ${dirname(requested)}`); });
-    if (!inside(base, parent)) throw new Error('Path is outside the project root.');
+    // The nearest folder that exists must be inside the project. The missing folders are made when the file is written.
+    let parent = dirname(path);
+    while (!existsSync(parent) && parent !== dirname(parent)) parent = dirname(parent);
+    if (parent === path || !inside(base, await realpath(parent))) throw new Error('Path is outside the project root.');
     return { base, path };
   }
   if (!inside(base, path)) throw new Error('Path is outside the project root.');
@@ -204,7 +207,8 @@ export async function executePrepared(prepared: PreparedTool, signal: AbortSigna
   }
   if (name === 'write_file' || name === 'edit_file') {
     const { path } = await contained(root, string(args.path), true);
-    if (!(await stat(dirname(path))).isDirectory()) throw new Error('Parent is not a directory.');
+    // A new file may need folders made for it, as write_file is allowed to create a missing folder.
+    await mkdir(dirname(path), { recursive: true });
     const current = await readFile(path, 'utf8').catch(error => error.code === 'ENOENT' ? '' : Promise.reject(error));
     if (current !== prepared.before) throw new Error('File changed since approval; review a new diff before writing.');
     await replaceFile(path, prepared.content!, prepared.mode ?? 0o600);
