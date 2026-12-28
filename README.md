@@ -27,7 +27,7 @@ node node_modules/electron/install.js
 npm run dist
 ```
 
-This builds `dist/Agent-Pip-<version>-arm64.dmg` for Apple silicon. The app asks for a Venice key once and encrypts it with the Mac's keychain. `npm run app` runs it without building. When its window is not in front, it notifies you if Pip needs an approval, finishes or hits a problem. `npm run dist -- --linux` builds the Linux `.AppImage`. Pushing a tag that begins with `v` has GitHub build both on its own machines and add them to the release; Windows is left out for now because its tests hang there.
+This builds `dist/Agent-Pip-<version>-arm64.dmg` for Apple silicon. The app asks for a Venice key once and encrypts it with the Mac's keychain. `npm run app` runs it without building. When its window is not in front, it notifies you if Pip needs an approval, finishes or hits a problem. `npm run dist -- --linux` builds the Linux `.AppImage`. Pushing a tag that begins with `v` has GitHub build the Linux one and create the release; the `.dmg` is then added from a Mac with `gh release upload <tag> dist/Agent-Pip-<version>-arm64.dmg`. Windows is left out for now because its tests hang there.
 
 ## Run in a browser
 
