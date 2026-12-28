@@ -42,7 +42,8 @@ jobs:
           if [ "$xvfb" = "" ]; then
             node node_modules/electron/cli.js . --remote-debugging-port=9339 --user-data-dir="$dir/ud" > "$dir/log" 2>&1 &
           else
-            xvfb-run -a node node_modules/electron/cli.js . --remote-debugging-port=9339 --user-data-dir="$dir/ud" > "$dir/log" 2>&1 &
+            # The runner has no setuid sandbox helper, so Electron is told not to use its sandbox there.
+            xvfb-run -a node node_modules/electron/cli.js . --no-sandbox --remote-debugging-port=9339 --user-data-dir="$dir/ud" > "$dir/log" 2>&1 &
           fi
           pid=$!
           for i in $(seq 90); do
