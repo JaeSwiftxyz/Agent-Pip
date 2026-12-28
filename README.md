@@ -72,7 +72,7 @@ Sessions are JSON in `~/Library/Application Support/agent-pip` unless `AGENT_PIP
 
 ## Art and tests
 
-Pip is a sprite sheet, `public/pip.png`: sleeping, walking, jumping, hammering, typing, reading and drinking tea. `docs/art/make-sprites.py` builds it from the chosen concept picture in `docs/art/concepts` (needs Python with Pillow and numpy; running the app does not). The room is drawn in code.
+Pip is a sprite sheet, `public/pip.png`: sleeping, walking, jumping, hammering, typing, reading, drinking tea, waving, cheering and looking sheepish. He waves when he needs your approval, and cheers or looks sheepish when a command that looks like a test run passes or fails. The room is light from 7am to 7pm until you press **Daylight** or **Evening**. `docs/art/make-sprites.py` builds it from the chosen concept picture in `docs/art/concepts` (needs Python with Pillow and numpy; running the app does not). The room is drawn in code.
 
 ```sh
 npm test

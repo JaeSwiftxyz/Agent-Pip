@@ -9,3 +9,5 @@ A web page can contain instructions meant to trick Pip, for example into opening
 Known limit: an edit can change what an always-allowed command does (such as `npm test`), so using both lets Pip run code he wrote without asking.
 
 Not included: choosing a search provider, reading pages that need a login, auto-accepting commands.
+
+**The cat.** He blinks and swishes his tail, waves while an approval waits, and cheers or looks sheepish when a command that looks like a test run passes or fails. Other commands no longer say "running the tests". The new poses are built from the original concept picture, so he stays the same cat. The room follows the clock until a lighting button is pressed.

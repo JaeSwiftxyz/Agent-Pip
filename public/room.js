@@ -4,8 +4,9 @@
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
   const $ = s => document.querySelector(s);
-  let action = 'idle', time = 'night', toastTimer;
-  const actor = {x:261, y:266, facing:1, travel:0, path:[], arrived:true, jump:null};
+  const byClock = () => { const hour = new Date().getHours(); return hour >= 7 && hour < 19 ? 'day' : 'night'; };
+  let action = 'idle', asking = false, time, toastTimer;
+  const actor = {x:261, y:266, facing:1, travel:0, path:[], arrived:true, since:0, jump:null};
   const C = {wall:'#3b3037',wall2:'#41343a',floor:'#493832',floorLine:'#5a4034',wood:'#76513d',woodHi:'#93694a',woodDark:'#51382f',ink:'#27242e',cream:'#efd0a0',fox:'#cc8059',foxHi:'#e7a06b',foxDark:'#94523f',cream2:'#f2dbb2',green:'#72895c',greenHi:'#9dae72',blue:'#73909a',red:'#b76d60',gold:'#d9ab64'};
   const p = (x,y,w,h,c) => {ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h)};
   const text = (str,x,y,c='#efd0a0',size=6) => {ctx.fillStyle=c;ctx.font=`${size}px monospace`;ctx.fillText(str,x,y)};
@@ -71,28 +72,40 @@
     for(let i=0;i<14;i++){const x=(i*53+Math.sin(t/1700+i)*7)%(W-40)+20,y=105+(i*19%105);p(x,y,1,1,'#e0bb7344')}
   }
   // Built by docs/art/make-sprites.py: one animation per row, 72x60 per frame, feet at (36,58), facing left.
+  // Sitting poses: which row, how many frames before the same ones with his eyes shut, and the row of his tail.
+  const sitting={build:{row:3,frames:4,tail:10},test:{row:4,frames:3,tail:11},read:{row:5,frames:2,tail:12},tea:{row:6,frames:2,tail:12},wave:{row:7,frames:2,tail:12},cheer:{row:8,tail:12},sorry:{row:9,tail:12}};
   const sprites=new Image();sprites.src='/pip.png';
   function drawCat(t){
     if(!sprites.complete||!sprites.naturalWidth)return;
-    const beat=ms=>Math.floor(t/ms),pose=actor.jump?'jump':actor.arrived?action:'walk';
-    const [row,column]={idle:[0,beat(1400)%2],walk:[1,Math.floor(actor.travel/4)%8],jump:[2,0],build:[3,[0,1,1,2,3,3][beat(130)%6]],test:[4,[1,0,2,0,1,2,0,0][beat(120)%8]],read:[5,beat(1500)%2],tea:[6,beat(1500)%2]}[pose];
-    const x=Math.round(actor.x),y=Math.round(actor.y),flip=(pose==='walk'||pose==='jump')&&actor.facing>0?-1:1;
-    if(pose!=='jump')p(x-24,y-1,48,3,'#2d252a66');
-    ctx.save();ctx.translate(x,y);ctx.scale(flip,1);ctx.drawImage(sprites,column*72,row*60,72,60,-36,-58,72,60);ctx.restore();
+    const beat=ms=>Math.floor(t/ms),pose=actor.jump?'jump':!actor.arrived?'walk':asking?'wave':states[action].pose||action;
+    const seat=sitting[pose],hop=pose==='cheer'&&t-actor.since<3000&&beat(200)%2;
+    let column={idle:beat(1400)%2,walk:Math.floor(actor.travel/4)%8,jump:0,build:[0,1,1,2,3,3][beat(130)%6],test:[1,0,2,0,1,2,0,0][beat(120)%8],wave:beat(240)%14<6?beat(240)%2:0,cheer:hop?1:0}[pose]??beat(1500)%2;
+    if(seat?.frames&&t%4300<150)column+=seat.frames;
+    const row=seat?.row??{idle:0,walk:1,jump:2}[pose];
+    const x=Math.round(actor.x),y=Math.round(actor.y)-(hop?3:0),flip=(pose==='walk'||pose==='jump')&&actor.facing>0?-1:1;
+    if(pose!=='jump')p(x-24,Math.round(actor.y)-1,48,3,'#2d252a66');
+    ctx.save();ctx.translate(x,y);ctx.scale(flip,1);
+    const cell=(column,row)=>ctx.drawImage(sprites,column*72,row*60,72,60,-36,-58,72,60);
+    if(seat)cell([0,0,0,1,0,2,0,1][beat(320)%8],seat.tail);
+    cell(column,row);ctx.restore();
   }
   // Coordinates are where his feet rest. Perches are furniture, so he jumps on and off them.
   const FLOOR=222,spots={idle:{x:261,y:266},read:{x:88,y:180,perch:true},build:{x:226,y:154,perch:true},test:{x:238,y:154,perch:true},tea:{x:388,y:234}};
+  spots.web=spots.read;spots.run=spots.passed=spots.failed=spots.test;
   function walkTo(destination){
     const spot=spots[destination];
-    actor.path=[];actor.arrived=false;actor.jump=null;
+    actor.path=[];actor.jump=null;
+    if(actor.x===spot.x&&actor.y===spot.y)return arrive();
+    actor.arrived=false;
     if(actor.y!==spot.y){
       if(actor.y<FLOOR-10)actor.path.push({x:actor.x,y:FLOOR,jump:true});
       if(spot.perch)actor.path.push({x:spot.x,y:FLOOR},{x:spot.x,y:spot.y,jump:true});
     }
     if(!spot.perch||actor.y===spot.y)actor.path.push({x:spot.x,y:spot.y});
-    $('#speech').textContent='On my way…';
+    speak();
   }
-  function arrive(){actor.arrived=true;$('#speech').textContent=states[action].speech}
+  function speak(){$('#speech').textContent=!actor.arrived?'On my way…':asking?'Is this all right?':states[action].speech;$('#scene-state').textContent=asking?'waiting for your answer':states[action].label}
+  function arrive(){actor.arrived=true;actor.since=performance.now();speak()}
   let previousFrame=0;
   function draw(t){
     const dt=Math.min((t-previousFrame)/1000,.04);previousFrame=t;
@@ -111,8 +124,8 @@
     drawCat(t);
     const x=actor.x,y=actor.y;
     if(action==='idle'&&actor.arrived){text('z',x+33,y-26-Math.round((t/80)%7),'#d5b795',6);text('z',x+38,y-33-Math.round((t/100)%6),'#b99f88',5)}
-    if(action==='build'&&actor.arrived&&[4,5].includes(Math.floor(t/130)%6)){p(x-36,y-14,2,2,C.gold);p(x-31,y-18,1,1,C.gold);p(x-38,y-19,1,1,'#efd39a')}
-    if(action==='tea'&&actor.arrived){
+    if(action==='build'&&actor.arrived&&!asking&&[4,5].includes(Math.floor(t/130)%6)){p(x-36,y-14,2,2,C.gold);p(x-31,y-18,1,1,C.gold);p(x-38,y-19,1,1,'#efd39a')}
+    if(action==='tea'&&actor.arrived&&!asking){
       const rise=(t/40)%13;p(x+14,y-24-rise,2,4,'#d7c6a077');p(x+18,y-30-rise,2,4,'#d7c6a055');
     }
     placeSpeech();
@@ -127,14 +140,25 @@
   const states={
     idle:{label:'asleep on the rug',speech:'Zzz…'},
     read:{label:'reading project files',speech:'Let’s see what we’ve got…'},
+    web:{label:'looking things up',speech:'I’m sure I read about this…',pose:'read'},
     build:{label:'at the workbench',speech:'A little tap here…'},
+    run:{label:'running a command',speech:'Let’s see what this does…',pose:'test'},
     test:{label:'running the tests',speech:'Moment of truth.'},
+    passed:{label:'tests passed',speech:'They pass!',pose:'cheer'},
+    failed:{label:'tests failed',speech:'Oh dear.',pose:'sorry'},
     tea:{label:'taking a tea break',speech:'You should have one too.'}
   };
   window.pipRoom={
-    setAction(name){action=name;const s=states[name]||states.idle;$('#scene-state').textContent=s.label;walkTo(states[name]?name:'idle');},
+    setAction(name){action=states[name]?name:'idle';walkTo(action);},
+    setAsking(on){if(asking!==on){asking=on;speak();}},
     toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').classList.add('show');toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),2500)}
   };
-  document.querySelectorAll('[data-time]').forEach(b=>b.addEventListener('click',()=>{time=b.dataset.time;document.querySelectorAll('[data-time]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));$('#weather').textContent=time==='night'?'rainy evening':'soft daylight'}));
+  function setTime(next){
+    time=next;$('#weather').textContent=time==='night'?'rainy evening':'soft daylight';
+    document.querySelectorAll('[data-time]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.time===time)));
+  }
+  // The room follows the clock until a button is pressed.
+  setTime(byClock());const clock=setInterval(()=>setTime(byClock()),60_000);
+  document.querySelectorAll('[data-time]').forEach(b=>b.addEventListener('click',()=>{clearInterval(clock);setTime(b.dataset.time)}));
   requestAnimationFrame(draw);
 })();

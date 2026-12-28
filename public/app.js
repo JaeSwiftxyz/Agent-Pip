@@ -209,13 +209,14 @@
     $('#auto-edits').hidden = false; $('#auto-edits').setAttribute('aria-checked', String(Boolean(session.autoEdits)));
     $('#build-note').textContent = session.autoEdits ? 'edits freely, asks before commands' : 'makes changes, with your approval';
     $('#allowed').hidden = !session.allowed.length; $('#allowed').textContent = `Always allowed (${session.allowed.length})`;
+    const resolved = new Set(session.events.filter(e => e.type === 'approval').map(e => e.data?.id)), questions = busy ? session.events.filter(e => e.type === 'permission' && !resolved.has(e.data?.id)) : [];
+    window.pipRoom.setAsking(questions.length > 0);
     // Rebuilding when nothing changed would swallow clicks on the approval buttons.
     const key = `${session.id} ${session.events.length} ${session.busy}`;
     if (key === rendered) return;
     rendered = key;
     const views = session.events.filter(e => e.type === 'compact' || (e.type === 'message' && (e.data.content || e.data.tool_calls || e.data.images || e.text))).map(e => e.type === 'compact' ? compactView(e) : messageView(e));
-    const resolved = new Set(session.events.filter(e => e.type === 'approval').map(e => e.data?.id));
-    if (busy) views.push(...session.events.filter(e => e.type === 'permission' && !resolved.has(e.data?.id)).map(approvalView));
+    views.push(...questions.map(approvalView));
     if (!busy && session.events.findLast(e => e.type === 'done')?.text === 'limit') views.push(continueView());
     else if (!busy && !['idle', undefined].includes(session.events.findLast(e => e.type === 'activity')?.text)) views.push(continueView('This reply was cut short, probably because Pip was closed.'));
     const list = $('#messages'), follow = switched || atEnd(list);

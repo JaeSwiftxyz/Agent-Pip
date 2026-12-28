@@ -4,7 +4,7 @@ import { fingerprint, sameCommand, SessionStore } from './store.ts';
 import { streamVenice } from './venice.ts';
 import { COMPACT_AT_TOKENS, contextOf, withImages } from './context.ts';
 import { loadInstructions } from './instructions.ts';
-import { executePrepared, knownAddresses, prepareTool, planTools, restoreFile, toolDefinitions, type Permission, type PreparedTool } from './tools.ts';
+import { executePrepared, knownAddresses, prepareTool, planTools, restoreFile, runsTests, toolDefinitions, type Permission, type PreparedTool } from './tools.ts';
 import type { Message, Mode, Model, Session } from './types.ts';
 
 type Transport = typeof streamVenice;
@@ -137,8 +137,8 @@ export class AgentEngine {
           try {
             if (mode === 'plan' && !planTools.some(tool => tool.function.name === call.function.name)) throw new Error(`${call.function.name} is not available in Plan mode. Nothing was changed.`);
             const prepared = await prepareTool(call, session.root, signal);
-            const spot = prepared.approval === 'write' ? 'build' : prepared.name === 'run_command' ? 'test' : 'read';
-            await activity(spot);
+            const testing = prepared.name === 'run_command' && runsTests(prepared.args.argv);
+            await activity(prepared.approval === 'write' ? 'build' : testing ? 'test' : ({ run_command: 'run', web_search: 'web', read_page: 'web' } as Record<string, string>)[prepared.name] || 'read');
             if (prepared.approval) {
               const automatic = { write: options.approveWrites, command: options.approveCommands, page: false }[prepared.approval];
               const interactive = options.interactive !== false;
@@ -169,6 +169,8 @@ export class AgentEngine {
             const result = await executePrepared(prepared, signal, text => { run.live.output = (run.live.output + text).slice(-4000); });
             await record({ type: 'tool', data: { tool: prepared.name, args: prepared.args, diff: prepared.diff, ...undo, result: result.content } });
             await record({ type: 'message', data: { role: 'tool', tool_call_id: call.id, name: call.function.name, content: result.content } satisfies Message });
+            const code = testing && /Exit code: (\d+)$/.exec(result.content)?.[1];
+            if (code) await activity(code === '0' ? 'passed' : 'failed');
             run.live = quiet();
           } catch (error) {
             const message = error.name === 'AbortError' ? 'Cancelled by user.' : error instanceof Error ? error.message : String(error);

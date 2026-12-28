@@ -28,6 +28,14 @@ export const toolDefinitions = [
 ];
 export const planTools = toolDefinitions.filter(tool => ['read_file', 'list_files', 'search_text', 'web_search', 'read_page'].includes(tool.function.name));
 
+/** Whether a command runs a project's tests, so Pip can react to the outcome. A guess that only changes what he does in his room. */
+export function runsTests(argv: string[]) {
+  const [program, ...rest] = argv, name = program.split('/').at(-1)!;
+  if (/^(vitest|jest|pytest|mocha|rspec|phpunit|ctest)$/.test(name)) return true;
+  return /^(npm|pnpm|yarn|bun|npx|node|deno|cargo|go|dotnet|make|mvn|gradlew?|swift|uv|python[\d.]*)$/.test(name)
+    && !rest.some(part => /^(install|add|i|remove|uninstall)$/.test(part)) && rest.some(part => /^(--?)?(test|vitest|jest|pytest|mocha)(:.+)?$/.test(part));
+}
+
 export function inside(root: string, path: string) {
   const rel = relative(root, path);
   return rel === '' || (!rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel));

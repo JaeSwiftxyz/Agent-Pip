@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, realpath, symlink, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { prepareTool, executePrepared, toolDefinitions } from '../src/tools.ts';
+import { prepareTool, executePrepared, runsTests, toolDefinitions } from '../src/tools.ts';
 import { createDiff } from '../src/diff.ts';
 
 async function project() {
@@ -165,4 +165,9 @@ test('refuses to edit text that is not UTF-8 rather than damaging it', async () 
   const { root } = await project();
   await writeFile(join(root, 'latin.txt'), Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]));
   await assert.rejects(prepareTool(call('edit_file', { path: 'latin.txt', old_text: 'caf', new_text: 'tea' }), root), /UTF-8/);
+});
+
+test('recognises commands that run tests', () => {
+  for (const command of ['npm test', 'npm run test:unit', 'node --test', 'cargo test', 'python3 -m pytest -q', 'npx vitest run', '/usr/local/bin/pytest']) assert.equal(runsTests(command.split(' ')), true, command);
+  for (const command of ['ls test', 'cat test/a.ts', 'npm install jest', 'npm run build', 'git commit -m test', 'node scripts/test.js']) assert.equal(runsTests(command.split(' ')), false, command);
 });

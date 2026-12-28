@@ -1,7 +1,7 @@
 {
   "name": "agent-pip",
   "productName": "Agent Pip",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "A cosy local coding companion",
   "author": "Jae",
   "private": true,

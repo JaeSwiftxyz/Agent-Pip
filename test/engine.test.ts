@@ -448,3 +448,12 @@ test('opens links from the user and the web, and asks about any other address', 
   assert.equal(asked.length, before);
   assert.deepEqual(asked, [['scrape', 'https://typed.test/'], ['search', 'docs'], ['scrape', 'https://docs.test/a'], ['scrape', 'https://docs.test/b']]);
 });
+
+test('shows whether tests passed, and only for tests', async () => {
+  let argv: string[];
+  const { store, session, engine, root } = await setup(async (messages: any[]) => messages.at(-1).role === 'user' ? { content: '', tool_calls: [call('run_command', { argv })] } : { content: 'Done.' });
+  await writeFile(join(root, 'pytest'), '#!/bin/sh\nexit $1\n', { mode: 0o755 });
+  for (argv of [[join(root, 'pytest'), '0'], [join(root, 'pytest'), '1'], ['/bin/echo', 'hi']]) await engine.prompt(session.id, 'Go', { approveCommands: true });
+  const shown = (await store.get(session.id)).events.filter(e => e.type === 'activity' && !['tea', 'idle'].includes(e.text!)).map(e => e.text);
+  assert.deepEqual(shown, ['test', 'passed', 'test', 'failed', 'run']);
+});
