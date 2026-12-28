@@ -4,17 +4,21 @@ import { fingerprint, sameCommand, SessionStore } from './store.ts';
 import { streamVenice } from './venice.ts';
 import { COMPACT_AT_TOKENS, contextOf, withImages } from './context.ts';
 import { loadInstructions } from './instructions.ts';
-import { executePrepared, prepareTool, restoreFile, toolDefinitions, type PreparedTool } from './tools.ts';
-import type { Message, Model, Session } from './types.ts';
+import { executePrepared, prepareTool, planTools, restoreFile, toolDefinitions, type PreparedTool } from './tools.ts';
+import type { Message, Mode, Model, Session } from './types.ts';
 
 type Transport = typeof streamVenice;
 type Approval = { id: string; kind: 'write' | 'command'; prepared: PreparedTool; diff?: string; settle: (allow: boolean) => void };
-type Options = { approveWrites?: boolean; approveCommands?: boolean; interactive?: boolean; images?: string[] };
+type Options = { approveWrites?: boolean; approveCommands?: boolean; interactive?: boolean; images?: string[]; mode?: Mode };
 type Run = { controller: AbortController; approvals: Map<string, Approval>; busy: Promise<void>; version: number; live: Live };
 // What Pip is doing right now, in memory only. Thinking is saved as the message event's text, outside the message, so it is never sent back to the model.
 type Live = { since: number; reasoning: string; text: string; tool: { name: string; arguments: string } | null; output: string; compacting: boolean };
 const quiet = (): Live => ({ since: Date.now(), reasoning: '', text: '', tool: null, output: '', compacting: false });
 const system = `You are Pip, a careful coding companion in Agent Pip. Work inside the approved project. Use the supplied tools when useful. Reads do not need approval; every write and command is reviewed by the user. Never claim a tool ran before its result arrives. Be concise and technically precise.`;
+const modes: Record<Mode, string> = {
+  build: 'Mode: Build. You can change files and run commands.',
+  plan: 'Mode: Plan. You can only read, list and search. You cannot change files or run commands. Work out what should be done and give a short, clear plan: what to change, where, and anything the user must decide. When they are happy with it they will press Build and ask you to go ahead.',
+};
 const compactRequest = `Write a summary that will replace the conversation above, so you can continue the work from it alone. Do not call tools, and do not mention this request. Cover: what the user asked for, quoting their requirements and preferences word for word; decisions made and why; files read or changed and what matters in them; commands run and their results; what any images showed; anything unresolved; and the next step. Leave out nothing the user would have to repeat.`;
 const STEP_LIMIT = 50;
 
@@ -66,10 +70,11 @@ export class AgentEngine {
       if (!reply.content.trim() || reply.tool_calls?.length) throw new Error('The model did not return a summary.');
       await record({ type: 'compact', text: reply.content, data: { from: cut } });
     };
-    let canRetryCompact = true, limited = false, instructed = system, model: Model;
+    let canRetryCompact = true, limited = false, instructed = `${system}\n\n${modes[options.mode || 'build']}`, model: Model;
+    const tools = options.mode === 'plan' ? planTools : toolDefinitions;
     const ask = async (messages: Message[], onEvent: Parameters<Transport>[3]) => {
       const sent = await withImages(messages, model, name => this.store.readImage(name));
-      return this.transport([{ role: 'system', content: instructed }, ...sent], toolDefinitions, signal, onEvent, model.id);
+      return this.transport([{ role: 'system', content: instructed }, ...sent], tools, signal, onEvent, model.id);
     };
     try {
       model = await this.store.model();
@@ -77,7 +82,7 @@ export class AgentEngine {
       if (rules.length) instructed += `\n\nThe user and the project left these instructions. Follow them.${rules.map(rule => `\n\nInstructions from: ${rule.path}\n${rule.text}`).join('')}`;
       await activity('tea');
       if (text === null) await compact(await this.store.get(sessionId));
-      else await record({ type: 'message', data: { role: 'user', content: text, ...(options.images?.length ? { images: options.images } : {}) } satisfies Message });
+      else await record({ type: 'message', data: { role: 'user', content: text, ...(options.images?.length ? { images: options.images } : {}), ...(options.mode ? { mode: options.mode } : {}) } satisfies Message });
       for (let iteration = 0; text !== null && iteration < STEP_LIMIT; iteration++) {
         if (signal.aborted) break;
         let session = await this.store.get(sessionId), context = contextOf(session);
@@ -99,6 +104,7 @@ export class AgentEngine {
         if (!assistant.tool_calls?.length) break;
         for (const call of assistant.tool_calls) {
           try {
+            if (options.mode === 'plan' && !tools.some(tool => tool.function.name === call.function.name)) throw new Error(`${call.function.name} is not available in Plan mode. Nothing was changed.`);
             const prepared = await prepareTool(call, session.root, signal);
             const spot = prepared.approval === 'write' ? 'build' : prepared.name === 'run_command' ? 'test' : 'read';
             await activity(spot);

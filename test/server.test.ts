@@ -212,3 +212,14 @@ test('accepts images with a message and serves them back', async () => {
     assert.equal(refused.status, 400); assert.match((await refused.json()).error, /Blind can’t see images/);
   } finally { await app.close(); }
 });
+
+test('passes the mode on and rejects unknown ones', async () => {
+  const { app, base, root } = await setup(async () => ({ content: 'A plan.' }));
+  try {
+    const session = await (await post(`${base}/api/sessions`, { root })).json(), url = `${base}/api/sessions/${session.id}`;
+    assert.equal((await post(`${url}/prompt`, { text: 'Hi', mode: 'yolo' })).status, 400);
+    assert.equal((await post(`${url}/prompt`, { text: 'Hi', mode: 'plan' })).status, 202);
+    let saved; do { await new Promise(r => setTimeout(r, 10)); saved = await (await fetch(url)).json(); } while (saved.busy || !saved.messages.length);
+    assert.equal(saved.messages[0].mode, 'plan');
+  } finally { await app.close(); }
+});

@@ -36,6 +36,10 @@ The key stays in the Node server, not in browser code. A missing key is reported
 
 `--approve-writes` and `--approve-commands` explicitly allow those actions. Without either flag, those approvals are **denied** in the one-shot CLI. Replies go to stdout; workshop activity and errors go to stderr. Interactive CLI, desktop packaging, MCP, plugins and providers other than Venice are deferred.
 
+## Plan and Build
+
+In **Plan**, Pip can read, list and search, but cannot edit files or run commands. In **Build** he can, with your approval. The buttons above the chat switch between them, and each session remembers which it used last.
+
 ## Models and images
 
 Click the model's name at the top right to choose another Venice model. The list shows which are private and which are anonymised, meaning another company receives what Pip sends. The choice is used by every session and by the command line, and is kept in `model.json` beside the sessions.

@@ -22,11 +22,11 @@ export function contextOf(session: Session) {
   return { messages, cut, tokens: tokensIn(messages), canCompact: cut > from };
 }
 
-/** Puts the images themselves into the messages, newest first until the model has no room for more. */
+/** Puts the images themselves into the messages, newest first until the model has no room for more. The mode is for the page only. */
 export async function withImages(messages: Message[], model: Model, readImage: (name: string) => Promise<Buffer>) {
   let room = model.images;
   const sent: unknown[] = [];
-  for (const { images, ...message } of messages.toReversed()) {
+  for (const { images, mode, ...message } of messages.toReversed()) {
     if (!images) { sent.unshift(message); continue; }
     const parts: unknown[] = [];
     for (const name of images.toReversed()) {

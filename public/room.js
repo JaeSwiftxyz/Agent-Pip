@@ -132,10 +132,9 @@
     tea:{label:'taking a tea break',speech:'You should have one too.'}
   };
   window.pipRoom={
-    setAction(name){action=name;const s=states[name]||states.idle;$('#scene-state').textContent=s.label;document.querySelectorAll('[data-action]').forEach(b=>b.classList.toggle('active',b.dataset.action===name));walkTo(states[name]?name:'idle');},
+    setAction(name){action=name;const s=states[name]||states.idle;$('#scene-state').textContent=s.label;walkTo(states[name]?name:'idle');},
     toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').classList.add('show');toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),2500)}
   };
-  document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>window.pipRoom.setAction(b.dataset.action)));
   document.querySelectorAll('[data-time]').forEach(b=>b.addEventListener('click',()=>{time=b.dataset.time;document.querySelectorAll('[data-time]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));$('#weather').textContent=time==='night'?'rainy evening':'soft daylight'}));
   requestAnimationFrame(draw);
 })();

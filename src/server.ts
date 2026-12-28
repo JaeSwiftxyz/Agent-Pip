@@ -107,9 +107,10 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
           const data = await body(request, 30_000_000);
           const attached = readImages(data.images, await store.model());
           if (typeof data.text !== 'string' || (!data.text.trim() && !attached.length)) return json(response, 400, { error: 'Prompt must be a non-empty string.' });
+          if (![undefined, 'plan', 'build'].includes(data.mode)) return json(response, 400, { error: 'Mode must be plan or build.' });
           const images = await Promise.all(attached.map(image => store.saveImage(image)));
           if (engine.isBusy(id)) return json(response, 409, { error: 'Pip is already working in this session.' });
-          void engine.prompt(id, data.text, { images }).catch(() => {});
+          void engine.prompt(id, data.text, { images, mode: data.mode }).catch(() => {});
           return json(response, 202, { ok: true });
         }
         if (action === 'compact' && request.method === 'POST') {

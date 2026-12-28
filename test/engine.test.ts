@@ -294,3 +294,22 @@ test('sends the newest images a model has room for', async () => {
   assert.deepEqual(saved.messages[0], { role: 'user', content: '', images: [a] }); assert.equal(saved.title, 'Image');
   await assert.rejects(engine.prompt(session.id, ' '), /must not be empty/);
 });
+
+test('plan mode cannot edit or run anything, even a command that is always allowed', async () => {
+  const sent: { messages: any[]; tools: string[] }[] = [];
+  const attempts = [call('run_command', { argv: ['/usr/bin/touch', 'made.txt'] }), call('write_file', { path: 'note.txt', content: 'after' }), call('read_file', { path: 'note.txt' })];
+  const transport = async (messages: any[], tools: any[]) => { sent.push({ messages, tools: tools.map(tool => tool.function.name) }); return messages.at(-1).role === 'user' ? { content: '', tool_calls: attempts } : { content: 'A plan.' }; };
+  const { store, session, engine, root } = await setup(transport);
+  await store.allowCommand(session.root, ['/usr/bin/touch', 'made.txt']);
+  await engine.prompt(session.id, 'Plan it', { mode: 'plan', approveWrites: true, approveCommands: true });
+  assert.deepEqual(sent[0].tools, ['read_file', 'list_files', 'search_text']);
+  assert.match(sent[0].messages[0].content, /Mode: Plan/); assert.equal('mode' in sent[0].messages[1], false);
+  const saved = await store.get(session.id);
+  assert.equal(saved.messages[0].mode, 'plan');
+  assert.deepEqual(saved.messages.filter(m => m.role === 'tool').map(m => /not available in Plan/.test(m.content)), [true, true, false]);
+  assert.deepEqual(await readdir(root), ['note.txt']); assert.equal(await readFile(join(root, 'note.txt'), 'utf8'), 'before\n');
+  attempts.length = 1;
+  await engine.prompt(session.id, 'Go ahead', { mode: 'build' });
+  assert.ok(sent[2].tools.includes('edit_file')); assert.match(sent[2].messages[0].content, /Mode: Build/);
+  assert.ok((await readdir(root)).includes('made.txt'));
+});

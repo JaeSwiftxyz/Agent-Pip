@@ -12,7 +12,11 @@ export type Message = {
   name?: string;
   /** Names of saved images the user attached. */
   images?: string[];
+  /** How Pip was asked to work, on messages the user typed. */
+  mode?: Mode;
 };
+
+export type Mode = 'plan' | 'build';
 
 /** `images` is how many the model accepts at once; `price` is US dollars per million tokens in and out. */
 export type Model = { id: string; name: string; images: number; context: number; private: boolean; price?: [number, number] };

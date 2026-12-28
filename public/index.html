@@ -25,15 +25,13 @@
         <div class="speech" id="speech">Zzz…</div>
       </div>
       <div class="room-bottom"><p class="room-caption">A tiny companion for <span>thoughtful work.</span></p><div class="time-controls" aria-label="Room lighting"><button type="button" data-time="day" aria-pressed="false">Daylight</button><button type="button" data-time="night" aria-pressed="true">Evening</button></div></div>
-      <div class="activity" aria-label="Preview Pip's activities">
-        <button type="button" data-action="read"><svg viewBox="0 0 16 16"><path d="M2 3h5v10H2zm7 0h5v10H9zM4 5h1m6 0h1M4 7h1m6 0h1"/></svg>Read files</button>
-        <button type="button" data-action="build"><svg viewBox="0 0 16 16"><path d="m3 12 8-8 2 2-8 8H3zm7-9 2-1 2 2-1 2M2 14h12"/></svg>Build</button>
-        <button type="button" data-action="test"><svg viewBox="0 0 16 16"><path d="M5 2h6v4l3 6H2l3-6zm1 6h4M5 2V1m6 1V1"/></svg>Run tests</button>
-        <button type="button" data-action="tea"><svg viewBox="0 0 16 16"><path d="M3 6h8v6H3zm8 1h2v3h-2M5 3V1m3 2V1M2 13h11"/></svg>Tea break</button>
+      <div class="activity" role="group" aria-label="How Pip works">
+        <button type="button" data-mode="plan" aria-pressed="false"><svg viewBox="0 0 16 16"><path d="M2 3h5v10H2zm7 0h5v10H9zM4 5h1m6 0h1M4 7h1m6 0h1"/></svg>Plan<span>reads and suggests, changes nothing</span></button>
+        <button type="button" data-mode="build" aria-pressed="true"><svg viewBox="0 0 16 16"><path d="m3 12 8-8 2 2-8 8H3zm7-9 2-1 2 2-1 2M2 14h12"/></svg>Build<span>makes changes, with your approval</span></button>
       </div>
     </section>
     <section class="conversation" aria-label="Agent conversation">
-      <div class="conversation-head"><h2>Let’s make something</h2><div><button id="changes" type="button" hidden></button><button id="allowed" type="button" hidden></button><button id="compact" type="button" hidden>Compact</button><button id="reset" type="button">Rest Pip</button></div></div>
+      <div class="conversation-head"><h2>Let’s make something</h2><div><button id="changes" type="button" hidden></button><button id="allowed" type="button" hidden></button><button id="compact" type="button" hidden>Compact</button></div></div>
       <div class="messages" id="messages"></div>
       <form class="composer" id="composer"><div class="composer-box"><div id="attachments" hidden></div><textarea id="prompt" aria-label="Message Pip" placeholder="Ask Pip to make something…"></textarea><div class="composer-bottom"><span class="composer-hint" id="composer-hint">Enter to send</span><div><button id="attach" type="button">Add image</button><button class="send" id="send" type="submit">Send ↗</button></div><input id="image-files" type="file" accept="image/*" multiple hidden></div></div><p class="footer-note" id="footer-note"></p></form>
     </section>

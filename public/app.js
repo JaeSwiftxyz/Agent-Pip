@@ -1,6 +1,6 @@
 (() => {
   const $ = selector => document.querySelector(selector);
-  let current = null, lastEvent = 0, busy = false, rendered = '', defaultRoot = null, live = {}, polling = false, config = null, attached = [];
+  let current = null, lastEvent = 0, busy = false, rendered = '', defaultRoot = null, live = {}, polling = false, config = null, attached = [], mode = 'build';
   const folderName = root => root.split('/').filter(Boolean).at(-1) || root;
   const commandText = argv => argv.map(part => /^[^\s"'\\]+$/.test(part) ? part : JSON.stringify(part)).join(' ');
   const report = error => window.pipRoom.toast(error.message);
@@ -71,6 +71,7 @@
     const article = element('article', `message ${message.role}`);
     const meta = element('div', 'message-meta');
     meta.append(element('strong', '', message.role === 'user' ? 'You' : message.role === 'tool' ? 'Workshop' : 'Pip'));
+    if (message.mode === 'plan') meta.append(element('span', '', 'Plan'));
     if (message.role === 'tool') meta.append(element('span', '', message.name || 'Tool result'));
     article.append(meta, ...(event.text ? [thinkingView(event)] : []));
     if (!message.images || message.content) article.append(message.role === 'assistant' && message.content ? markdownView(message.content) : element('p', '', message.content || (message.tool_calls?.length ? 'Using a tool…' : '')));
@@ -157,9 +158,16 @@
     const undone = new Set(session.events.filter(e => e.type === 'undo').map(e => e.data.event));
     return Map.groupBy(session.events.filter(e => e.type === 'tool' && ['write_file', 'edit_file'].includes(e.data.tool) && !undone.has(e.id)), e => e.data.path ?? e.data.args.path);
   }
+  function setMode(next) {
+    mode = next;
+    document.querySelectorAll('[data-mode]').forEach(button => { button.setAttribute('aria-pressed', String(button.dataset.mode === mode)); button.disabled = busy; });
+    $('#prompt').placeholder = mode === 'plan' ? 'Ask Pip to plan something…' : 'Ask Pip to make something…';
+  }
+  document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => { setMode(button.dataset.mode); $('#prompt').focus(); }));
   function renderSession(session) {
     const switched = session.id !== current?.id;
     current = session; busy = session.busy; if (switched || !busy) live = {};
+    setMode(switched && session.messages.findLast(message => message.mode)?.mode || mode);
     $('#send').textContent = busy ? 'Stop' : 'Send ↗';
     renderLive();
     $('#allowed').hidden = !session.allowed.length; $('#allowed').textContent = `Always allowed (${session.allowed.length})`;
@@ -240,7 +248,7 @@
   document.addEventListener('dragover', event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); });
   document.addEventListener('drop', event => { if (event.dataTransfer.files.length) { event.preventDefault(); attach([...event.dataTransfer.files]); } });
   async function sendPrompt(text, images = []) {
-    await api(`/api/sessions/${current.id}/prompt`, { method: 'POST', body: JSON.stringify({ text, images }) });
+    await api(`/api/sessions/${current.id}/prompt`, { method: 'POST', body: JSON.stringify({ text, images, mode }) });
     await loadEvents(); await refreshSessions();
   }
   $('#composer').addEventListener('submit', async event => {
@@ -375,7 +383,6 @@
     } catch (error) { $('#key-error').textContent = error.message; }
     finally { button.disabled = false; }
   });
-  $('#reset').addEventListener('click', () => { if (busy) { window.pipRoom.toast('Pip is still working. Stop the reply first.'); return; } window.pipRoom.setAction('idle'); window.pipRoom.toast('Rest time. Your session is unchanged.'); });
   async function poll() {
     if (!busy || polling) return;
     polling = true;

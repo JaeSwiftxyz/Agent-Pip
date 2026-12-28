@@ -22,6 +22,7 @@ export const toolDefinitions = [
   definition('write_file', 'Create a text file, or replace all of its content, after the user approves the diff.', schema({ path: { type: 'string' }, content: { type: 'string' } }, ['path', 'content'])),
   definition('run_command', 'Run an approved command as an argv array, without a shell.', schema({ argv: { type: 'array', items: { type: 'string' } }, timeoutMs: { type: 'number' } }, ['argv'])),
 ];
+export const planTools = toolDefinitions.filter(tool => ['read_file', 'list_files', 'search_text'].includes(tool.function.name));
 
 export function inside(root: string, path: string) {
   const rel = relative(root, path);
