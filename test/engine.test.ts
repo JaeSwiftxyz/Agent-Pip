@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -191,4 +191,37 @@ test('compacting never separates a tool call from its result', async () => {
   await store.append(session.id, { type: 'message', data: { role: 'assistant', content: '', tool_calls: [call('read_file', {}), call('read_file', {})] } });
   for (let i = 0; i < 2; i++) await store.append(session.id, { type: 'message', data: { role: 'tool', tool_call_id: 'call-read_file', content: 'y'.repeat(100_000) } });
   assert.equal(contextOf(await store.get(session.id)).cut, 1);
+});
+
+test('undoes edits newest first, removes files Pip created, and tells the model', async () => {
+  const steps = [
+    call('edit_file', { path: 'note.txt', old_text: 'before', new_text: 'middle' }),
+    call('write_file', { path: './note.txt', content: 'after\n' }),
+    call('write_file', { path: 'new.txt', content: 'hello' }),
+  ];
+  const { store, session, engine, root } = await setup(async () => steps.length ? { content: '', tool_calls: [steps.shift()] } : { content: 'Done.' });
+  await engine.prompt(session.id, 'Edit', { approveWrites: true });
+  const edits = (await store.get(session.id)).events.filter(e => e.type === 'tool');
+  assert.deepEqual(edits.map(e => (e.data as any).path), ['note.txt', 'note.txt', 'new.txt']);
+  const note = () => readFile(join(root, 'note.txt'), 'utf8');
+  await assert.rejects(engine.undo(session.id, edits[0].id), /changed since/); assert.equal(await note(), 'after\n');
+  await engine.undo(session.id, edits[1].id); assert.equal(await note(), 'middle\n');
+  await assert.rejects(engine.undo(session.id, edits[1].id), /cannot be undone/);
+  await engine.undo(session.id, edits[0].id); assert.equal(await note(), 'before\n');
+  await engine.undo(session.id, edits[2].id); assert.ok(!(await readdir(root)).includes('new.txt'));
+  const saved = await store.get(session.id);
+  assert.equal(saved.events.filter(e => e.type === 'undo').length, 3);
+  assert.match(saved.messages.at(-1).content, /undid your edit to new\.txt/);
+  const backups = join(store.directory, 'backups');
+  for (const name of await readdir(backups)) assert.equal((await stat(join(backups, name))).mode & 0o777, 0o600);
+});
+
+test('undo never overwrites later changes by the user', async () => {
+  const steps = [call('write_file', { path: 'note.txt', content: 'after\n' })];
+  const { store, session, engine, root } = await setup(async () => steps.length ? { content: '', tool_calls: [steps.shift()] } : { content: 'Done.' });
+  await engine.prompt(session.id, 'Edit', { approveWrites: true });
+  const edit = (await store.get(session.id)).events.find(e => e.type === 'tool');
+  await writeFile(join(root, 'note.txt'), 'mine\n');
+  await assert.rejects(engine.undo(session.id, edit.id), /changed since/);
+  assert.equal(await readFile(join(root, 'note.txt'), 'utf8'), 'mine\n');
 });

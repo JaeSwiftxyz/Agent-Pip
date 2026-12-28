@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { SessionStore } from './store.ts';
+import { relative } from 'node:path';
+import { fingerprint, SessionStore } from './store.ts';
 import { streamVenice } from './venice.ts';
 import { COMPACT_AT_TOKENS, contextOf } from './context.ts';
-import { executePrepared, prepareTool, toolDefinitions, type PreparedTool } from './tools.ts';
+import { executePrepared, prepareTool, restoreFile, toolDefinitions, type PreparedTool } from './tools.ts';
 import type { Message, Session } from './types.ts';
 
 type Transport = typeof streamVenice;
@@ -112,8 +113,12 @@ export class AgentEngine {
                 continue;
               }
             }
+            const undo = prepared.approval === 'write' ? {
+              path: relative(session.root, prepared.path!), after: fingerprint(prepared.content!),
+              before: prepared.created ? null : await this.store.saveBackup(prepared.before!),
+            } : {};
             const result = await executePrepared(prepared, signal, text => { run.live.output = (run.live.output + text).slice(-4000); });
-            await record({ type: 'tool', data: { tool: prepared.name, args: prepared.args, diff: prepared.diff, result: result.content } });
+            await record({ type: 'tool', data: { tool: prepared.name, args: prepared.args, diff: prepared.diff, ...undo, result: result.content } });
             await record({ type: 'message', data: { role: 'tool', tool_call_id: call.id, name: call.function.name, content: result.content } satisfies Message });
             run.live = quiet();
           } catch (error) {
@@ -152,6 +157,18 @@ export class AgentEngine {
     if (!run) return;
     run.controller.abort(new DOMException('Stopped by user.', 'AbortError'));
     for (const approval of run.approvals.values()) approval.settle(false);
+  }
+  async undo(sessionId: string, eventId: number) {
+    if (this.runs.has(sessionId)) throw new Error('Pip is still working. Stop the reply first.');
+    const session = await this.store.get(sessionId);
+    const edit = session.events.find(event => event.id === eventId && event.type === 'tool')?.data as any;
+    if (!edit?.after || session.events.some(event => event.type === 'undo' && (event.data as any).event === eventId)) throw new Error('That edit cannot be undone.');
+    const before = edit.before === null ? null : await this.store.readBackup(edit.before);
+    await restoreFile(session.root, edit.path, before, current => fingerprint(current) === edit.after);
+    await this.store.append(sessionId, { type: 'undo', data: { event: eventId } });
+    // Without this the model would still believe its edit is in the file.
+    const outcome = before === null ? 'The file you created has been removed.' : 'The file is back to how it was before that edit.';
+    await this.store.append(sessionId, { type: 'message', data: { role: 'user', content: `I undid your edit to ${edit.path}. ${outcome}` } satisfies Message });
   }
   async stopAll() {
     await Promise.all([...this.runs].map(async ([id, run]) => { await this.stop(id); await run.busy; }));

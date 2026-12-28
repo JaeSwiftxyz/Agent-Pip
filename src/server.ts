@@ -58,7 +58,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         return json(response, 201, { ...await store.create(root), busy: false });
       }
       if (url.pathname === '/api/choose-folder' && request.method === 'POST') return json(response, 200, { root: await (options.chooseFolder || chooseFolderOnMac)() });
-      const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|compact|stop|events|live))?$/);
+      const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|compact|undo|stop|events|live))?$/);
       if (match) {
         const id = match[1], action = match[2];
         if (action === 'live' && request.method === 'GET') return json(response, 200, engine.live(id));
@@ -78,6 +78,11 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
           if (engine.isBusy(id)) return json(response, 409, { error: 'Pip is already working in this session.' });
           void engine.compact(id).catch(() => {});
           return json(response, 202, { ok: true });
+        }
+        if (action === 'undo' && request.method === 'POST') {
+          const { event } = await body(request);
+          if (!Number.isInteger(event)) return json(response, 400, { error: 'Event must be a number.' });
+          await engine.undo(id, event); return json(response, 200, { ok: true });
         }
         if (action === 'stop' && request.method === 'POST') { await engine.stop(id); return json(response, 200, { ok: true }); }
         if (action === 'events' && request.method === 'GET') {

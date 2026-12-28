@@ -49,8 +49,9 @@
 </dialog>
 <dialog id="changes-dialog" aria-labelledby="changes-title">
   <div class="dialog-head"><h2 id="changes-title">Changes in this session</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
-  <p>Edits Pip wrote to disk, oldest first. Files changed by a command you approved are not listed.</p>
+  <p>Edits Pip wrote to disk, oldest first. Undo takes back the latest edit to a file. Files changed by a command you approved are not listed.</p>
+  <p id="changes-error" role="alert"></p>
   <div id="changes-list"></div>
 </dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/room.js"></script><script src="/app.js"></script></body></html>
+<script src="/room.js"></script><script src="/markdown.js"></script><script src="/app.js"></script></body></html>

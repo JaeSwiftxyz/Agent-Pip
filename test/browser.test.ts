@@ -12,5 +12,5 @@ test('every element the page scripts look up exists in the markup', async () => 
 });
 
 test('model and file text is never inserted as HTML', async () => {
-  assert.doesNotMatch(await read('app.js'), /innerHTML|insertAdjacentHTML/);
+  for (const script of ['app.js', 'markdown.js']) assert.doesNotMatch(await read(script), /innerHTML|insertAdjacentHTML/);
 });

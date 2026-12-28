@@ -1,12 +1,13 @@
+import { isUtf8 } from 'node:buffer';
 import { spawn } from 'node:child_process';
-import { chmod, lstat, readFile, readdir, realpath, rename, stat, writeFile } from 'node:fs/promises';
+import { chmod, lstat, readFile, readdir, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { ToolCall } from './types.ts';
 import { createDiff } from './diff.ts';
 
 export type PreparedTool = {
   call: ToolCall; name: string; args: any; root: string;
-  approval: 'write' | 'command' | null; diff?: string; path?: string; before?: string; content?: string; mode?: number;
+  approval: 'write' | 'command' | null; diff?: string; path?: string; before?: string; content?: string; created?: boolean; mode?: number;
 };
 export type ToolResult = { content: string; activity: 'read' | 'build' | 'test' };
 
@@ -45,6 +46,7 @@ async function readText(path: string) {
   if (info.size > 1_000_000) throw new Error('File is larger than 1 MB.');
   const buffer = await readFile(path);
   if (buffer.includes(0)) throw new Error('File is binary.');
+  if (!isUtf8(buffer)) throw new Error('File is not UTF-8 text.');
   return buffer.toString('utf8');
 }
 async function search(root: string, query: string) {
@@ -93,7 +95,7 @@ export async function prepareTool(call: ToolCall, root: string, signal = new Abo
     if (typeof content !== 'string') throw new Error('write_file content must be a string.');
     if (content.length > 1_000_000) throw new Error('The file would exceed 1 MB.');
     prepared.content = content; prepared.approval = 'write'; prepared.path = path; prepared.before = before;
-    prepared.mode = await stat(path).then(info => info.mode & 0o777).catch(() => 0o600);
+    prepared.mode = await stat(path).then(info => info.mode & 0o777).catch(() => { prepared.created = true; return 0o600; });
     prepared.diff = createDiff(relative(root, path), before, content);
   } else if (prepared.name === 'run_command') {
     if (!Array.isArray(args.argv) || !args.argv.length || args.argv.some((x: unknown) => typeof x !== 'string')) throw new Error('run_command argv must be a non-empty string array.');
@@ -130,6 +132,22 @@ async function command(prepared: PreparedTool, signal: AbortSignal, onOutput: (t
   });
 }
 
+async function replaceFile(path: string, content: string, mode: number) {
+  const temporary = `${path}.${process.pid}.tmp`;
+  await writeFile(temporary, content, { flag: 'wx', mode });
+  await chmod(temporary, mode);
+  await rename(temporary, path);
+}
+
+/** Puts a file back to `before`, or removes it when `before` is null, but only while `isUntouched` accepts its content. */
+export async function restoreFile(root: string, requested: string, before: string | null, isUntouched: (current: string) => boolean) {
+  const { path } = await contained(root, requested, true);
+  const current = await readText(path).catch(() => null);
+  if (current === null || !isUntouched(current)) throw new Error(`${requested} has changed since that edit, so undoing it could lose work. Nothing was changed.`);
+  if (before === null) await unlink(path);
+  else await replaceFile(path, before, (await stat(path)).mode & 0o777);
+}
+
 export async function executePrepared(prepared: PreparedTool, signal: AbortSignal, onOutput: (text: string) => void = () => {}): Promise<ToolResult> {
   if (signal.aborted) throw signal.reason;
   const { name, args, root } = prepared;
@@ -155,10 +173,7 @@ export async function executePrepared(prepared: PreparedTool, signal: AbortSigna
     if (!(await stat(dirname(path))).isDirectory()) throw new Error('Parent is not a directory.');
     const current = await readFile(path, 'utf8').catch(error => error.code === 'ENOENT' ? '' : Promise.reject(error));
     if (current !== prepared.before) throw new Error('File changed since approval; review a new diff before writing.');
-    const temporary = `${path}.${process.pid}.tmp`;
-    await writeFile(temporary, prepared.content!, { flag: 'wx', mode: prepared.mode ?? 0o600 });
-    await chmod(temporary, prepared.mode ?? 0o600);
-    await rename(temporary, path);
+    await replaceFile(path, prepared.content!, prepared.mode ?? 0o600);
     return { content: `Wrote ${relative(root, path)}.`, activity: 'build' };
   }
   if (name === 'run_command') return { content: await command(prepared, signal, onOutput), activity: 'test' };

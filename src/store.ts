@@ -2,8 +2,10 @@ import { mkdir, open, readFile, readdir, rename, unlink } from 'node:fs/promises
 import { homedir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { realpath } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Session, SessionEvent } from './types.ts';
+
+export const fingerprint = (text: string) => createHash('sha256').update(text).digest('hex');
 
 export class SessionStore {
   readonly directory: string;
@@ -12,13 +14,22 @@ export class SessionStore {
     this.directory = directory;
   }
   private file(id: string) { return join(this.directory, 'sessions', `${id}.json`); }
-  private async save(session: Session) {
-    const temporary = `${this.file(session.id)}.${process.pid}.${randomUUID()}.tmp`;
+  private async write(path: string, text: string) {
+    const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`;
     const handle = await open(temporary, 'wx', 0o600);
-    try { await handle.writeFile(JSON.stringify(session, null, 2)); await handle.sync(); }
+    try { await handle.writeFile(text); await handle.sync(); }
     finally { await handle.close(); }
-    await rename(temporary, this.file(session.id));
+    await rename(temporary, path);
   }
+  private save(session: Session) { return this.write(this.file(session.id), JSON.stringify(session, null, 2)); }
+  /** Keeps a file's earlier content so an edit can be undone. Returns the name to read it back with. */
+  async saveBackup(text: string): Promise<string> {
+    const directory = join(this.directory, 'backups'), name = fingerprint(text);
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    await this.write(join(directory, name), text);
+    return name;
+  }
+  readBackup(name: string) { return readFile(join(this.directory, 'backups', name), 'utf8'); }
   async snapshot(id: string): Promise<Session> {
     await this.queues.get(id);
     return this.get(id);

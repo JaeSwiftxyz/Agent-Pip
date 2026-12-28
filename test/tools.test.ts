@@ -160,3 +160,9 @@ test('createDiff copes with small edits and full rewrites of very long files', (
   const rewrite = createDiff('a.txt', lines.join('\n'), lines.map(line => `new ${line}`).join('\n'));
   assert.match(rewrite, /-line 60000\n\+new line 1\n/);
 });
+
+test('refuses to edit text that is not UTF-8 rather than damaging it', async () => {
+  const { root } = await project();
+  await writeFile(join(root, 'latin.txt'), Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]));
+  await assert.rejects(prepareTool(call('edit_file', { path: 'latin.txt', old_text: 'caf', new_text: 'tea' }), root), /UTF-8/);
+});

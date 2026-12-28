@@ -32,6 +32,26 @@
     diff.split('\n').forEach((line, index) => pre.append(element('span', index < 2 ? '' : { '+': 'add', '-': 'remove' }[line[0]] || '', `${line}\n`)));
     return pre;
   }
+  function inlineView(node) {
+    if (node.type === 'text') return document.createTextNode(node.text);
+    if (node.type === 'code') return element('code', '', node.text);
+    const view = element(node.type === 'link' ? 'a' : node.type);
+    if (node.type === 'link') { view.href = node.href; view.target = '_blank'; view.rel = 'noreferrer'; }
+    view.append(...node.children.map(inlineView)); return view;
+  }
+  function blockView(block) {
+    if (block.type === 'rule') return element('hr');
+    if (block.type === 'code') return element('pre', '', block.text);
+    if (block.type === 'list') {
+      const list = element(block.ordered ? 'ol' : 'ul'); if (block.ordered) list.start = block.start;
+      list.append(...block.items.map(item => { const view = element('li'); view.append(...item.children.map(inlineView), ...item.lists.map(blockView)); return view; }));
+      return list;
+    }
+    const view = element(block.type === 'heading' ? 'h3' : 'p'); view.append(...block.children.map(inlineView)); return view;
+  }
+  function markdownView(text) {
+    const view = element('div', 'markdown'); view.append(...window.pipMarkdown.parse(text).map(blockView)); return view;
+  }
   function callSummary(call) {
     try {
       const args = JSON.parse(call.function.arguments);
@@ -52,7 +72,7 @@
     const meta = element('div', 'message-meta');
     meta.append(element('strong', '', message.role === 'user' ? 'You' : message.role === 'tool' ? 'Workshop' : 'Pip'));
     if (message.role === 'tool') meta.append(element('span', '', message.name || 'Tool result'));
-    article.append(meta, ...(event.text ? [thinkingView(event)] : []), element('p', '', message.content || (message.tool_calls?.length ? 'Using a tool…' : '')));
+    article.append(meta, ...(event.text ? [thinkingView(event)] : []), message.role === 'assistant' && message.content ? markdownView(message.content) : element('p', '', message.content || (message.tool_calls?.length ? 'Using a tool…' : '')));
     if (message.tool_calls) for (const call of message.tool_calls) {
       const tool = element('div', 'tool-call');
       tool.append(element('div', 'tool-call-head', call.function.name), element('pre', '', callSummary(call))); article.append(tool);
@@ -62,7 +82,7 @@
   function compactView(event) {
     if (!event.text) return element('p', 'compacted', 'Pip couldn’t compact the conversation, so he is carrying on with all of it.');
     const box = element('details', 'tool-call thinking compacted');
-    box.append(element('summary', 'tool-call-head', 'Compacted here · Pip now works from this summary and your recent messages'), element('pre', '', event.text));
+    box.append(element('summary', 'tool-call-head', 'Compacted here · Pip now works from this summary and your recent messages'), markdownView(event.text));
     return box;
   }
   function continueView() {
@@ -102,7 +122,7 @@
   }
   const liveView = element('article', 'message assistant progress');
   const liveParts = Object.fromEntries(['reasoning', 'text', 'tool', 'output'].map(name => {
-    const part = element('div', name === 'text' ? '' : 'tool-call'), body = element(name === 'text' ? 'p' : 'pre');
+    const part = element('div', name === 'text' ? '' : 'tool-call'), body = element(name === 'text' ? 'div' : 'pre');
     const head = element('div', 'tool-call-head', { reasoning: 'Thinking', output: 'Command output' }[name] || '');
     part.append(...(name === 'text' ? [body] : [head, body])); liveView.append(part);
     return [name, { part, head, body }];
@@ -116,13 +136,19 @@
     for (const [name, text] of Object.entries({ reasoning: live.reasoning, text: live.text, tool: preview, output: live.output })) {
       const { part, body } = liveParts[name];
       part.hidden = !text;
-      if (body.textContent !== (text || '')) { body.textContent = text || ''; body.scrollTop = body.scrollHeight; }
+      if (part.shown === text) continue;
+      part.shown = text;
+      if (name === 'text') body.replaceChildren(markdownView(text || ''));
+      else { body.textContent = text || ''; body.scrollTop = body.scrollHeight; }
     }
     liveView.hidden = !busy || !(live.reasoning || live.text || live.tool || live.output);
     $('#composer-hint').textContent = $('#composer-hint').title = statusText(current);
     if (follow) list.scrollTop = list.scrollHeight;
   }
-  const writes = session => Map.groupBy(session.events.filter(e => e.type === 'tool' && ['write_file', 'edit_file'].includes(e.data.tool)), e => e.data.args.path);
+  function writes(session) {
+    const undone = new Set(session.events.filter(e => e.type === 'undo').map(e => e.data.event));
+    return Map.groupBy(session.events.filter(e => e.type === 'tool' && ['write_file', 'edit_file'].includes(e.data.tool) && !undone.has(e.id)), e => e.data.path ?? e.data.args.path);
+  }
   function renderSession(session) {
     const switched = session.id !== current?.id;
     current = session; busy = session.busy; if (switched || !busy) live = {};
@@ -216,15 +242,29 @@
     try { await api(`/api/sessions/${current.id}/compact`, { method: 'POST', body: '{}' }); await loadEvents(); }
     catch (error) { report(error); }
   });
-  $('#changes').addEventListener('click', () => {
+  function undoButton(edit) {
+    const button = element('button', 'send', 'Undo'); button.type = 'button';
+    button.addEventListener('click', async () => {
+      button.disabled = true; $('#changes-error').textContent = '';
+      try {
+        await api(`/api/sessions/${current.id}/undo`, { method: 'POST', body: JSON.stringify({ event: edit.id }) });
+        await loadEvents(); renderChanges();
+        if (!writes(current).size) $('#changes-dialog').close();
+      } catch (error) { button.disabled = false; $('#changes-error').textContent = error.message; }
+    });
+    return button;
+  }
+  function renderChanges() {
+    $('#changes-error').textContent = '';
     $('#changes-list').replaceChildren(...[...writes(current)].map(([path, edits]) => {
       const file = element('details', 'tool-call'); file.open = true;
       file.append(element('summary', 'tool-call-head', edits.length > 1 ? `${path} · ${edits.length} edits` : path));
       for (const edit of edits) file.append(edit.data.diff ? diffView(edit.data.diff) : element('pre', '', 'Written before Agent Pip kept diffs.'));
+      if (edits.at(-1).data.after) { const controls = element('div', 'approval-controls'); controls.append(undoButton(edits.at(-1))); file.append(controls); }
       return file;
     }));
-    $('#changes-dialog').showModal();
-  });
+  }
+  $('#changes').addEventListener('click', () => { renderChanges(); $('#changes-dialog').showModal(); });
   $('#home').addEventListener('click', () => scrollTo({ top: 0, behavior: 'smooth' }));
   $('#search').addEventListener('click', () => { const query = prompt('Search your workshops'); if (query !== null) refreshSessions(query).catch(report); });
   $('#reset').addEventListener('click', () => { if (busy) { window.pipRoom.toast('Pip is still working. Stop the reply first.'); return; } window.pipRoom.setAction('idle'); window.pipRoom.toast('Rest time. Your session is unchanged.'); });
