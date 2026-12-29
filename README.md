@@ -17,7 +17,7 @@ Get the latest app from [Releases](https://github.com/JaeSwiftxyz/Agent-Pip/rele
 
 **Mac:** needs Apple silicon (M1 or newer) and macOS 13 or later. Open the `.dmg` and drag Agent Pip to Applications. It is not signed with an Apple developer certificate, so macOS will block it the first time. Try to open it once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**. Your Venice key is encrypted with your Mac's keychain and stays on your Mac.
 
-**Linux:** an `.AppImage` for x86-64. Make it executable (`chmod +x Agent-Pip-*.AppImage`) and run it; Ubuntu may need `libfuse2` first. It has only been checked by starting it on a test machine, not tried for real yet, so treat it as untested. On Linux the Venice key is saved in a plain file only your user can read, in `~/.local/share/agent-pip/venice-key.txt`, rather than encrypted.
+**Linux:** an `.AppImage` for x86-64. Make it executable (`chmod +x Agent-Pip-*.AppImage`) and run it. Ubuntu may need `libfuse2` first, and without FUSE (as in a container) launch it as `./Agent-Pip-*.AppImage --appimage-extract-and-run`. It has been opened on an Ubuntu 26.04 XFCE desktop, where the workshop and the first-run key dialog showed correctly; sending a message from the Linux app has not been tried yet, so treat that side as untested. On Linux the Venice key is saved in a plain file only your user can read, in `~/.local/share/agent-pip/venice-key.txt`, rather than encrypted.
 
 ## Build the app
 
