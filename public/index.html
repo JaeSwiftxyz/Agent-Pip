@@ -26,6 +26,7 @@
         <div class="scene-badge"><i></i><span id="scene-state">asleep on the rug</span></div>
         <div class="speech" id="speech">Zzz…</div>
       </div>
+      <div class="splitter split-h" id="split-panes" role="separator" aria-orientation="vertical" aria-label="Resize Pip and his screen" tabindex="0" title="Drag to resize. Double-click for equal sizes."></div>
       <iframe id="desktop" title="Pip’s desktop" allow="clipboard-read; clipboard-write; fullscreen; autoplay"></iframe>
       </div>
       <div class="room-bottom"><p class="room-caption">A tiny companion for <span>thoughtful work.</span></p><div id="views" hidden><div class="time-controls" role="group" aria-label="What to show"><button type="button" data-show="pip">Pip</button><button type="button" data-show="both">Both</button><button type="button" data-show="desktop">Desktop</button></div><button id="full-screen" type="button">Full screen</button></div><div class="time-controls" aria-label="Room lighting"><button type="button" data-time="day" aria-pressed="false">Daylight</button><button type="button" data-time="night" aria-pressed="true">Evening</button></div></div>
@@ -34,6 +35,7 @@
         <button type="button" data-mode="build" aria-pressed="true"><svg viewBox="0 0 16 16"><path d="m3 12 8-8 2 2-8 8H3zm7-9 2-1 2 2-1 2M2 14h12"/></svg>Build<span id="build-note">makes changes, with your approval</span></button>
       </div>
     </section>
+    <div class="splitter split-v" id="split-stage" role="separator" aria-orientation="horizontal" aria-label="Resize the picture and the chat" tabindex="0" title="Drag to resize. Double-click to reset."></div>
     <section class="conversation" aria-label="Agent conversation">
       <div class="conversation-head"><h2>Let’s make something</h2><div><span id="cost" title="What Venice has charged for this session, counted since version 0.9. A reply you stop part-way is not counted, because Venice only gives the price at the end." hidden></span><button id="auto-edits" type="button" role="switch" aria-checked="false" title="When on, Pip edits files in this session without asking. Commands still ask." hidden>Auto-accept edits</button><button id="commands" type="button" hidden></button><button id="changes" type="button" hidden></button><button id="allowed" type="button" hidden></button><button id="compact" type="button" hidden>Compact</button></div></div>
       <div class="messages" id="messages"></div>
@@ -129,4 +131,4 @@
   <p id="settings-error" role="alert"></p>
 </dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="stream.js"></script><script src="webcam.js"></script><script src="room.js"></script><script src="markdown.js"></script><script src="app.js"></script></body></html>
+<script src="layout.js"></script><script src="stream.js"></script><script src="webcam.js"></script><script src="room.js"></script><script src="markdown.js"></script><script src="app.js"></script></body></html>

@@ -70,3 +70,16 @@ test('streamed text eases towards its target and never jumps past or behind back
   assert.equal(shown, 400); assert.ok(steps[0] < steps.at(-2)! || steps.length > 3, 'eases in');
   assert.ok(advance(100, 50, 16) <= 50); assert.equal(advance(10, 0, 16), 0); assert.equal(advance(10, Number.NaN, 16), 0);
 });
+
+test('the drag lines resize the picture, the chat and the two panes within bounds', async () => {
+  const window: any = {}; new Function('window', await read('layout.js'))(window);
+  const { dragStage, dragShare, paneHeights, clamp } = window.pipLayout;
+  assert.equal(dragStage(300, 40, { min: 100, max: 400 }), 340); assert.equal(dragStage(300, 500, { min: 100, max: 400 }), 400); assert.equal(dragStage(300, -500, { min: 100, max: 400 }), 100);
+  assert.ok(dragShare(0.5, -40, 300) > 0.5, 'dragging left makes his screen larger'); assert.ok(dragShare(0.5, 40, 300) < 0.5);
+  assert.equal(dragShare(0.5, -9999, 300), 0.7); assert.equal(dragShare(0.5, 9999, 300), 0.3); assert.equal(dragShare(0.5, 0, 0), 0.5);
+  for (const share of [0.3, 0.5, 0.7]) { const { web, desk } = paneHeights(share); assert.ok(Math.abs(web + desk - 2) < 1e-9); assert.ok(desk > 0 && web > 0); }
+  assert.equal(clamp(5, 1, 3), 3);
+  const html = await read('index.html'), app = await read('app.js');
+  assert.match(html, /id="split-stage"[^>]*role="separator"/); assert.match(html, /id="split-panes"[^>]*role="separator"/);
+  assert.ok(app.includes("dragSeparator($('#split-stage')") && app.includes("dragSeparator($('#split-panes')"));
+});

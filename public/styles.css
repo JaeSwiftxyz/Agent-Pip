@@ -20,8 +20,11 @@
     .stage{display:flex;justify-content:center;gap:8px}.room-wrap{width:100%}#desktop{display:none;aspect-ratio:8/5;border:1px solid #51464a;border-radius:7px;background:#000}
     /* On Pip's own computer: the room and his screen are both 8:5, so side by side each is 40% of the height, and the column stays as wide in every view. */
     .own .app{max-width:none}.own .workspace{max-width:calc(max(100dvh,600px)*1.28 + 52px)}.own .room-caption{display:none}
-    .own [data-view=pip] .room-wrap{width:min(100%,max(100dvh,600px)*.96)}.own [data-view=desktop] .room-wrap{display:none}
-    .own [data-view=both] .room-wrap,.own [data-view=both] #desktop{display:block;width:calc(50% - 4px)}.own [data-view=desktop] #desktop{display:block;width:min(100%,max(40dvh,100dvh - 490px,240px)*1.6)}
+    .own .stage{align-items:center;justify-content:center;gap:0;height:var(--stage-h,300px);min-height:0}
+    .own .room-wrap{display:block;height:100%;width:auto;aspect-ratio:8/5;flex:none}.own #desktop{display:block;height:100%;width:auto;aspect-ratio:8/5;flex:none}
+    .own [data-view=pip] .room-wrap{display:block;width:auto;height:100%}.own [data-view=desktop] .room-wrap{display:none}
+    .own [data-view=both] .room-wrap{display:block;height:calc(var(--stage-h,300px) * var(--web-h,1));width:auto}.own [data-view=both] #desktop{display:block;height:calc(var(--stage-h,300px) * var(--desk-h,1));width:auto}
+    .own .conversation{border-top:0}
     .own [data-view=both] .weather{display:none}
     #views{display:flex;align-items:center;gap:10px}#full-screen{border:0;padding:4px;background:transparent;color:var(--muted);font-size:11px}#full-screen:hover{color:var(--cream)}[data-view=pip] #full-screen{display:none}
     .room-bottom{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 14px}
@@ -76,3 +79,11 @@
     #settings-error{margin:10px 0 0;color:var(--red)}#settings-error:empty{display:none}
 
     #settings-dialog .field label{display:block}#settings-dialog .field label small{display:block;margin-top:2px;font-size:11px;color:var(--muted)}
+
+    .splitter{display:none;position:relative;flex:none;touch-action:none;user-select:none;-webkit-user-select:none;outline:0}
+    .own .split-v{display:block;height:14px;margin:-2px 0;cursor:row-resize}
+    .own [data-view=both] .split-h{display:flex;align-items:center;justify-content:center;width:14px;height:100%;cursor:col-resize}
+    .splitter::after{content:"";display:block;border-radius:3px;background:#51474a;transition:background .12s}
+    .split-v::after{width:46px;height:4px;margin:5px auto}.split-h::after{width:4px;height:46px}
+    .splitter:hover::after,.splitter:focus-visible::after,.splitter.dragging::after{background:var(--peach)}
+    .no-motion .splitter::after{transition:none}

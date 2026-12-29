@@ -548,10 +548,58 @@
     if (field.hidden) { field.value = ''; refreshSessions().catch(report); } else field.focus();
   });
   $('#session-search').addEventListener('input', () => refreshSessions().catch(report));
+  let layout = { stage: null, share: 0.5 };
+  try { const saved = JSON.parse(localStorage.getItem('pip-layout') || '{}'); if (Number.isFinite(saved.share)) layout.share = window.pipLayout.clamp(saved.share, 0.3, 0.7); if (Number.isFinite(saved.stage)) layout.stage = saved.stage; } catch {}
+  function saveLayout() { try { localStorage.setItem('pip-layout', JSON.stringify(layout)); } catch {} }
+  /** How tall the picture above the chat may be, so both panes fit across and the chat keeps room to talk in. */
+  function stageBounds() {
+    const ws = document.querySelector('.workspace'), css = getComputedStyle(ws), both = ws.dataset.view === 'both';
+    const width = ws.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - (both ? 14 : 0);
+    const maxByWidth = Math.floor(width / (both ? 3.2 : 1.6));
+    const extras = ['.room-bottom', '.activity', '.conversation-head', '.composer'].reduce((sum, selector) => sum + (document.querySelector(selector)?.offsetHeight || 0), 0);
+    const maxByHeight = Math.floor(ws.clientHeight - extras - 220);
+    return { min: 100, max: Math.max(100, Math.min(maxByWidth, maxByHeight)) };
+  }
+  function applyLayout() {
+    if (!document.body.classList.contains('own')) return;
+    const ws = document.querySelector('.workspace'), bounds = stageBounds();
+    const height = window.pipLayout.dragStage(layout.stage ?? bounds.max, 0, bounds), panes = window.pipLayout.paneHeights(layout.share);
+    ws.style.setProperty('--stage-h', `${height}px`);
+    ws.style.setProperty('--web-h', String(panes.web));
+    ws.style.setProperty('--desk-h', String(panes.desk));
+  }
+  function dragSeparator(handle, onMove) {
+    handle.addEventListener('pointerdown', event => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      event.preventDefault(); handle.focus(); try { handle.setPointerCapture(event.pointerId); } catch {} handle.classList.add('dragging');
+      const startX = event.clientX, startY = event.clientY;
+      const move = next => onMove(next.clientX - startX, next.clientY - startY);
+      const done = next => {
+        handle.classList.remove('dragging');
+        handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', done); handle.removeEventListener('pointercancel', done);
+        try { handle.releasePointerCapture(next.pointerId); } catch {}
+      };
+      handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', done); handle.addEventListener('pointercancel', done);
+    });
+  }
+  const currentStage = () => { const raw = parseFloat(getComputedStyle(document.querySelector('.workspace')).getPropertyValue('--stage-h')); return Number.isFinite(raw) && raw > 0 ? raw : stageBounds().max; };
+  dragSeparator($('#split-stage'), (_dx, dy) => { layout.stage = window.pipLayout.dragStage(currentStage(), dy, stageBounds()); saveLayout(); applyLayout(); });
+  dragSeparator($('#split-panes'), (dx, _dy) => { layout.share = window.pipLayout.dragShare(layout.share, dx, currentStage()); saveLayout(); applyLayout(); });
+  $('#split-stage').addEventListener('dblclick', () => { layout.stage = null; saveLayout(); applyLayout(); });
+  $('#split-panes').addEventListener('dblclick', () => { layout.share = 0.5; saveLayout(); applyLayout(); });
+  $('#split-stage').addEventListener('keydown', event => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown' && event.key !== 'Home') return;
+    event.preventDefault(); layout.stage = event.key === 'Home' ? null : window.pipLayout.dragStage(currentStage(), event.key === 'ArrowDown' ? 16 : -16, stageBounds()); saveLayout(); applyLayout();
+  });
+  $('#split-panes').addEventListener('keydown', event => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home') return;
+    event.preventDefault(); layout.share = event.key === 'Home' ? 0.5 : window.pipLayout.clamp(layout.share + (event.key === 'ArrowLeft' ? 0.02 : -0.02), 0.3, 0.7); saveLayout(); applyLayout();
+  });
+  addEventListener('resize', () => applyLayout());
   function showView(view) {
     $('.workspace').dataset.view = view; localStorage.setItem('pip-view', view);
     document.querySelectorAll('[data-show]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.show === view)));
-    window.pipRoom.setView(view);
+    window.pipRoom.setView(view); applyLayout();
     // Loaded when first wanted, then kept, so switching back is instant. pc/nginx.conf serves it beside this page.
     if (view !== 'pip' && !$('#desktop').src) $('#desktop').src = '../desktop/';
   }
