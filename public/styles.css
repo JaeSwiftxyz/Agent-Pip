@@ -83,7 +83,9 @@
     .splitter{display:none;position:relative;flex:none;touch-action:none;user-select:none;-webkit-user-select:none;outline:0}
     .own .split-v{display:block;height:14px;margin:-2px 0;cursor:row-resize}
     .own [data-view=both] .split-h{display:flex;align-items:center;justify-content:center;width:14px;height:100%;cursor:col-resize}
-    .splitter::after{content:"";display:block;border-radius:3px;background:#51474a;transition:background .12s}
-    .split-v::after{width:46px;height:4px;margin:5px auto}.split-h::after{width:4px;height:46px}
+    .split-v::before{content:"";position:absolute;left:12px;right:12px;top:6px;height:1px;background:var(--line)}
+    .own [data-view=both] .split-h::before{content:"";position:absolute;top:12px;bottom:12px;left:6px;width:1px;background:var(--line)}
+    .splitter::after{content:"";display:block;border-radius:3px;background:#7a6a74;transition:background .12s;z-index:1}
+    .split-v::after{width:52px;height:5px;margin:4px auto}.split-h::after{width:5px;height:52px}
     .splitter:hover::after,.splitter:focus-visible::after,.splitter.dragging::after{background:var(--peach)}
     .no-motion .splitter::after{transition:none}

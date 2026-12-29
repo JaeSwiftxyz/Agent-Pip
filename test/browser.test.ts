@@ -59,6 +59,14 @@ test('Pip has somewhere to be for everything the engine says he is doing, in bot
   for (let t = 0; t < 7_200_000; t += 1000) { next(start + t); all.add(pose); if (t < 89_000) early.add(pose); }
   assert.ok(!early.has('asleep')); assert.deepEqual([...all].sort(), ['asleep', 'read', 'tea', 'watch']);
   window.pipRoom.setAction('tea'); next(performance.now()); assert.equal(pose, 'work'); assert.match(node('#scene-state').textContent, /thinking/);
+  // A click makes him look up happily, two clicks make him wave, and afterwards he goes back to what he was doing.
+  window.pipRoom.boop(false); next(performance.now()); assert.equal(pose, 'passed'); assert.match(node('#scene-state').textContent, /hello/);
+  window.pipRoom.boop(true); next(performance.now()); assert.equal(pose, 'wave');
+  next(performance.now() + 10_000); assert.equal(pose, 'work');
+  window.pipRoom.setAction('idle'); next(performance.now()); assert.equal(pose, 'watch');
+  window.pipRoom.boop(false); next(performance.now()); assert.equal(pose, 'passed');
+  next(performance.now() + 10_000); assert.ok(['watch', 'tea', 'read'].includes(pose));
+
 });
 
 test('streamed text eases towards its target and never jumps past or behind backwards', async () => {

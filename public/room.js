@@ -5,7 +5,7 @@
   ctx.imageSmoothingEnabled = false;
   const $ = s => document.querySelector(s);
   const byClock = () => { const hour = new Date().getHours(); return hour >= 7 && hour < 19 ? 'day' : 'night'; };
-  let action = 'idle', asking = false, webcam = false, since = 0, pastime = 'watch', pastimeUntil = 0, time, toastTimer;
+  let action = 'idle', asking = false, webcam = false, since = 0, pastime = 'watch', pastimeUntil = 0, boopUntil = 0, boopWave = false, boopText = '', time, toastTimer;
   const actor = {x:261, y:266, facing:1, travel:0, path:[], arrived:true, since:0, jump:null};
   const C = {wall:'#3b3037',wall2:'#41343a',floor:'#493832',floorLine:'#5a4034',wood:'#76513d',woodHi:'#93694a',woodDark:'#51382f',ink:'#27242e',cream:'#efd0a0',fox:'#cc8059',foxHi:'#e7a06b',foxDark:'#94523f',cream2:'#f2dbb2',green:'#72895c',greenHi:'#9dae72',blue:'#73909a',red:'#b76d60',gold:'#d9ab64'};
   const p = (x,y,w,h,c) => {ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h)};
@@ -77,7 +77,7 @@
   const sprites=new Image();sprites.src='pip.png';
   function drawCat(t){
     if(!sprites.complete||!sprites.naturalWidth)return;
-    const beat=ms=>Math.floor(t/ms),pose=actor.jump?'jump':!actor.arrived?'walk':asking?'wave':states[action].pose||action;
+    const beat=ms=>Math.floor(t/ms),pose=boopUntil>t&&actor.arrived&&!asking?(boopWave?'wave':'cheer'):actor.jump?'jump':!actor.arrived?'walk':asking?'wave':states[action].pose||action;
     const seat=sitting[pose],hop=pose==='cheer'&&t-actor.since<3000&&beat(200)%2;
     let column={idle:beat(1400)%2,walk:Math.floor(actor.travel/4)%8,jump:0,build:[0,1,1,2,3,3][beat(130)%6],test:[1,0,2,0,1,2,0,0][beat(120)%8],wave:beat(240)%14<6?beat(240)%2:0}[pose]??beat(1500)%2;
     if(seat?.frames&&t%4300<150)column+=seat.frames;
@@ -105,6 +105,7 @@
     speak();
   }
   function speak(){
+    if(boopUntil>performance.now()){$('#speech').textContent=boopText;$('#speech').hidden=false;$('#scene-state').textContent=webcam?'saying hello':'being fussed over';stillDrawn=false;return;}
     // At his desk he does not walk anywhere.
     const state=webcam?action==='idle'?pastimes[pastime]:{...states[action],...atDesk[action]}:states[action];
     $('#speech').textContent=!webcam&&!actor.arrived?'On my way…':asking?'Is this all right?':state.speech||'';
@@ -127,6 +128,7 @@
       else if(dist<=step){actor.x=dest.x;actor.y=dest.y;actor.path.shift();if(!actor.path.length)arrive()}
       else{actor.x+=dx/dist*step;actor.y+=dy/dist*step;actor.travel+=step}
     }
+    if(boopUntil&&t>=boopUntil){boopUntil=0;speak();}
     if(webcam){
       if(action==='idle'&&t>pastimeUntil){
         const others=['watch','tea','read',...(t-since>90_000?['asleep']:[])].filter(name=>name!==pastime);
@@ -134,7 +136,7 @@
       }
       // His paws are empty while he works. He is pleased or sorry for a moment, then carries on.
       const doing=action==='idle'?pastime:['passed','failed'].includes(action)&&t-since<4000?action:'work';
-      window.pipWebcam.draw(ctx,t,{pose:asking?'wave':doing,since,night:time==='night'});
+      window.pipWebcam.draw(ctx,t,{pose:boopUntil>t?boopWave?'wave':'passed':asking?'wave':doing,since,night:time==='night'});
       const speech=$('#speech'),scale=canvas.offsetWidth/canvas.width;
       speech.style.left=`${Math.round(canvas.offsetLeft+128*scale)}px`;speech.style.top=`${Math.round(canvas.offsetTop+(doing==='asleep'&&!asking?46:28)*scale)}px`;
       return requestAnimationFrame(draw);
@@ -186,6 +188,21 @@
     setAsking(on){if(asking!==on){asking=on;speak();}},
     toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').classList.add('show');toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),2500)}
   };
+  // A boop makes him look up happily; two clicks and he waves. It also wakes him from a nap.
+  function boop(wave){
+    boopUntil=performance.now()+(wave?6000:4200);boopWave=!!wave;
+    const lines=wave?['Hello!','Hi there!','Lovely to see you!','Miaow!']:['Mrow!','Oh, hello!','Purr…','Hey!','Careful, I’m working.'];
+    if(!wave&&webcam&&action==='idle'&&pastime==='asleep')lines.push('Mmm, five more minutes.');
+    boopText=lines[Math.floor(Math.random()*lines.length)];
+    if(webcam&&action==='idle'){pastime='watch';pastimeUntil=boopUntil+3000;}
+    actor.since=performance.now();speak();
+  }
+  canvas.addEventListener('click',event=>{
+    const sx=canvas.width/canvas.clientWidth,sy=canvas.height/canvas.clientHeight,x=event.offsetX*sx,y=event.offsetY*sy;
+    if(webcam){const dx=(x-128)/70,dy=(y-78)/62;if(dx*dx+dy*dy<1)boop(event.detail>=2);}
+    else if(Math.abs(x-actor.x)<40&&y>actor.y-62&&y<actor.y+8)boop(event.detail>=2);
+  });
+  window.pipRoom.boop=boop;
   window.pipRoom.setAnimations=on=>{animations=!!on};
   function setTime(next){
     time=next;$('#weather').textContent=time==='night'?'rainy evening':'soft daylight';
