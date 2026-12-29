@@ -89,3 +89,31 @@
     .split-v::after{width:52px;height:5px;margin:4px auto}.split-h::after{width:5px;height:52px}
     .splitter:hover::after,.splitter:focus-visible::after,.splitter.dragging::after{background:var(--peach)}
     .no-motion .splitter::after{transition:none}
+
+    .focus-toggle{display:flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--muted);font-size:12px;cursor:pointer}.focus-toggle:hover,.focus-toggle:focus-visible{border-color:var(--line);background:#242531;color:var(--cream);outline:0}.focus-toggle[aria-pressed=true]{color:var(--peach);border-color:#6b574b}
+    .focus-toggle svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.5}
+    .rail-footer{margin-top:auto;padding-top:10px}.rail-footer .rail-button{width:auto}
+    body.focus .session-rail{display:none}
+    body.focus .app{position:relative;padding-top:42px}
+    body.focus .rail-tabs{position:absolute;top:0;left:0;right:0;height:42px;display:flex;align-items:center;gap:6px;padding:6px 12px;border-bottom:1px solid var(--line);background:#1d1e27;overflow-x:auto}
+    .rail-tabs .tab-button{flex:none;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px 12px;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--muted);font-size:12px;cursor:pointer}
+    .rail-tabs .tab-button.active{border-color:var(--line);background:var(--raised);color:var(--cream)}
+    .rail-tabs .tab-button:hover{color:var(--cream);background:#242531}
+    .rail-tabs .tab-action{flex:none;padding:4px 10px;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--muted);font-size:12px;cursor:pointer}.rail-tabs .tab-action:hover{color:var(--cream);background:#242531}
+    body.focus .app-body{display:block;position:relative;overflow:hidden}body.focus .workspace{height:100%;max-width:none;width:100%;padding:8px 16px}
+    body.focus .stage{flex:1;min-height:0;height:auto;align-items:center;overflow:hidden}
+    body.focus .left{flex:1;min-height:0;overflow:hidden}
+    body.focus .conversation{position:absolute;top:42px;right:0;bottom:0;width:var(--focus-chat-w,380px);min-width:0;border-left:1px solid var(--line);border-top:0;padding:10px 14px 12px;background:var(--night);z-index:4}
+    body.focus .workspace{padding-right:calc(var(--focus-chat-w,380px) + 16px)}
+    body.focus .split-focus{display:flex;align-items:center;justify-content:center;position:absolute;right:var(--focus-chat-w,380px);top:0;bottom:0;width:12px;cursor:col-resize;z-index:5}
+    body.focus .split-stage{display:none}
+    body.focus .split-focus::after{width:5px;height:52px;background:#7a6a74;border-radius:3px}
+    body.focus .split-focus::before{content:"";position:absolute;top:12px;bottom:12px;left:5px;width:1px;background:var(--line)}
+    body.focus .split-focus:hover::after,body.focus .split-focus:focus-visible::after,body.focus .split-focus.dragging::after{background:var(--peach)}
+    .split-focus{display:none}
+    body.focus .stage .split-h{height:100%}
+    body.focus .messages{max-height:none}
+    body.focus .room-bottom{flex-wrap:nowrap}
+    body.focus .conversation-head{flex-wrap:wrap;gap:6px}
+    body.focus .composer-bottom{flex-wrap:wrap}
+    @media(max-width:760px){body.focus .conversation{width:var(--focus-chat-w,280px)}body.focus .workspace{padding-right:calc(var(--focus-chat-w,280px) + 16px)}body.focus .split-focus{right:var(--focus-chat-w,280px)}}

@@ -1,6 +1,6 @@
 (() => {
   const $ = selector => document.querySelector(selector);
-  let current = null, lastEvent = 0, busy = false, rendered = '', defaultRoot = null, live = {}, polling = false, config = null, attached = [], mode = 'build', commands = [];
+  let current = null, lastEvent = 0, busy = false, rendered = '', defaultRoot = null, live = {}, polling = false, config = null, attached = [], mode = 'build', commands = [], focusOn = false;
   const FACTORY_SETTINGS = { sendOnEnter: true, composerHints: true, thinking: 'collapsed', toolCalls: 'collapsed', submitScroll: 'bottom', animations: true, fontSize: 'normal', notifications: true, sound: false, defaultMode: 'build', autoEdits: false, maxSteps: 0, compactionAuto: true, compactionBuffer: 15, instructions: '', permissions: [] };
   let settings = structuredClone(FACTORY_SETTINGS), toggles = new Map(), wasAsking = false;
   const folderName = root => root.split('/').filter(Boolean).at(-1) || root;
@@ -21,6 +21,7 @@
     return node;
   }
   function renderSessions(sessions) {
+    currentSessions = sessions;
     const list = $('.session-list'); list.replaceChildren();
     for (const session of sessions) {
       const button = element('button', `session${session.id === current?.id ? ' active' : ''}`);
@@ -287,6 +288,7 @@
     $('.project-name').textContent = projectLabel(session.root); $('.project-name').title = session.root;
     document.title = `${session.title} · Agent Pip`;
     document.querySelectorAll('.session').forEach(button => button.classList.toggle('active', button.dataset.id === session.id));
+    if (focusOn) renderTabs(currentSessions);
   }
   async function openSession(id) {
     try {
@@ -548,12 +550,51 @@
     if (field.hidden) { field.value = ''; refreshSessions().catch(report); } else field.focus();
   });
   $('#session-search').addEventListener('input', () => refreshSessions().catch(report));
-  let layout = { stage: null, share: 0.5 };
+  let layout = { stage: null, share: 0.5, focusChat: 0 };
+  function focusChatWidth() {
+    const free = document.querySelector('.workspace').clientWidth;
+    return Math.round(Math.min(Math.max(layout.focusChat || (innerWidth <= 760 ? 280 : 380), 230, Math.max(230, Math.min(free * 0.5, 600))), Math.max(230, Math.min(free * 0.5, 600))));
+  }
+  function applyFocusWidth() { document.body.style.setProperty('--focus-chat-w', `${focusChatWidth()}px`); }
+  function renderTabs(sessions) {
+    const tabs = $('.rail-tabs'); if (!focusOn || !tabs) return;
+    tabs.replaceChildren(...sessions.slice(0, 6).map(session => {
+      const button = element('button', `tab-button${session.id === current?.id ? ' active' : ''}`); button.type = 'button'; button.textContent = session.title; button.title = session.title;
+      button.addEventListener('click', () => openSession(session.id)); return button;
+    }));
+    for (const [label, onClick] of [['+ New', openPicker], ['Search', () => { const field = $('#session-search'); field.hidden = !field.hidden; if (field.hidden) { field.value = ''; refreshSessions().catch(report); } else field.focus(); }], ['Home', () => scrollTo({ top: 0, behavior: 'smooth' })], ['Settings', () => $('#settings').click()], ['Normal view', () => setFocus(false)]]) {
+      const button = element('button', 'tab-action', label); button.type = 'button'; button.addEventListener('click', onClick); tabs.append(button);
+    }
+    const strip = $('#session-search'); if (strip.parentElement !== tabs) tabs.append(strip);
+  }
+  function setFocus(on) {
+    focusOn = on;
+    document.body.classList.toggle('focus', on);
+    if (on && !$('.rail-tabs')) { const tabs = element('div', 'rail-tabs'); document.querySelector('.app').prepend(tabs); }
+    if (!on) $('.session-rail .rail-nav').append($('#session-search'));
+    document.querySelector('#focus-view').setAttribute('aria-pressed', String(on));
+    localStorage.setItem('pip-focus', on ? '1' : '0');
+    renderTabs(currentSessions || []); applyFocusWidth(); applyLayout(); if (current) refreshSessions().catch(report);
+  }
+  let currentSessions = [];
+  dragSeparator($('#split-focus'), (dx, _dy) => { layout.focusChat = focusChatWidth() - dx; saveLayout(); applyFocusWidth(); });
+  $('#split-focus').addEventListener('dblclick', () => { layout.focusChat = 0; saveLayout(); applyFocusWidth(); });
+  $('#split-focus').addEventListener('keydown', event => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home') return;
+    event.preventDefault(); layout.focusChat = event.key === 'Home' ? 0 : focusChatWidth() + (event.key === 'ArrowRight' ? 16 : -16); saveLayout(); applyFocusWidth();
+  });
+  $('#focus-view').addEventListener('click', () => setFocus(!focusOn));
+  layout = { stage: null, share: 0.5, focusChat: 0 };
   try { const saved = JSON.parse(localStorage.getItem('pip-layout') || '{}'); if (Number.isFinite(saved.share)) layout.share = window.pipLayout.clamp(saved.share, 0.3, 0.7); if (Number.isFinite(saved.stage)) layout.stage = saved.stage; } catch {}
   function saveLayout() { try { localStorage.setItem('pip-layout', JSON.stringify(layout)); } catch {} }
   /** How tall the picture above the chat may be, so both panes fit across and the chat keeps room to talk in. */
   function stageBounds() {
     const ws = document.querySelector('.workspace'), css = getComputedStyle(ws), both = ws.dataset.view === 'both';
+    if (focusOn) {
+      const both = document.querySelector('.workspace').dataset.view === 'both';
+      const available = document.querySelector('.workspace').clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - (both ? 14 : 0);
+      return { min: 100, max: Math.max(100, Math.floor(available / (both ? 3.2 : 1.6))) };
+    }
     const width = ws.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - (both ? 14 : 0);
     const maxByWidth = Math.floor(width / (both ? 3.2 : 1.6));
     const extras = ['.room-bottom', '.activity', '.conversation-head', '.composer'].reduce((sum, selector) => sum + (document.querySelector(selector)?.offsetHeight || 0), 0);
@@ -595,7 +636,7 @@
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home') return;
     event.preventDefault(); layout.share = event.key === 'Home' ? 0.5 : window.pipLayout.clamp(layout.share + (event.key === 'ArrowLeft' ? 0.02 : -0.02), 0.3, 0.7); saveLayout(); applyLayout();
   });
-  addEventListener('resize', () => applyLayout());
+  addEventListener('resize', () => { applyLayout(); if (focusOn) applyFocusWidth(); });
   function showView(view) {
     $('.workspace').dataset.view = view; localStorage.setItem('pip-view', view);
     document.querySelectorAll('[data-show]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.show === view)));
@@ -757,7 +798,7 @@
     try {
       await showProvider();
       setMode(settings.defaultMode);
-      if (config.ownComputer) { document.body.classList.add('own'); $('#views').hidden = false; showView(localStorage.getItem('pip-view') || (innerWidth > 650 ? 'both' : 'pip')); }
+      if (config.ownComputer) { document.body.classList.add('own'); $('#views').hidden = false; showView(localStorage.getItem('pip-view') || (innerWidth > 650 ? 'both' : 'pip')); $('#focus-view').hidden = false; if (localStorage.getItem('pip-focus') === '1') setFocus(true); }
       if (location.search === '?pc') { history.replaceState(null, '', location.pathname + location.hash); $('#pc-dialog').showModal(); }
       else if (!config.configured) { if (config.canSaveKey) openKey(); else window.pipRoom.toast('Set VENICE_API_KEY where you start Agent Pip.'); }
       const sessions = await api('api/sessions'); renderSessions(sessions);
