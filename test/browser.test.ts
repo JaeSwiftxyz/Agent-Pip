@@ -79,6 +79,12 @@ test('streamed text eases towards its target and never jumps past or behind back
   assert.ok(advance(100, 50, 16) <= 50); assert.equal(advance(10, 0, 16), 0); assert.equal(advance(10, Number.NaN, 16), 0);
 });
 
+test('the focus tab strip is hidden again in normal view', async () => {
+  const styles = await read('styles.css');
+  const normal = styles.match(/(?:^|\})\s*\.rail-tabs\{([^}]*)\}/)?.[1] || '';
+  assert.match(normal, /display\s*:\s*none/);
+});
+
 test('the drag lines resize the picture, the chat and the two panes within bounds', async () => {
   const window: any = {}; new Function('window', await read('layout.js'))(window);
   const { dragStage, dragShare, paneHeights, clamp } = window.pipLayout;

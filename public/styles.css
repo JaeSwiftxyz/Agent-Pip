@@ -95,6 +95,7 @@
     .rail-footer{margin-top:auto;padding-top:10px}.rail-footer .rail-button{width:auto}
     body.focus .session-rail{display:none}
     body.focus .app{position:relative;padding-top:42px}
+    .rail-tabs{display:none}
     body.focus .rail-tabs{position:absolute;top:0;left:0;right:0;height:42px;display:flex;align-items:center;gap:6px;padding:6px 12px;border-bottom:1px solid var(--line);background:#1d1e27;overflow-x:auto}
     .rail-tabs .tab-button{flex:none;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px 12px;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--muted);font-size:12px;cursor:pointer}
     .rail-tabs .tab-button.active{border-color:var(--line);background:var(--raised);color:var(--cream)}
