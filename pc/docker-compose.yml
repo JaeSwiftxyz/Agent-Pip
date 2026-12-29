@@ -18,6 +18,8 @@ services:
       - SELKIES_MANUAL_HEIGHT=800
       - SELKIES_SCALING_DPI=96
     shm_size: 1gb
+    # 8 GiB of memory, and up to 2 GiB of swap beyond that; the host wants a swap file to back it.
+    memswap_limit: 10240M
     restart: unless-stopped
     ports:
       - "127.0.0.1:7420:3001"
@@ -29,6 +31,6 @@ services:
     deploy:
       resources:
         limits:
-          memory: 3200M
+          memory: 8192M
 volumes:
   pip-home:

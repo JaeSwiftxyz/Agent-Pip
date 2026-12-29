@@ -9,7 +9,7 @@ This gives Pip a Linux desktop of his own on a server, with the chat and his scr
 
 ## What you need
 
-- A Linux server with about 4 GB of memory and 15 GB of free disk. This was tried on Ubuntu 24.04 on an x86-64 server; other systems should work but have not been tried.
+- A Linux server with about 12 GB of memory (the container is capped at 8 GB, so other software on the server needs the rest) and 20 GB of free disk. Adding a swap file on the server keeps things alive when memory runs short. This was tried on Ubuntu 24.04 on an x86-64 server; other systems should work but have not been tried.
 - A web address you can point at it, such as `pip.example.com`, with ports 80 and 443 open.
 - A [Venice](https://venice.ai) API key.
 
