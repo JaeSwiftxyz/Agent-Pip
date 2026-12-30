@@ -14,7 +14,7 @@
     </nav>
     <div class="rail-label">Recent workshops</div>
     <div class="session-list"></div>
-    <div class="rail-footer"><button class="rail-button" type="button" id="skills"><svg viewBox="0 0 16 16"><path d="M8 4C6.5 2.8 4.5 2.5 2 2.5v10c2.5 0 4.5.3 6 1.5 1.5-1.2 3.5-1.5 6-1.5v-10c-2.5 0-4.5.3-6 1.5zm0 0v10"/></svg><span class="rail-text">Skills</span></button><button class="rail-button" type="button" id="settings"><svg viewBox="0 0 16 16"><path d="M2 4h6M11 4h3M2 8h2M7 8h7M2 12h8M13 12h1"/><circle cx="9.5" cy="4" r="1.5"/><circle cx="5.5" cy="8" r="1.5"/><circle cx="11.5" cy="12" r="1.5"/></svg><span class="rail-text">Settings</span></button></div>
+    <div class="rail-footer"><button class="rail-button" type="button" id="skills"><svg viewBox="0 0 16 16"><path d="M8 4C6.5 2.8 4.5 2.5 2 2.5v10c2.5 0 4.5.3 6 1.5 1.5-1.2 3.5-1.5 6-1.5v-10c-2.5 0-4.5.3-6 1.5zm0 0v10"/></svg><span class="rail-text">Skills</span></button><button class="rail-button" type="button" id="hooks"><svg viewBox="0 0 16 16"><path d="M11 2v8a3.5 3.5 0 0 1-7 0V8.5m0 0L2 10.5m2-2 2 2"/><circle cx="11" cy="2.5" r="1"/></svg><span class="rail-text">Hooks</span></button><button class="rail-button" type="button" id="settings"><svg viewBox="0 0 16 16"><path d="M2 4h6M11 4h3M2 8h2M7 8h7M2 12h8M13 12h1"/><circle cx="9.5" cy="4" r="1.5"/><circle cx="5.5" cy="8" r="1.5"/><circle cx="11.5" cy="12" r="1.5"/></svg><span class="rail-text">Settings</span></button></div>
   </aside>
   <div class="workspace" data-view="pip">
     <section class="left" aria-label="Your companion's workshop">
@@ -100,10 +100,27 @@
 <dialog id="skills-dialog" aria-labelledby="skills-title">
   <div class="dialog-head"><h2 id="skills-title">Skills</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
   <p>Instructions Pip can load when a job calls for them. He follows the ones you switch on, so read a skill first if you didn’t write it.</p>
+  <details id="add-skill"><summary>Add skill…</summary>
+    <form class="field" id="add-skill-form"><label for="skill-source">A folder on the computer Pip is using, or a GitHub link</label><div><input id="skill-source" required autocomplete="off" spellcheck="false" placeholder="https://github.com/someone/skills"><button class="send" id="skill-folder" type="button" hidden>Choose folder…</button><button class="send" id="skill-look">Look</button></div></form>
+    <p id="add-skill-status" role="status"></p>
+    <div id="offer-list"></div>
+  </details>
   <div class="field"><div><input id="skill-search" type="search" aria-label="Search skills" placeholder="Search skills…" autocomplete="off" spellcheck="false"></div></div>
   <p id="skills-cost" role="status"></p>
   <p id="skills-error" role="alert"></p>
   <div id="skills-list"></div>
+</dialog>
+<dialog id="hooks-dialog" aria-labelledby="hooks-title">
+  <div class="dialog-head"><h2 id="hooks-title">Hooks</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
+  <p>Commands that run by themselves, in the project’s folder, without asking. Only add ones you would run yourself. If one uses a script in the project, Pip may be able to change that script.</p>
+  <div id="hooks-list"></div>
+  <form id="hook-form">
+    <h3>Add a hook</h3>
+    <label class="setting-row" for="hook-event"><span>When</span><select id="hook-event"></select></label>
+    <label class="setting-row" for="hook-tools" id="hook-tools-row"><span>For</span><select id="hook-tools"></select></label>
+    <div class="field"><label for="hook-command">Command<small id="hook-about"></small></label><div><input id="hook-command" required maxlength="2000" autocomplete="off" spellcheck="false"><button class="send">Add</button></div></div>
+  </form>
+  <p id="hooks-error" role="alert"></p>
 </dialog>
 <dialog id="settings-dialog" aria-labelledby="settings-title">
   <div class="dialog-head"><h2 id="settings-title">Settings</h2><form method="dialog"><button class="rail-button">Close</button></form></div>

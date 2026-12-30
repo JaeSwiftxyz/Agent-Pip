@@ -4,6 +4,7 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { addSkill, isLink, lookUp, removeSkill } from './add-skill.ts';
 import { contextOf } from './context.ts';
 import { AgentEngine } from './engine.ts';
 import { loadInstructions } from './instructions.ts';
@@ -35,8 +36,8 @@ async function projectRoot(input: string) {
   if (!info.isDirectory()) throw new Error('That is a file. Choose a folder.');
   return path;
 }
-function chooseFolderOnMac(): Promise<string | null> {
-  const script = ['-e', 'tell me to activate', '-e', 'POSIX path of (choose folder with prompt "Choose a project for Pip")'];
+function chooseFolderOnMac(message: string): Promise<string | null> {
+  const script = ['-e', 'tell me to activate', '-e', `POSIX path of (choose folder with prompt "${message}")`];
   return new Promise((resolveChoice, reject) => execFile('/usr/bin/osascript', script, { timeout: 300_000 }, (error, stdout, stderr) => {
     if (!error) resolveChoice(stdout.replace(/\n$/, ''));
     else if (error.killed || stderr.includes('-128')) resolveChoice(null);
@@ -44,7 +45,7 @@ function chooseFolderOnMac(): Promise<string | null> {
   }));
 }
 
-export async function createServer(options: { store?: SessionStore; engine?: AgentEngine; port?: number; host?: string; ownComputer?: boolean; root?: string | null; chooseFolder?: () => Promise<string | null>; saveKey?: (key: string) => Promise<void>; savePc?: (details: any) => Promise<void>; models?: () => Promise<Model[]> } = {}) {
+export async function createServer(options: { store?: SessionStore; engine?: AgentEngine; port?: number; host?: string; ownComputer?: boolean; root?: string | null; chooseFolder?: (message: string) => Promise<string | null>; saveKey?: (key: string) => Promise<void>; savePc?: (details: any) => Promise<void>; models?: () => Promise<Model[]> } = {}) {
   const store = options.store || new SessionStore();
   const engine = options.engine || new AgentEngine(store);
   engine.ownComputer = Boolean(options.ownComputer);
@@ -108,6 +109,23 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         if (on && skill.problem) return json(response, 400, { error: skill.problem });
         await store.setSkill(skill.path, on); return json(response, 200, await list());
       }
+      const change = url.pathname.match(/^\/api\/skills\/(look|add|remove)$/)?.[1];
+      if (change && request.method === 'POST') {
+        const { source, commit, id, path } = await body(request);
+        if (change === 'remove') {
+          const skill = (await findSkills(null, store.directory, [])).find(skill => skill.path === path);
+          if (!skill) return json(response, 404, { error: 'That skill is no longer there. Close this and open it again.' });
+          await removeSkill(store, skill); return json(response, 200, { ok: true });
+        }
+        if (typeof source !== 'string' || !source.trim()) return json(response, 400, { error: 'Choose a folder, or paste a GitHub link.' });
+        const from = isLink(source) ? source : await projectRoot(source);
+        if (change === 'look') {
+          const found = await lookUp(from);
+          return json(response, 200, { ...found, skills: found.skills.map(({ files, ...skill }) => ({ ...skill, files: files.length })) });
+        }
+        if (typeof id !== 'string') return json(response, 400, { error: 'Choose one of the skills.' });
+        return json(response, 200, { name: await addSkill(store, from, id, { commit }) });
+      }
       if (url.pathname === '/api/states' && request.method === 'GET') return json(response, 200, engine.states());
       if (url.pathname === '/api/sessions' && request.method === 'GET') return json(response, 200, await store.list(url.searchParams.get('query') || ''));
       if (url.pathname === '/api/sessions' && request.method === 'POST') {
@@ -118,7 +136,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         if ((await store.settings()).autoEdits) await store.setAutoEdits(created.id, true);
         return json(response, 201, await describe(await store.get(created.id)));
       }
-      if (url.pathname === '/api/choose-folder' && request.method === 'POST') return json(response, 200, { root: await (options.chooseFolder || chooseFolderOnMac)() });
+      if (url.pathname === '/api/choose-folder' && request.method === 'POST') return json(response, 200, { root: await (options.chooseFolder || chooseFolderOnMac)((await body(request)).for === 'skill' ? 'Choose a skill for Pip' : 'Choose a project for Pip') });
       const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|compact|undo|disallow|withdraw|rename|auto-edits|commands|files|end-command|delete|stop|events|live))?$/);
       if (match) {
         const id = match[1], action = match[2];

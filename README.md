@@ -61,7 +61,7 @@ To have the desktop app open there, press **Pip’s PC** at the top of its windo
 ./bin/agent-pip run --session <id> "Continue here"
 ```
 
-`--approve-writes` and `--approve-commands` explicitly allow those actions. Without either flag, those approvals are **denied** in the one-shot CLI. Replies go to stdout; workshop activity and errors go to stderr. An interactive command line, MCP, hooks and providers other than Venice are not included.
+`--approve-writes` and `--approve-commands` explicitly allow those actions. Without either flag, those approvals are **denied** in the one-shot CLI. Replies go to stdout; workshop activity and errors go to stderr. An interactive command line, MCP and providers other than Venice are not included.
 
 ## In the chat
 
@@ -77,12 +77,28 @@ In **Plan**, Pip can read, list and search, in the project and on the web, but c
 
 A skill is a folder with a `SKILL.md`: instructions for one kind of work, in the format OpenCode and Claude Code use. **Skills** in the sidebar lists the ones on the computer Pip is using. They all start switched off. Pip sees the name and description of each one you switch on, and loads the rest when a job calls for it. **Use now** starts your message with a request for one.
 
+**Add skill** takes a folder or a link to a public GitHub repository, shows you what is in it, and copies the ones you choose into Pip's data folder. A GitHub link is held to the commit you were shown. **Remove** deletes that copy. To update one, remove it and add it again.
+
 He looks in `.agents/skills`, `.opencode/skills` and `.claude/skills` in the project, then in `skills` in his data folder, `~/.agents/skills`, `~/.config/opencode/skills` and `~/.claude/skills`.
 
 > [!CAUTION]
 > Pip follows the skills you switch on, and they stay on if their files change later. Read a skill before switching it on if you didn't write it. Scripts in a skill run as ordinary commands: he asks first on your computer, and never asks on his own.
 
 Skills written for tools Pip doesn't have may only partly work.
+
+## Hooks
+
+A hook is a command of yours that runs by itself: when a session starts, before or after a tool, or before a long conversation is compacted. **Hooks** in the sidebar lists them. It runs in the project's folder through the shell, for up to a minute, without your Venice key. Pip sees what it prints. If one that runs *before* a tool fails, the tool doesn't run.
+
+```sh
+npx prettier --write "$PIP_FILE"                    # after edits
+case "$PIP_FILE" in *.env) echo "Hands off"; exit 1;; esac   # before edits
+```
+
+`PIP_EVENT`, `PIP_PROJECT`, `PIP_TOOL`, `PIP_FILE` and `PIP_COMMAND` say what is happening, and the full details arrive as JSON on standard input.
+
+> [!CAUTION]
+> Hooks run without asking. If one runs a script or tool from the project, Pip can change what it does by editing the project. A hook before edits doesn't see files changed by a command.
 
 ## Web access
 

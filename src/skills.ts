@@ -1,17 +1,19 @@
 import { readdir, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import type { SessionStore } from './store.ts';
 import { inside, readText } from './tools.ts';
 
-/** `path` is the real SKILL.md and `folder` the real folder around it. `problem` says why a skill cannot be used. */
-export type Skill = { name: string; description: string; path: string; folder: string; where: 'project' | 'personal'; on: boolean; problem?: string };
+/** `path` is the real SKILL.md and `folder` the real folder around it. `added` ones are Pip's own copies. `problem` says why a skill cannot be used. */
+export type Skill = { name: string; description: string; path: string; folder: string; where: 'project' | 'personal'; on: boolean; added: boolean; problem?: string };
 
 const FRONT = /^---\n([^]*?)\n---(?:\n|$)/;
 const clean = (text: string) => text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
 
+export const NO_DESCRIPTION = 'Its SKILL.md has no description, so Pip could not tell when to use it.';
 /** The description, which may be plain, quoted, or folded over several indented lines. */
-function describe(text: string) {
+export const describe = (text: string) => readDescription(clean(text)).replace(/\s+/g, ' ').trim().slice(0, 1024);
+function readDescription(text: string) {
   const lines = (FRONT.exec(text)?.[1] || '').split('\n'), start = lines.findIndex(line => line.startsWith('description:'));
   if (start < 0) return '';
   const end = lines.findIndex((line, index) => index > start && /^\S/.test(line));
@@ -22,7 +24,7 @@ function describe(text: string) {
   return value;
 }
 
-async function findIn(place: string, where: Skill['where'], enabled: string[], within?: string): Promise<Skill[]> {
+async function findIn(place: string, where: Skill['where'], enabled: string[], within?: string, own?: string): Promise<Skill[]> {
   const names = (await readdir(place).catch(() => [])).filter(name => !name.startsWith('.'));
   return (await Promise.all(names.map(async name => {
     let folder: string, path: string;
@@ -30,10 +32,10 @@ async function findIn(place: string, where: Skill['where'], enabled: string[], w
     catch { return []; }
     // A project must not reach files elsewhere by linking to them, and a lone linked SKILL.md must not open up what surrounds the real file.
     if (!inside(folder, path) || (within && !inside(within, folder))) return [];
-    const skill: Skill = { name, description: '', path, folder, where, on: false };
+    const skill: Skill = { name, description: '', path, folder, where, on: false, added: dirname(folder) === own };
     try {
-      skill.description = describe(clean(await readText(path))).replace(/\s+/g, ' ').slice(0, 1024);
-      if (!skill.description) skill.problem = 'Its SKILL.md has no description, so Pip could not tell when to use it.';
+      skill.description = describe(await readText(path));
+      if (!skill.description) skill.problem = NO_DESCRIPTION;
     } catch (error) { skill.problem = error.message; }
     skill.on = !skill.problem && enabled.includes(path);
     return [skill];
@@ -46,8 +48,9 @@ export async function findSkills(root: string | null, dataFolder: string, enable
   // When Pip works in the home folder, the personal places are inside the project as well.
   const real = root && await realpath(root).catch(() => null);
   const project = real && real !== await realpath(homedir()).catch(() => homedir()) ? ['.agents', '.opencode', '.claude'].map(name => join(real, name, 'skills')) : [];
+  const own = await realpath(join(dataFolder, 'skills')).catch(() => undefined);
   const group = async (places: string[], where: Skill['where'], within?: string) => {
-    const found = (await Promise.all(places.map(place => findIn(place, where, enabled, within)))).flat();
+    const found = (await Promise.all(places.map(place => findIn(place, where, enabled, within, own)))).flat();
     return found.filter((skill, index) => found.findIndex(other => other.name === skill.name) === index).sort((a, b) => a.name.localeCompare(b.name));
   };
   return [...await group(project, 'project', real || undefined), ...await group(personal, 'personal')];

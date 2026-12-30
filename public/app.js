@@ -175,6 +175,7 @@
     box.append(controls); return box;
   }
   function statusText(session) {
+    if (live.hook) return `Running your hook: ${live.hook}`;
     if (live.compacting) return `Compacting the conversation… · ${live.seconds}s`;
     const last = session.events.findLast(e => ['permission', 'approval', 'tool', 'message'].includes(e.type));
     if (last?.type === 'permission') return 'Waiting for your answer';
@@ -566,7 +567,7 @@
       const button = element('button', `tab-button${session.id === current?.id ? ' active' : ''}`); button.type = 'button'; button.textContent = session.title; button.title = session.title;
       button.addEventListener('click', () => openSession(session.id)); return button;
     }));
-    for (const [label, onClick] of [['+ New', openPicker], ['Search', () => { const field = $('#session-search'); field.hidden = !field.hidden; if (field.hidden) { field.value = ''; refreshSessions().catch(report); } else field.focus(); }], ['Home', () => scrollTo({ top: 0, behavior: 'smooth' })], ['Skills', () => $('#skills').click()], ['Settings', () => $('#settings').click()], ['Normal view', () => setFocus(false)]]) {
+    for (const [label, onClick] of [['+ New', openPicker], ['Search', () => { const field = $('#session-search'); field.hidden = !field.hidden; if (field.hidden) { field.value = ''; refreshSessions().catch(report); } else field.focus(); }], ['Home', () => scrollTo({ top: 0, behavior: 'smooth' })], ['Skills', () => $('#skills').click()], ['Hooks', () => $('#hooks').click()], ['Settings', () => $('#settings').click()], ['Normal view', () => setFocus(false)]]) {
       const button = element('button', 'tab-action', label); button.type = 'button'; button.addEventListener('click', onClick); strip.before(button);
     }
   }
@@ -736,8 +737,8 @@
   function saveSettingsPatch(patch) {
     $('#settings-status').textContent = 'Saving…'; $('#settings-error').textContent = '';
     saveChain = saveChain.then(() => api('api/settings', { method: 'POST', body: JSON.stringify(patch) })).then(saved => {
-      settings = saved; applySettings(); fillSettingsValues(); renderPermRules(); $('#settings-status').textContent = 'Saved';
-    }).catch(error => { $('#settings-error').textContent = error.message; fillSettingsValues(); renderPermRules(); });
+      settings = saved; applySettings(); fillSettingsValues(); renderPermRules(); renderHooks(); $('#settings-status').textContent = 'Saved';
+    }).catch(error => { $('#settings-error').textContent = $('#hooks-error').textContent = error.message; fillSettingsValues(); renderPermRules(); renderHooks(); });
     return saveChain;
   }
   function fillSettingsValues() {
@@ -784,7 +785,15 @@
       catch (error) { box.checked = skill.on; $('#skills-error').textContent = error.message; }
       finally { box.disabled = false; }
     });
-    controls.append(view, use); row.append(head, controls); return row;
+    controls.append(view, use);
+    if (skill.added) {
+      const remove = element('button', 'rail-button', 'Remove'); remove.type = 'button'; controls.append(remove);
+      remove.addEventListener('click', async () => {
+        if (remove.textContent === 'Remove') { remove.textContent = 'Yes, remove it'; return; }
+        try { await api('api/skills/remove', { method: 'POST', body: JSON.stringify({ path: skill.path }) }); await loadSkills(); } catch (error) { $('#skills-error').textContent = error.message; }
+      });
+    }
+    row.append(head, controls); return row;
   }
   function renderSkills() {
     const words = $('#skill-search').value.toLowerCase().split(/\s+/), found = skills.filter(skill => words.every(word => `${skill.name} ${skill.description}`.toLowerCase().includes(word)));
@@ -794,9 +803,61 @@
     if (!found.length) $('#skills-list').append(element('p', '', skills.length ? 'No skills match.' : 'No skills found. Put a folder with a SKILL.md in ~/.agents/skills on the computer Pip is using, or in .agents/skills in the project.'));
     renderSkillsCost();
   }
+  async function loadSkills() { skills = await api(`api/skills?${skillsQuery()}`); renderSkills(); }
+  const clearOffers = () => { $('#offer-list').replaceChildren(); $('#add-skill-status').textContent = ''; };
   $('#skills').addEventListener('click', async () => {
-    $('#skills-error').textContent = ''; $('#skill-search').value = '';
-    try { skills = await api(`api/skills?${skillsQuery()}`); renderSkills(); $('#skills-dialog').showModal(); } catch (error) { report(error); }
+    $('#skills-error').textContent = ''; $('#skill-search').value = ''; $('#skill-source').value = ''; $('#add-skill').open = false; clearOffers(); $('#skill-folder').hidden = !config?.canChooseFolder;
+    try { await loadSkills(); $('#skills-dialog').showModal(); } catch (error) { report(error); }
+  });
+  function offerRow(offer, source, commit) {
+    const row = element('div', 'skill-row'), about = element('div', 'offer-about', offer.name), controls = element('div', 'skill-controls'), view = element('details'), add = element('button', 'send', 'Add'); add.type = 'button';
+    about.append(element('small', '', offer.problem || offer.description), element('small', '', `${offer.files} file${offer.files === 1 ? '' : 's'}, ${Math.max(1, Math.round(offer.size / 1000)).toLocaleString()} kB`));
+    view.append(element('summary', '', 'View'), element('pre', '', offer.text)); controls.append(view); if (!offer.problem) controls.append(add);
+    add.addEventListener('click', async () => {
+      add.disabled = true; add.textContent = 'Adding…'; $('#add-skill-status').textContent = '';
+      try { const { name } = await api('api/skills/add', { method: 'POST', body: JSON.stringify({ source, commit, id: offer.id }) }); add.textContent = 'Added'; await loadSkills(); $('#add-skill-status').textContent = `Added ${name}. It is switched off until you turn it on below.`; }
+      catch (error) { add.disabled = false; add.textContent = 'Add'; $('#add-skill-status').textContent = error.message; }
+    });
+    row.append(about, controls); return row;
+  }
+  $('#add-skill-form').addEventListener('submit', async event => {
+    event.preventDefault(); clearOffers();
+    const source = $('#skill-source').value.trim(); $('#skill-look').disabled = true; $('#add-skill-status').textContent = 'Looking…';
+    try {
+      const found = await api('api/skills/look', { method: 'POST', body: JSON.stringify({ source }) });
+      $('#offer-list').replaceChildren(...found.skills.map(offer => offerRow(offer, source, found.commit)));
+      $('#add-skill-status').textContent = `Found ${found.skills.length} skill${found.skills.length === 1 ? '' : 's'}. Read one before you add it.`;
+    } catch (error) { $('#add-skill-status').textContent = error.message; }
+    finally { $('#skill-look').disabled = false; }
+  });
+  $('#skill-folder').addEventListener('click', async () => {
+    try { const { root } = await api('api/choose-folder', { method: 'POST', body: JSON.stringify({ for: 'skill' }) }); if (root) { $('#skill-source').value = root; $('#add-skill-form').requestSubmit(); } }
+    catch (error) { $('#add-skill-status').textContent = error.message; }
+  });
+  const hookEvents = { 'after-tool': ['After a tool', 'Pip sees what it prints. For example: npx prettier --write "$PIP_FILE"'], 'before-tool': ['Before a tool', 'If it fails, the tool does not run. $PIP_FILE and $PIP_COMMAND say what Pip is about to change or run.'], 'session-start': ['When a session starts', 'Pip sees what it prints. For example: git status --short'], 'before-compaction': ['Before compacting', 'What it prints is added to the request for a summary.'] };
+  const hookTools = { edits: 'Edits', commands: 'Commands', any: 'Any tool' }, isToolHook = event => event.endsWith('-tool');
+  const options = names => Object.entries(names).map(([value, name]) => { const option = element('option', '', name); option.value = value; return option; });
+  $('#hook-event').append(...options(Object.fromEntries(Object.entries(hookEvents).map(([event, [name]]) => [event, name])))); $('#hook-tools').append(...options(hookTools));
+  function showHookEvent() { const event = $('#hook-event').value; $('#hook-tools-row').hidden = !isToolHook(event); $('#hook-about').textContent = hookEvents[event][1]; }
+  $('#hook-event').addEventListener('change', showHookEvent); showHookEvent();
+  const saveHooks = hooks => { $('#hooks-error').textContent = ''; return saveSettingsPatch({ hooks }); };
+  function renderHooks() {
+    const hooks = settings.hooks || [];
+    $('#hooks-list').replaceChildren(...hooks.map((hook, index) => {
+      const row = element('div', 'skill-row'), head = element('label', 'setting-row'), about = element('span', '', hookEvents[hook.event][0] + (isToolHook(hook.event) ? ` · ${hookTools[hook.tools]}` : '')), box = element('input'), controls = element('div', 'skill-controls'), remove = element('button', 'rail-button', 'Remove');
+      box.type = 'checkbox'; box.checked = hook.on; box.setAttribute('aria-label', `On: ${hook.command}`); remove.type = 'button';
+      box.addEventListener('change', () => saveHooks(hooks.map((other, at) => at === index ? { ...other, on: box.checked } : other)));
+      remove.addEventListener('click', () => saveHooks(hooks.filter((_, at) => at !== index)));
+      head.append(about, box); controls.append(element('code', '', hook.command), remove); row.append(head, controls); return row;
+    }));
+    if (!hooks.length) $('#hooks-list').append(element('p', '', 'No hooks yet.'));
+  }
+  $('#hooks').addEventListener('click', () => { $('#hooks-error').textContent = ''; renderHooks(); $('#hooks-dialog').showModal(); });
+  $('#hook-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const command = $('#hook-command').value.trim(), moment = $('#hook-event').value; if (!command) return;
+    await saveHooks([...(settings.hooks || []), { event: moment, tools: isToolHook(moment) ? $('#hook-tools').value : 'any', command, on: true }]);
+    if (!$('#hooks-error').textContent) $('#hook-command').value = '';
   });
   $('#skill-search').addEventListener('input', renderSkills);
   $('#settings').addEventListener('click', () => { fillSettingsValues(); renderPermRules(); $('#settings-error').textContent = ''; $('#settings-status').textContent = ''; $('#settings-dialog').showModal(); });

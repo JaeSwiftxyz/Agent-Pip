@@ -88,8 +88,8 @@ function usePathFromShell() {
   });
   child.stdin.end();
 }
-async function chooseFolder() {
-  const { canceled, filePaths } = await dialog.showOpenDialog(window, { message: 'Choose a project for Pip', properties: ['openDirectory', 'createDirectory'] });
+async function chooseFolder(message) {
+  const { canceled, filePaths } = await dialog.showOpenDialog(window, { message, properties: ['openDirectory', 'createDirectory'] });
   return canceled ? null : filePaths[0];
 }
 const openOutside = url => { if (/^https?:/.test(url)) void shell.openExternal(url); };

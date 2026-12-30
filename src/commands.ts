@@ -2,11 +2,13 @@ import { spawn } from 'node:child_process';
 import { setTimeout as pause } from 'node:timers/promises';
 import { stripVTControlCharacters } from 'node:util';
 
-/** Starts a command in its own process group, without Agent Pip's keys. `ended` gives the exit code, or null if there was none. */
-export function launch(argv: string[], root: string, onOutput: (text: string) => void) {
+/** Starts a command in its own process group, without Agent Pip's keys. `input` is written to its standard input. `ended` gives the exit code, or null if there was none. */
+export function launch(argv: string[], root: string, onOutput: (text: string) => void, options: { env?: Record<string, string>; input?: string } = {}) {
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (/^(VENICE_|.*(?:API_KEY|TOKEN|SECRET|PASSWORD|KEY|PAT|CREDENTIAL))/i.test(key) && !/^(PATH|XDG_|HOME|USER|SHELL|TERM)/i.test(key)) delete env[key];
-  const child = spawn(argv[0], argv.slice(1), { cwd: root, env, shell: false, detached: true });
+  const child = spawn(argv[0], argv.slice(1), { cwd: root, env: { ...env, ...options.env }, shell: false, detached: true });
+  // It may well end without reading it all.
+  child.stdin.on('error', () => {}); if (options.input !== undefined) child.stdin.end(options.input);
   const terminate = () => {
     if (!child.pid) return;
     try { process.kill(-child.pid, 'SIGTERM'); } catch {}

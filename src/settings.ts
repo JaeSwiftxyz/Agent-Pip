@@ -1,3 +1,5 @@
+import { HOOK_EVENTS, HOOK_TOOLS, type Hook } from './hooks.ts';
+
 export type PermissionRule = { pattern: string; effect: 'allow' | 'ask' | 'deny' };
 export type Settings = {
   sendOnEnter: boolean; composerHints: boolean;
@@ -6,7 +8,7 @@ export type Settings = {
   notifications: boolean; sound: boolean;
   defaultMode: 'build' | 'plan'; autoEdits: boolean;
   maxSteps: number; compactionAuto: boolean; compactionBuffer: number;
-  instructions: string; permissions: PermissionRule[];
+  instructions: string; permissions: PermissionRule[]; hooks: Hook[];
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -17,10 +19,10 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultMode: 'build', autoEdits: false,
   // Like OpenCode: no step limit unless one is set. A set limit ends with a text wrap-up on the last step.
   maxSteps: 0, compactionAuto: true, compactionBuffer: 15,
-  instructions: '', permissions: [],
+  instructions: '', permissions: [], hooks: [],
 };
 
-const oneOf = (value: unknown, options: string[]) => typeof value === 'string' && options.includes(value);
+const oneOf = (value: unknown, options: readonly string[]) => typeof value === 'string' && options.includes(value);
 
 /** Merges a change over existing settings, refusing anything that is the wrong shape or size. */
 export function cleanSettings(input: any, base: Settings = DEFAULT_SETTINGS): Settings {
@@ -46,6 +48,12 @@ export function cleanSettings(input: any, base: Settings = DEFAULT_SETTINGS): Se
       next.permissions = value.map((rule: any) => {
         if (!rule || typeof rule.pattern !== 'string' || !rule.pattern.trim() || rule.pattern.length > 300 || !oneOf(rule.effect, ['allow', 'ask', 'deny'])) throw new Error('Each permission rule needs a pattern of 1 to 300 characters and an effect of allow, ask or deny.');
         return { pattern: rule.pattern.trim(), effect: rule.effect };
+      });
+    } else if (key === 'hooks') {
+      if (!Array.isArray(value) || value.length > 50) throw new Error('hooks takes at most 50.');
+      next.hooks = value.map((hook: any) => {
+        if (!hook || !oneOf(hook.event, HOOK_EVENTS) || !oneOf(hook.tools, HOOK_TOOLS) || typeof hook.command !== 'string' || !hook.command.trim() || hook.command.length > 2000 || typeof hook.on !== 'boolean') throw new Error('Each hook needs a moment to run at, the tools it is for, a command of 1 to 2,000 characters, and to be on or off.');
+        return { event: hook.event, tools: hook.tools, command: hook.command.trim(), on: hook.on };
       });
     } else {
       const choices: Record<string, string[]> = { thinking: ['collapsed', 'expanded', 'hidden'], toolCalls: ['collapsed', 'expanded'], submitScroll: ['bottom', 'keep'], fontSize: ['small', 'normal', 'large'], defaultMode: ['build', 'plan'] };
