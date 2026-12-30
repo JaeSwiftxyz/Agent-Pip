@@ -2,8 +2,6 @@
 
 Pip can use the `SKILL.md` folders people already have for OpenCode, Claude Code and other agents. This is the first step of an extension layer; hooks, MCP and a marketplace follow, each with its own design.
 
-Points marked were filled in while writing this and have not been discussed.
-
 ## Approaches
 
 - **Pip chooses (picked).** He sees the names and descriptions of enabled skills and loads one with a tool. Works with existing skills. Costs a little with every message, and he can miss one.
