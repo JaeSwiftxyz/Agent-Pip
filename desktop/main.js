@@ -94,7 +94,7 @@ async function chooseFolder(message) {
 }
 const openOutside = url => { if (/^https?:/.test(url)) void shell.openExternal(url); };
 
-const headlines = { write: 'Pip wants to edit a file', command: 'Pip wants to run a command', page: 'Pip wants to open a web page', finished: 'Pip has finished', paused: 'Pip has paused', failed: 'Pip hit a problem' };
+const headlines = { write: 'Pip wants to edit a file', command: 'Pip wants to run a command', page: 'Pip wants to open a web page', mcp: 'Pip wants to use an MCP tool', finished: 'Pip has finished', paused: 'Pip has paused', failed: 'Pip hit a problem' };
 const notices = new Map();
 function clearNotices() { for (const notice of notices.values()) notice.close(); notices.clear(); }
 function showWindow(sessionId) {

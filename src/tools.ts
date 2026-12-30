@@ -5,12 +5,13 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { Message, ToolCall } from './types.ts';
 import { BackgroundCommands, launch } from './commands.ts';
 import { createDiff } from './diff.ts';
+import type { McpTool } from './mcp.ts';
 import { askWeb } from './venice.ts';
 
-export type Permission = 'write' | 'command' | 'page';
+export type Permission = 'write' | 'command' | 'page' | 'mcp';
 export type PreparedTool = {
   call: ToolCall; name: string; args: any; root: string;
-  approval: Permission | null; diff?: string; path?: string; before?: string; content?: string; created?: boolean; mode?: number;
+  approval: Permission | null; diff?: string; path?: string; before?: string; content?: string; created?: boolean; mode?: number; mcp?: McpTool;
 };
 export type ToolResult = { content: string; activity: 'read' | 'build' | 'test' };
 

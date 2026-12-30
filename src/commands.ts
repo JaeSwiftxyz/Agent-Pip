@@ -3,7 +3,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { stripVTControlCharacters } from 'node:util';
 
 /** Starts a command in its own process group, without Agent Pip's keys. `input` is written to its standard input. `ended` gives the exit code, or null if there was none. */
-export function launch(argv: string[], root: string, onOutput: (text: string) => void, options: { env?: Record<string, string>; input?: string } = {}) {
+export function launch(argv: string[], root: string, onOutput: (text: string, isError: boolean) => void, options: { env?: Record<string, string>; input?: string } = {}) {
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (/^(VENICE_|.*(?:API_KEY|TOKEN|SECRET|PASSWORD|KEY|PAT|CREDENTIAL))/i.test(key) && !/^(PATH|XDG_|HOME|USER|SHELL|TERM)/i.test(key)) delete env[key];
   const child = spawn(argv[0], argv.slice(1), { cwd: root, env: { ...env, ...options.env }, shell: false, detached: true });
@@ -15,12 +15,13 @@ export function launch(argv: string[], root: string, onOutput: (text: string) =>
     // Not unref'd: a quitting server must live long enough to finish this.
     setTimeout(() => { try { process.kill(-child.pid!, 'SIGKILL'); } catch {} }, 500);
   };
-  child.stdout.on('data', data => onOutput(data.toString())); child.stderr.on('data', data => onOutput(data.toString()));
+  // Decoded as a stream, or a character split between two chunks would be lost.
+  child.stdout.setEncoding('utf8').on('data', text => onOutput(text, false)); child.stderr.setEncoding('utf8').on('data', text => onOutput(text, true));
   const ended = new Promise<number | null>(resolve => {
-    child.on('error', error => { onOutput(`\n${error.message}`); resolve(null); });
+    child.on('error', error => { onOutput(`\n${error.message}`, true); resolve(null); });
     child.on('exit', code => { child.stdout.destroy(); child.stderr.destroy(); resolve(code); });
   });
-  return { terminate, ended };
+  return { terminate, ended, stdin: child.stdin };
 }
 
 type Command = { id: number; argv: string[]; since: number; output: string; unread: string; status: string | null; terminate: () => void; ended: Promise<void> };

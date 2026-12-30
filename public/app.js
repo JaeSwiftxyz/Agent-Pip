@@ -104,9 +104,10 @@
   function callSummary(call) {
     try {
       const args = JSON.parse(call.function.arguments);
-      return Array.isArray(args.argv) ? `${commandText(args.argv)}${args.background ? ' (in the background)' : ''}` : args.actions || args.action ? (args.actions || [args]).map(actionText).join(', ') : args.id ? `Command ${args.id}` : [args.query, args.path, args.file, args.name, args.url].filter(Boolean).join(' in ');
+      return call.function.name.startsWith('mcp__') ? JSON.stringify(args, null, 1).replace(/\n\s*/g, ' ') : Array.isArray(args.argv) ? `${commandText(args.argv)}${args.background ? ' (in the background)' : ''}` : args.actions || args.action ? (args.actions || [args]).map(actionText).join(', ') : args.id ? `Command ${args.id}` : [args.query, args.path, args.file, args.name, args.url].filter(Boolean).join(' in ');
     } catch { return call.function.arguments; }
   }
+  const toolName = name => name.startsWith('mcp__') ? name.slice(5).replace('__', ': ') : name;
   /** A line that opens to show the rest. Whatever you choose for it wins over the default until you close or reopen it. */
   function foldedView(id, title, defaultOpen, ...content) {
     const box = element('details', 'tool-call thinking'), key = `${current.id} ${id}`;
@@ -134,13 +135,13 @@
     const meta = element('div', 'message-meta');
     meta.append(element('strong', '', message.role === 'user' ? 'You' : message.role === 'tool' ? 'Workshop' : 'Pip'));
     if (message.mode === 'plan') meta.append(element('span', '', 'Plan'));
-    if (message.role === 'tool') meta.append(element('span', '', message.name || 'Tool result'));
+    if (message.role === 'tool') meta.append(element('span', '', toolName(message.name || 'Tool result')));
     article.append(meta, ...(event.text && settings.thinking !== 'hidden' ? [foldedView(event.id, 'Thinking', settings.thinking === 'expanded', element('pre', '', event.text))] : []));
     if (message.content) article.append(message.role === 'assistant' ? markdownView(message.content) : element('p', '', message.content));
     // His own screenshots are for him; his desktop is right there to watch.
     if (message.images && message.role === 'user') article.append(imagesView(message.images));
     (message.tool_calls || []).forEach((call, index) => {
-      const summary = callSummary(call), tool = foldedView(`${event.id} ${index}`, [call.function.name, summary].filter(Boolean).join(' · '), settings.toolCalls === 'expanded', ...(summary ? [element('pre', '', summary)] : []));
+      const summary = callSummary(call), tool = foldedView(`${event.id} ${index}`, [toolName(call.function.name), summary].filter(Boolean).join(' · '), settings.toolCalls === 'expanded', ...(summary ? [element('pre', '', summary)] : []));
       calls.set(call.id, tool); article.append(tool);
     });
     return article;
@@ -160,12 +161,12 @@
   function approvalView(event) {
     const data = event.data;
     const box = element('div', 'tool-call approval');
-    box.append(element('div', 'tool-call-head', `Approve ${{ write: 'file edit', command: data.args.background ? 'command, to keep running in the background' : 'command', page: 'opening this web page' }[data.kind]}?`));
-    box.append(data.kind === 'write' ? diffView(data.diff) : element('pre', '', data.args.url || commandText(data.args.argv)));
+    box.append(element('div', 'tool-call-head', `Approve ${{ write: 'file edit', command: data.args.background ? 'command, to keep running in the background' : 'command', page: 'opening this web page', mcp: `using ${data.mcp?.tool} from ${data.mcp?.server}` }[data.kind]}?`));
+    box.append(data.kind === 'write' ? diffView(data.diff) : element('pre', '', data.mcp ? JSON.stringify(data.args, null, 2) : data.args.url || commandText(data.args.argv)));
     const controls = element('div', 'approval-controls');
-    for (const [label, answer] of [['Allow', { allow: true }], ...(data.kind === 'page' ? [] : [[data.kind === 'write' ? 'Allow all edits' : 'Always allow', { allow: true, always: true }]]), ['Deny', { allow: false }]]) {
+    for (const [label, answer] of [['Allow', { allow: true }], ...(data.kind === 'page' ? [] : [[data.mcp ? 'Always allow this tool' : data.kind === 'write' ? 'Allow all edits' : 'Always allow', { allow: true, always: true }]]), ['Deny', { allow: false }]]) {
       const button = element('button', 'rail-button', label); button.type = 'button';
-      if (answer.always) button.title = data.kind === 'write' ? 'Write this and every later edit in this session without asking. Commands still ask.' : `Run exactly this command in ${folderName(current.root)} without asking from now on`;
+      if (answer.always) button.title = data.mcp ? 'Use this tool for anything, in every project, without asking from now on. You can change it under MCP.' : data.kind === 'write' ? 'Write this and every later edit in this session without asking. Commands still ask.' : `Run exactly this command in ${folderName(current.root)} without asking from now on`;
       button.addEventListener('click', async () => {
         const buttons = [...controls.children]; buttons.forEach(b => { b.disabled = true; });
         try { await api(`api/approvals/${data.id}`, { method: 'POST', body: JSON.stringify(answer) }); await loadEvents(); }
@@ -177,13 +178,15 @@
   }
   function statusText(session) {
     if (live.hook) return `Running your hook: ${live.hook}`;
+    if (live.starting) return 'Getting your MCP servers ready…';
     if (live.compacting) return `Compacting the conversation… · ${live.seconds}s`;
     const last = session.events.findLast(e => ['permission', 'approval', 'tool', 'message'].includes(e.type));
     if (last?.type === 'permission') return 'Waiting for your answer';
     const request = last?.type === 'approval' && last.data.allow && (session.events.find(e => e.type === 'permission' && e.data.id === last.data.id) || last);
     if (request && request.data.kind === 'command') return `Running ${commandText(request.data.args.argv)} · ${Math.max(0, Math.round((Date.now() - Date.parse(last.createdAt)) / 1000))}s`;
+    if (request && request.data.mcp) return `Using ${request.data.mcp.tool} from ${request.data.mcp.server} · ${Math.max(0, Math.round((Date.now() - Date.parse(last.createdAt)) / 1000))}s`;
     const waited = live.seconds ? ` · ${live.seconds}s` : '';
-    if (live.tool) return `Preparing ${live.tool.name}…${waited}`;
+    if (live.tool) return `Preparing ${toolName(live.tool.name)}…${waited}`;
     if (live.text) return `Writing a reply…${waited}`;
     if (live.reasoning) return `Thinking…${waited}`;
     return `Waiting for Venice…${waited}`;
@@ -218,7 +221,7 @@
     const list = $('#messages'), follow = atEnd(list);
     // The arguments arrive as unfinished JSON, so this is a readable preview rather than a parsed value.
     const preview = live.tool?.arguments.replaceAll('\\n', '\n').replaceAll('\\"', '"');
-    if (live.tool) liveParts.tool.head.textContent = `Preparing ${live.tool.name}`;
+    if (live.tool) liveParts.tool.head.textContent = `Preparing ${toolName(live.tool.name)}`;
     for (const name of ['reasoning', 'tool', 'output']) {
       const text = { reasoning: live.reasoning, tool: preview, output: live.output }[name], { part, body } = liveParts[name];
       part.hidden = !text || (name === 'reasoning' && settings.thinking === 'hidden');
@@ -568,7 +571,7 @@
       const button = element('button', `tab-button${session.id === current?.id ? ' active' : ''}`); button.type = 'button'; button.textContent = session.title; button.title = session.title;
       button.addEventListener('click', () => openSession(session.id)); return button;
     }));
-    for (const [label, onClick] of [['+ New', openPicker], ['Search', () => { const field = $('#session-search'); field.hidden = !field.hidden; if (field.hidden) { field.value = ''; refreshSessions().catch(report); } else field.focus(); }], ['Home', () => scrollTo({ top: 0, behavior: 'smooth' })], ['Skills', () => $('#skills').click()], ['Hooks', () => $('#hooks').click()], ['Settings', () => $('#settings').click()], ['Normal view', () => setFocus(false)]]) {
+    for (const [label, onClick] of [['+ New', openPicker], ['Search', () => { const field = $('#session-search'); field.hidden = !field.hidden; if (field.hidden) { field.value = ''; refreshSessions().catch(report); } else field.focus(); }], ['Home', () => scrollTo({ top: 0, behavior: 'smooth' })], ['Skills', () => $('#skills').click()], ['Hooks', () => $('#hooks').click()], ['MCP', () => $('#mcp').click()], ['Settings', () => $('#settings').click()], ['Normal view', () => setFocus(false)]]) {
       const button = element('button', 'tab-action', label); button.type = 'button'; button.addEventListener('click', onClick); strip.before(button);
     }
   }
@@ -860,6 +863,54 @@
     await saveHooks([...(settings.hooks || []), { event: moment, tools: isToolHook(moment) ? $('#hook-tools').value : 'any', command, on: true }]);
     if (!$('#hooks-error').textContent) $('#hook-command').value = '';
   });
+  let servers = [], shownServers = '';
+  const openServers = new Set(), serverStates = { off: 'Off', starting: 'Starting…', ready: 'Running', failed: 'Couldn’t start', stopped: 'Not running' };
+  const showServers = latest => { servers = latest; renderServers(); };
+  async function changeServer(body, control) {
+    $('#mcp-error').textContent = ''; if (control) control.disabled = true;
+    try { showServers(await api('api/mcp', { method: 'POST', body: JSON.stringify(body) })); return true; }
+    catch (error) { $('#mcp-error').textContent = error.message; shownServers = ''; renderServers(); return false; }
+  }
+  function toolRow(server, tool) {
+    const row = element('label', 'setting-row'), about = element('span', '', tool.name), choice = element('select');
+    // On his own computer he never asks, so there are only two choices.
+    choice.append(...options(config.ownComputer ? { ask: 'On', off: 'Off' } : { ask: 'Ask', allow: 'Allow', off: 'Off' })); choice.value = config.ownComputer && tool.rule === 'allow' ? 'ask' : tool.rule;
+    choice.addEventListener('change', () => changeServer({ action: 'tool', name: server.name, tool: tool.name, rule: choice.value }, choice));
+    about.append(element('small', '', tool.description)); row.append(about, choice); return row;
+  }
+  function serverRow(server) {
+    const row = element('div', 'skill-row'), head = element('label', 'setting-row'), about = element('span', '', `${server.name} · ${serverStates[server.status]}`), box = element('input'), controls = element('div', 'skill-controls'), remove = element('button', 'rail-button', 'Remove');
+    about.append(element('small', 'skill-folder', server.command)); if (server.env.length) about.append(element('small', '', `Keys: ${server.env.join(', ')}`));
+    box.type = 'checkbox'; box.checked = server.on; box.addEventListener('change', () => changeServer({ action: 'set', name: server.name, on: box.checked }, box)); head.append(about, box);
+    if (server.tools.length) {
+      const tools = element('details'), off = server.tools.filter(tool => tool.rule === 'off').length; tools.open = openServers.has(server.name);
+      tools.addEventListener('toggle', () => openServers[tools.open ? 'add' : 'delete'](server.name));
+      tools.append(element('summary', '', `${server.tools.length} tool${server.tools.length === 1 ? '' : 's'}${off ? `, ${off} off` : ''}`), ...server.tools.map(tool => toolRow(server, tool))); controls.append(tools);
+    } else controls.append(element('span', 'spacer', server.status === 'ready' ? 'It offers no tools.' : ''));
+    if (server.status === 'failed') { const again = element('button', 'rail-button', 'Try again'); again.type = 'button'; again.addEventListener('click', () => changeServer({ action: 'start', name: server.name }, again)); controls.append(again); }
+    remove.type = 'button'; remove.addEventListener('click', () => { if (remove.textContent === 'Remove') remove.textContent = 'Yes, remove it'; else changeServer({ action: 'remove', name: server.name }, remove); });
+    controls.append(remove); row.append(head, ...(server.error ? [element('pre', 'mcp-error', server.error)] : []), controls); return row;
+  }
+  function renderServers() {
+    // Redrawing when nothing changed would close a list someone is choosing from.
+    const state = JSON.stringify(servers); if (state === shownServers) return; shownServers = state;
+    const tools = servers.flatMap(server => server.tools).filter(tool => tool.rule !== 'off'), tokens = Math.round(tools.reduce((sum, tool) => sum + tool.size, 0) / 4);
+    $('#mcp-cost').textContent = config?.model.chatOnly ? `${config.model.name} can only chat, so it can’t use tools.` : tools.length ? `${tools.length} tool${tools.length === 1 ? '' : 's'} ready, adding about ${tokens.toLocaleString()} tokens to each message in Build. Switch off any you don’t need.` : '';
+    $('#mcp-list').replaceChildren(...servers.map(serverRow)); if (!servers.length) $('#mcp-list').append(element('p', '', 'No servers yet.'));
+  }
+  const isServerJson = () => /^\s*(\{|"[^"]*"\s*:)/.test($('#mcp-command').value), showServerFields = () => { $('#mcp-more').hidden = isServerJson(); $('#mcp-name').required = !isServerJson(); };
+  $('#mcp-command').addEventListener('input', showServerFields);
+  $('#mcp').addEventListener('click', async () => {
+    $('#mcp-form').reset(); showServerFields(); $('#add-mcp').open = false; openServers.clear(); shownServers = '';
+    $('#mcp-asks').textContent = config?.ownComputer ? 'On his own computer he uses them without asking.' : 'Pip asks before using a tool until you set it to Allow.';
+    $('#mcp-dialog').showModal(); await changeServer({ action: 'start' });
+  });
+  $('#mcp-form').addEventListener('submit', async event => {
+    event.preventDefault(); const button = $('#mcp-form').querySelector('button'); button.disabled = true;
+    if (await changeServer({ action: 'add', name: $('#mcp-name').value, command: $('#mcp-command').value, env: $('#mcp-env').value })) { $('#mcp-form').reset(); showServerFields(); $('#add-mcp').open = false; }
+    button.disabled = false;
+  });
+  setInterval(() => { if ($('#mcp-dialog').open && servers.some(server => server.status === 'starting')) api('api/mcp').then(showServers).catch(() => {}); }, 700);
   $('#skill-search').addEventListener('input', renderSkills);
   $('#settings').addEventListener('click', () => { fillSettingsValues(); renderPermRules(); $('#settings-error').textContent = ''; $('#settings-status').textContent = ''; $('#settings-dialog').showModal(); });
   addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && event.key === ',') { event.preventDefault(); $('#settings').click(); } });

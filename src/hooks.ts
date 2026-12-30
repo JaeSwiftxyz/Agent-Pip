@@ -8,7 +8,7 @@ export type HookResult = { command: string; code: number | null; output: string 
 type About = { root: string; session: string; tool?: string; args?: any; file?: string; result?: string };
 
 const groups: Record<Hook['tools'], string[] | null> = { any: null, edits: ['write_file', 'edit_file'], commands: ['run_command'] };
-const shell = (command: string) => process.platform === 'win32' ? ['cmd', '/d', '/s', '/c', command] : ['/bin/sh', '-c', command];
+export const shell = (command: string) => process.platform === 'win32' ? ['cmd', '/d', '/s', '/c', command] : ['/bin/sh', '-c', command];
 
 /** Runs the hooks for one moment, in order. Before a tool, the first to fail is the last to run. */
 export async function runHooks(hooks: Hook[], event: Hook['event'], about: About, signal: AbortSignal, timeout = 60_000, onStart: (command: string) => void = () => {}): Promise<HookResult[]> {

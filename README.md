@@ -61,7 +61,7 @@ To have the desktop app open there, press **Pip’s PC** at the top of its windo
 ./bin/agent-pip run --session <id> "Continue here"
 ```
 
-`--approve-writes` and `--approve-commands` explicitly allow those actions. Without either flag, those approvals are **denied** in the one-shot CLI. Replies go to stdout; workshop activity and errors go to stderr. An interactive command line, MCP and providers other than Venice are not included.
+`--approve-writes` and `--approve-commands` explicitly allow those actions. Without either flag, those approvals are **denied** in the one-shot CLI. Replies go to stdout; workshop activity and errors go to stderr. MCP tools run there only if you set them to **Allow**. An interactive command line and providers other than Venice are not included.
 
 ## In the chat
 
@@ -99,6 +99,17 @@ case "$PIP_FILE" in *.env) echo "Hands off"; exit 1;; esac   # before edits
 
 > [!CAUTION]
 > Hooks run without asking. If one runs a script or tool from the project, Pip can change what it does by editing the project. A hook before edits doesn't see files changed by a command.
+
+## MCP servers
+
+An MCP server is a program that gives Pip extra tools, such as a database or an issue tracker. **MCP** in the sidebar lists yours. Add one by its command, or by pasting the JSON block its instructions give for other apps. It runs on the computer Pip is using, starts when he needs it and stops when you quit.
+
+Set each tool to **Ask**, **Allow** or **Off**. He asks before every use until you choose **Allow**, and asks again if the server changes what the tool says it does. MCP tools are not offered in Plan. On his own computer he never asks, but **Off** still holds. Every tool that is on makes each message a little longer, so switch off the ones you don't need.
+
+> [!CAUTION]
+> A server can do anything you can, whatever its tools are set to. Only add ones you trust. Keys you give it are kept in `mcp.json` in the data folder, which only your account can read, but they are not encrypted.
+
+Servers on other computers, and MCP resources and prompts, are not supported yet.
 
 ## Web access
 

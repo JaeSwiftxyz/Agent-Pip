@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { addSkill, isLink, lookUp, removeSkill } from './add-skill.ts';
 import { contextOf } from './context.ts';
 import { AgentEngine } from './engine.ts';
+import { isServerJson, readKeys, readServers } from './mcp.ts';
 import { loadInstructions } from './instructions.ts';
 import { findSkills, skillText } from './skills.ts';
 import { SessionStore } from './store.ts';
@@ -125,6 +126,23 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         }
         if (typeof id !== 'string') return json(response, 400, { error: 'Choose one of the skills.' });
         return json(response, 200, { name: await addSkill(store, from, id, { commit }) });
+      }
+      if (url.pathname === '/api/mcp' && request.method === 'GET') return json(response, 200, await engine.mcp.list());
+      if (url.pathname === '/api/mcp' && request.method === 'POST') {
+        const { action, name, command, env = '', on, tool, rule } = await body(request);
+        if (action === 'add') {
+          if (typeof command !== 'string' || typeof env !== 'string') return json(response, 400, { error: 'Type the command that starts the server, or paste its JSON.' });
+          await engine.mcp.add(isServerJson(command) ? readServers(command) : [{ name, command, env: readKeys(env) }]);
+        } else if (action === 'set') {
+          if (typeof on !== 'boolean') return json(response, 400, { error: 'On must be true or false.' });
+          await engine.mcp.setOn(name, on);
+        } else if (action === 'remove') await engine.mcp.remove(name);
+        else if (action === 'tool') await engine.mcp.setRule(name, tool, rule);
+        else if (action === 'start') await engine.mcp.retry(name);
+        else return json(response, 400, { error: 'There is nothing like that to do with an MCP server.' });
+        // Starting can take a while, so the page asks how it is going.
+        void engine.mcp.ready(new AbortController().signal).catch(() => {});
+        return json(response, 200, await engine.mcp.list());
       }
       if (url.pathname === '/api/states' && request.method === 'GET') return json(response, 200, engine.states());
       if (url.pathname === '/api/sessions' && request.method === 'GET') return json(response, 200, await store.list(url.searchParams.get('query') || ''));

@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
+import type { McpServer } from './mcp.ts';
 import type { Cost, Model, Session, SessionEvent } from './types.ts';
 import { DEFAULT_MODEL } from './venice.ts';
 import { cleanSettings, DEFAULT_SETTINGS, type Settings } from './settings.ts';
@@ -23,6 +24,7 @@ export class SessionStore {
   private allowing: Promise<void> = Promise.resolve();
   private savingSettings: Promise<unknown> = Promise.resolve();
   private savingSkills: Promise<void> = Promise.resolve();
+  private savingMcp: Promise<void> = Promise.resolve();
   constructor(directory = dataDirectory()) {
     this.directory = directory;
   }
@@ -109,6 +111,24 @@ export class SessionStore {
       await this.write(join(this.directory, 'skills.json'), JSON.stringify(on ? [...others, path] : others, null, 2));
     });
     this.savingSkills = change.catch(() => {});
+    return change;
+  }
+  /** The user's MCP servers. The file holds any keys they were given. */
+  async mcpServers(): Promise<McpServer[]> {
+    try { return JSON.parse(await readFile(join(this.directory, 'mcp.json'), 'utf8')); }
+    catch (error) {
+      if (error.code === 'ENOENT') return [];
+      // Unlike the other lists, treating it as empty would lose keys at the next change.
+      throw error instanceof SyntaxError ? new Error(`${join(this.directory, 'mcp.json')} has a mistake in it. Correct it, or delete it to start again.`) : error;
+    }
+  }
+  changeMcpServers(edit: (servers: McpServer[]) => void) {
+    const change = this.savingMcp.then(async () => {
+      const servers = await this.mcpServers(); edit(servers);
+      await mkdir(this.directory, { recursive: true, mode: 0o700 });
+      await this.write(join(this.directory, 'mcp.json'), JSON.stringify(servers, null, 2));
+    });
+    this.savingMcp = change.catch(() => {});
     return change;
   }
   readBackup(name: string) { return readFile(join(this.directory, 'backups', name), 'utf8'); }

@@ -14,7 +14,7 @@
     </nav>
     <div class="rail-label">Recent workshops</div>
     <div class="session-list"></div>
-    <div class="rail-footer"><button class="rail-button" type="button" id="skills"><svg viewBox="0 0 16 16"><path d="M8 4C6.5 2.8 4.5 2.5 2 2.5v10c2.5 0 4.5.3 6 1.5 1.5-1.2 3.5-1.5 6-1.5v-10c-2.5 0-4.5.3-6 1.5zm0 0v10"/></svg><span class="rail-text">Skills</span></button><button class="rail-button" type="button" id="hooks"><svg viewBox="0 0 16 16"><path d="M11 2v8a3.5 3.5 0 0 1-7 0V8.5m0 0L2 10.5m2-2 2 2"/><circle cx="11" cy="2.5" r="1"/></svg><span class="rail-text">Hooks</span></button><button class="rail-button" type="button" id="settings"><svg viewBox="0 0 16 16"><path d="M2 4h6M11 4h3M2 8h2M7 8h7M2 12h8M13 12h1"/><circle cx="9.5" cy="4" r="1.5"/><circle cx="5.5" cy="8" r="1.5"/><circle cx="11.5" cy="12" r="1.5"/></svg><span class="rail-text">Settings</span></button></div>
+    <div class="rail-footer"><button class="rail-button" type="button" id="skills"><svg viewBox="0 0 16 16"><path d="M8 4C6.5 2.8 4.5 2.5 2 2.5v10c2.5 0 4.5.3 6 1.5 1.5-1.2 3.5-1.5 6-1.5v-10c-2.5 0-4.5.3-6 1.5zm0 0v10"/></svg><span class="rail-text">Skills</span></button><button class="rail-button" type="button" id="hooks"><svg viewBox="0 0 16 16"><path d="M11 2v8a3.5 3.5 0 0 1-7 0V8.5m0 0L2 10.5m2-2 2 2"/><circle cx="11" cy="2.5" r="1"/></svg><span class="rail-text">Hooks</span></button><button class="rail-button" type="button" id="mcp"><svg viewBox="0 0 16 16"><path d="M5.5 2v3.5m5-3.5v3.5M3.5 5.5h9V8a4.5 4.5 0 0 1-9 0zM8 12.5V15"/></svg><span class="rail-text">MCP</span></button><button class="rail-button" type="button" id="settings"><svg viewBox="0 0 16 16"><path d="M2 4h6M11 4h3M2 8h2M7 8h7M2 12h8M13 12h1"/><circle cx="9.5" cy="4" r="1.5"/><circle cx="5.5" cy="8" r="1.5"/><circle cx="11.5" cy="12" r="1.5"/></svg><span class="rail-text">Settings</span></button></div>
   </aside>
   <div class="workspace" data-view="pip">
     <section class="left" aria-label="Your companion's workshop">
@@ -121,6 +121,18 @@
     <div class="field"><label for="hook-command">Command<small id="hook-about"></small></label><div><input id="hook-command" required maxlength="2000" autocomplete="off" spellcheck="false"><button class="send">Add</button></div></div>
   </form>
   <p id="hooks-error" role="alert"></p>
+</dialog>
+<dialog id="mcp-dialog" aria-labelledby="mcp-title">
+  <div class="dialog-head"><h2 id="mcp-title">MCP servers</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
+  <p>Programs that give Pip extra tools. They run on the computer he is using and can do anything you can, so only add ones you trust. <span id="mcp-asks"></span></p>
+  <details id="add-mcp"><summary>Add server…</summary>
+    <form class="field" id="mcp-form"><label for="mcp-command">Command, or the JSON from its instructions</label><div><textarea id="mcp-command" rows="3" required autocomplete="off" spellcheck="false" placeholder="npx -y @modelcontextprotocol/server-memory"></textarea></div>
+      <div id="mcp-more"><label for="mcp-name">Name</label><div><input id="mcp-name" maxlength="30" autocomplete="off" spellcheck="false" placeholder="memory"></div><label for="mcp-env">Keys it needs, if any<small>One on each line, as NAME=value.</small></label><div><textarea id="mcp-env" rows="2" autocomplete="off" spellcheck="false"></textarea></div></div>
+      <p>Adding a server starts it straight away. Keys are kept in Pip’s data folder and are not encrypted.</p><button class="send">Add and start</button></form>
+  </details>
+  <p id="mcp-cost" role="status"></p>
+  <p id="mcp-error" role="alert"></p>
+  <div id="mcp-list"></div>
 </dialog>
 <dialog id="settings-dialog" aria-labelledby="settings-title">
   <div class="dialog-head"><h2 id="settings-title">Settings</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
