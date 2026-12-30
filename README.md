@@ -61,7 +61,7 @@ To have the desktop app open there, press **Pip’s PC** at the top of its windo
 ./bin/agent-pip run --session <id> "Continue here"
 ```
 
-`--approve-writes` and `--approve-commands` explicitly allow those actions. Without either flag, those approvals are **denied** in the one-shot CLI. Replies go to stdout; workshop activity and errors go to stderr. An interactive command line, MCP, plugins and providers other than Venice are not included.
+`--approve-writes` and `--approve-commands` explicitly allow those actions. Without either flag, those approvals are **denied** in the one-shot CLI. Replies go to stdout; workshop activity and errors go to stderr. An interactive command line, MCP, hooks and providers other than Venice are not included.
 
 ## In the chat
 
@@ -72,6 +72,17 @@ Type `@` to point Pip at a file or folder in the project. The session list shows
 In **Plan**, Pip can read, list and search, in the project and on the web, but cannot edit files or run commands. In **Build** he can, with your approval. The buttons above the chat switch between them, and each session remembers which it used last.
 
 **Auto-accept edits**, above the chat, lets Pip edit files in that session without asking. Commands still ask, and so do edits inside `.git`. Every edit is still listed under **Changes**, with **Undo**. An edit can change what an always-allowed command such as `npm test` does, so using both lets Pip run code he wrote without asking.
+
+## Skills
+
+A skill is a folder with a `SKILL.md`: instructions for one kind of work, in the format OpenCode and Claude Code use. **Skills** in the sidebar lists the ones on the computer Pip is using. They all start switched off. Pip sees the name and description of each one you switch on, and loads the rest when a job calls for it. **Use now** starts your message with a request for one.
+
+He looks in `.agents/skills`, `.opencode/skills` and `.claude/skills` in the project, then in `skills` in his data folder, `~/.agents/skills`, `~/.config/opencode/skills` and `~/.claude/skills`.
+
+> [!CAUTION]
+> Pip follows the skills you switch on, and they stay on if their files change later. Read a skill before switching it on if you didn't write it. Scripts in a skill run as ordinary commands: he asks first on your computer, and never asks on his own.
+
+Skills written for tools Pip doesn't have may only partly work.
 
 ## Web access
 

@@ -52,6 +52,8 @@ export const screenTool = definition('use_screen', 'See and use your own screen.
     seconds: { type: 'number', description: 'Wait this long after the action, up to 30, when something needs time to open.' },
   }, ['action']) },
 }, ['actions']));
+/** Only offered when the user has switched a skill on. */
+export const skillTool = definition('load_skill', 'Load one of the skills the user switched on: instructions for a particular kind of work. Without file it gives the instructions, the skill\'s folder and a list of its other files. With file it gives that one text file. To run a script that comes with a skill, use run_command with its full path.', schema({ name: { type: 'string' }, file: { type: 'string', description: 'A path from the list of the skill\'s files.' } }, ['name']));
 export const planTools = toolDefinitions.filter(tool => ['read_file', 'list_files', 'search_text', 'web_search', 'read_page', 'check_command'].includes(tool.function.name));
 
 /** Whether a command runs a project's tests, so Pip can react to the outcome. A guess that only changes what he does in his room. */

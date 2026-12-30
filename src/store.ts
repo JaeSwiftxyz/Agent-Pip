@@ -22,6 +22,7 @@ export class SessionStore {
   private queues = new Map<string, Promise<void>>();
   private allowing: Promise<void> = Promise.resolve();
   private savingSettings: Promise<unknown> = Promise.resolve();
+  private savingSkills: Promise<void> = Promise.resolve();
   constructor(directory = dataDirectory()) {
     this.directory = directory;
   }
@@ -94,6 +95,21 @@ export class SessionStore {
     });
     this.savingSettings = next.catch(() => {});
     return next;
+  }
+  /** The SKILL.md files the user switched on, by their real paths. */
+  async enabledSkills(): Promise<string[]> {
+    try { const paths = JSON.parse(await readFile(join(this.directory, 'skills.json'), 'utf8')); return Array.isArray(paths) ? paths : []; }
+    // An unreadable list only means they are all off.
+    catch (error) { if (error.code === 'ENOENT' || error instanceof SyntaxError) return []; throw error; }
+  }
+  setSkill(path: string, on: boolean) {
+    const change = this.savingSkills.then(async () => {
+      const others = (await this.enabledSkills()).filter(other => other !== path);
+      await mkdir(this.directory, { recursive: true, mode: 0o700 });
+      await this.write(join(this.directory, 'skills.json'), JSON.stringify(on ? [...others, path] : others, null, 2));
+    });
+    this.savingSkills = change.catch(() => {});
+    return change;
   }
   readBackup(name: string) { return readFile(join(this.directory, 'backups', name), 'utf8'); }
   async snapshot(id: string): Promise<Session> {

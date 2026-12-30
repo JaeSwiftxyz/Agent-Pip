@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { contextOf } from './context.ts';
 import { AgentEngine } from './engine.ts';
 import { loadInstructions } from './instructions.ts';
+import { findSkills, skillText } from './skills.ts';
 import { SessionStore } from './store.ts';
 import { findFiles } from './tools.ts';
 import type { Model, Session } from './types.ts';
@@ -94,6 +95,19 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
       if (url.pathname === '/api/pc' && request.method === 'POST' && options.savePc) { await options.savePc(await body(request)); return json(response, 200, { ok: true }); }
       if (url.pathname === '/api/settings' && request.method === 'GET') return json(response, 200, await store.settings());
       if (url.pathname === '/api/settings' && request.method === 'POST') return json(response, 200, await store.saveSettings(await body(request)));
+      if (url.pathname === '/api/skills' && ['GET', 'POST'].includes(request.method!)) {
+        const { path, on, session } = request.method === 'POST' ? await body(request) : Object.fromEntries(url.searchParams);
+        if (session && !/^[0-9a-f-]{36}$/.test(session)) return json(response, 400, { error: 'That is not a session.' });
+        const root = session ? (await store.get(session)).root : null;
+        const list = async () => findSkills(root, store.directory, await store.enabledSkills());
+        const found = await list(), skill = found.find(skill => skill.path === path);
+        if (request.method === 'GET' && path === undefined) return json(response, 200, found);
+        if (!skill) return json(response, 404, { error: 'That skill is no longer there. Close this and open it again.' });
+        if (request.method === 'GET') return json(response, 200, { text: await skillText(skill) });
+        if (typeof on !== 'boolean') return json(response, 400, { error: 'On must be true or false.' });
+        if (on && skill.problem) return json(response, 400, { error: skill.problem });
+        await store.setSkill(skill.path, on); return json(response, 200, await list());
+      }
       if (url.pathname === '/api/states' && request.method === 'GET') return json(response, 200, engine.states());
       if (url.pathname === '/api/sessions' && request.method === 'GET') return json(response, 200, await store.list(url.searchParams.get('query') || ''));
       if (url.pathname === '/api/sessions' && request.method === 'POST') {

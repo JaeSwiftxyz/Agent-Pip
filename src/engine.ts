@@ -7,9 +7,10 @@ import { BackgroundCommands } from './commands.ts';
 import { compactionCeiling, contextOf, withImages } from './context.ts';
 import { commandLine, matchPermission } from './settings.ts';
 import { loadInstructions } from './instructions.ts';
+import { activeSkills, loadSkill, type Skill } from './skills.ts';
 import { useBrowser } from './browser.ts';
 import { useScreen } from './screen.ts';
-import { browserTool, executePrepared, knownAddresses, prepareTool, planTools, restoreFile, runsTests, screenTool, toolDefinitions, type Permission, type PreparedTool } from './tools.ts';
+import { browserTool, executePrepared, knownAddresses, prepareTool, planTools, restoreFile, runsTests, screenTool, skillTool, toolDefinitions, type Permission, type PreparedTool } from './tools.ts';
 import type { Cost, Message, Mode, Model, Session } from './types.ts';
 
 type Transport = typeof streamVenice;
@@ -115,13 +116,13 @@ export class AgentEngine {
       if (!reply.content.trim() || reply.tool_calls?.length) throw new Error('The model did not return a summary.');
       await record({ type: 'compact', text: reply.content, data: { from: cut } });
     };
-    let canRetryCompact = true, rules = '', personal = '', model: Model, maxSteps = 0;
+    let canRetryCompact = true, rules = '', personal = '', skills: Skill[] = [], model: Model, maxSteps = 0;
     const ask = async (messages: Message[], onEvent: Parameters<Transport>[3], finish = false) => {
       const sent = await withImages(messages, model, name => this.store.readImage(name));
       const running = this.commands(sessionId).running();
       const allTools = model.chatOnly ? [] : mode === 'plan' ? planTools : this.ownComputer ? [...toolDefinitions, browserTool, ...(model.images ? [screenTool] : [])] : toolDefinitions;
-      const tools = finish ? [] : allTools;
-      const instructed = `${system} Today is ${new Date().toDateString()}.\n\n${model.chatOnly ? chatOnly : modes[mode || 'build']}${this.ownComputer && !model.chatOnly && mode !== 'plan' ? ownComputer : ''}${rules}${personal ? `\n\nThe user's standing instructions, which apply to every project. Follow them.\n${personal}` : ''}${finish ? '\n\nThis is your final step before wrapping up. Tools are turned off for this reply: tell the user briefly what you have done and what is left.' : ''}${running.length ? `\n\nRunning in the background now: ${running.map(({ id, argv }) => `${id} (${argv.join(' ')})`).join(', ')}.` : ''}`;
+      const tools = finish ? [] : skills.length ? [...allTools, skillTool] : allTools;
+      const instructed = `${system} Today is ${new Date().toDateString()}.\n\n${model.chatOnly ? chatOnly : modes[mode || 'build']}${this.ownComputer && !model.chatOnly && mode !== 'plan' ? ownComputer : ''}${rules}${personal ? `\n\nThe user's standing instructions, which apply to every project. Follow them.\n${personal}` : ''}${skills.length ? `\n\nThe user switched on these skills. When one fits the task, call load_skill before you start and follow it.\n${skills.map(skill => `- ${skill.name}: ${skill.description}`).join('\n')}` : ''}${finish ? '\n\nThis is your final step before wrapping up. Tools are turned off for this reply: tell the user briefly what you have done and what is left.' : ''}${running.length ? `\n\nRunning in the background now: ${running.map(({ id, argv }) => `${id} (${argv.join(' ')})`).join(', ')}.` : ''}`;
       let cost: Cost | undefined;
       const reply = await this.transport([{ role: 'system', content: instructed }, ...sent], tools, signal, event => { if (event.type === 'cost') cost = event; else onEvent(event); }, model.id);
       if (cost) await this.store.addCost(sessionId, cost);
@@ -130,7 +131,8 @@ export class AgentEngine {
     try {
       model = await this.store.model();
       const initial = await this.store.settings(); maxSteps = initial.maxSteps; personal = initial.instructions.trim();
-      const files = await loadInstructions((await this.store.get(sessionId)).root, this.store.directory);
+      const { root } = await this.store.get(sessionId), files = await loadInstructions(root, this.store.directory);
+      if (!model.chatOnly) skills = await activeSkills(root, this.store);
       if (files.length) rules = `\n\nThe user and the project left these instructions. Follow them.${files.map(rule => `\n\nInstructions from: ${rule.path}\n${rule.text}`).join('')}`;
       await this.repair(sessionId);
       await activity('tea');
@@ -161,7 +163,7 @@ export class AgentEngine {
         run.live = quiet();
         for (const call of assistant.tool_calls || []) {
           try {
-            if (mode === 'plan' && !planTools.some(tool => tool.function.name === call.function.name)) throw new Error(`${call.function.name} is not available in Plan mode. Nothing was changed.`);
+            if (mode === 'plan' && ![...planTools, skillTool].some(tool => tool.function.name === call.function.name)) throw new Error(`${call.function.name} is not available in Plan mode. Nothing was changed.`);
             const prepared = await prepareTool(call, session.root, signal);
             const testing = prepared.name === 'run_command' && runsTests(prepared.args.argv);
             await activity(prepared.approval === 'write' ? 'build' : testing ? 'test' : ({ run_command: 'run', check_command: 'run', stop_command: 'run', web_search: 'web', read_page: 'web', use_browser: 'web', use_screen: 'screen' } as Record<string, string>)[prepared.name] || 'read');
@@ -201,7 +203,7 @@ export class AgentEngine {
               before: prepared.created ? null : await this.store.saveBackup(prepared.before!),
             } : {};
             const own = this.ownComputer ? { use_screen: useScreen, use_browser: useBrowser }[prepared.name] : undefined;
-            const seen: { content: string; image?: Buffer } | undefined = await own?.(prepared.args, signal);
+            const seen: { content: string; image?: Buffer } | undefined = prepared.name === 'load_skill' ? { content: await loadSkill(skills, prepared.args) } : await own?.(prepared.args, signal);
             const result = seen || await executePrepared(prepared, signal, text => { run.live.output = (run.live.output + text).slice(-4000); }, this.commands(sessionId));
             if (['web_search', 'read_page'].includes(prepared.name)) await this.store.addCost(sessionId, WEB_COST);
             await record({ type: 'tool', data: { tool: prepared.name, args: prepared.args, diff: prepared.diff, ...undo, result: result.content } });

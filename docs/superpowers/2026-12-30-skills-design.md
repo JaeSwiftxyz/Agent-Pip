@@ -2,7 +2,7 @@
 
 Pip can use the `SKILL.md` folders people already have for OpenCode, Claude Code and other agents. This is the first step of an extension layer; hooks, MCP and a marketplace follow, each with its own design.
 
-Points marked (proposed) were filled in while writing this and have not been discussed.
+Points marked were filled in while writing this and have not been discussed.
 
 ## Approaches
 
@@ -12,7 +12,7 @@ Points marked (proposed) were filled in while writing this and have not been dis
 
 ## Where skills are found
 
-A skill is a folder holding a `SKILL.md`. Pip looks in these places on the computer he is running on (proposed):
+A skill is a folder holding a `SKILL.md`. Pip looks in these places on the computer he is running on:
 
 1. In the project: `.agents/skills`, `.opencode/skills`, `.claude/skills`
 2. Personal: `skills` in Agent Pip's data folder, `~/.agents/skills`, `~/.config/opencode/skills`, `~/.claude/skills`
@@ -25,9 +25,9 @@ This Mac and Pip's PC each have their own skills and their own choices. Pip's PC
 
 ## On and off
 
-Every skill starts off. Choices are kept in `skills.json` in the data folder, by the real path of the `SKILL.md`, so a project cannot switch one on by copying a name. They are separate from Settings, so "Reset to defaults" leaves them alone (proposed). A change applies from the next message.
+Every skill starts off. Choices are kept in `skills.json` in the data folder, by the real path of the `SKILL.md`, so a project cannot switch one on by copying a name. They are separate from Settings, so "Reset to defaults" leaves them alone. A change applies from the next message.
 
-An enabled skill stays enabled when its file changes, for example after a `git pull` (proposed).
+An enabled skill stays enabled when its file changes, for example after a `git pull`.
 
 ## How Pip uses one
 
@@ -43,7 +43,7 @@ Models that can only chat have no tools, so they get no skills.
 
 It sits above Settings in the sidebar, and beside Settings in Focus view's bar. The dialog has a search box and lists project skills, then personal ones. Each row shows the name, description, folder and an on/off switch. **View** opens the whole `SKILL.md`.
 
-**Use now** appears on enabled skills. It closes the dialog and puts "Use the reddit skill: " at the start of the message box, ready to finish (proposed). No separate command system is needed.
+**Use now** appears on enabled skills. It closes the dialog and puts "Use the reddit skill: " at the start of the message box, ready to finish. No separate command system is needed.
 
 At the top: how many are on and roughly how many tokens they add to each message, with a line saying an enabled skill is an instruction Pip follows. Without an open session, only personal skills are listed.
 

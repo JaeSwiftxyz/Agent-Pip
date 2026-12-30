@@ -103,7 +103,7 @@
   function callSummary(call) {
     try {
       const args = JSON.parse(call.function.arguments);
-      return Array.isArray(args.argv) ? `${commandText(args.argv)}${args.background ? ' (in the background)' : ''}` : args.actions || args.action ? (args.actions || [args]).map(actionText).join(', ') : args.id ? `Command ${args.id}` : [args.query, args.path, args.url].filter(Boolean).join(' in ');
+      return Array.isArray(args.argv) ? `${commandText(args.argv)}${args.background ? ' (in the background)' : ''}` : args.actions || args.action ? (args.actions || [args]).map(actionText).join(', ') : args.id ? `Command ${args.id}` : [args.query, args.path, args.file, args.name, args.url].filter(Boolean).join(' in ');
     } catch { return call.function.arguments; }
   }
   /** A line that opens to show the rest. Whatever you choose for it wins over the default until you close or reopen it. */
@@ -566,7 +566,7 @@
       const button = element('button', `tab-button${session.id === current?.id ? ' active' : ''}`); button.type = 'button'; button.textContent = session.title; button.title = session.title;
       button.addEventListener('click', () => openSession(session.id)); return button;
     }));
-    for (const [label, onClick] of [['+ New', openPicker], ['Search', () => { const field = $('#session-search'); field.hidden = !field.hidden; if (field.hidden) { field.value = ''; refreshSessions().catch(report); } else field.focus(); }], ['Home', () => scrollTo({ top: 0, behavior: 'smooth' })], ['Settings', () => $('#settings').click()], ['Normal view', () => setFocus(false)]]) {
+    for (const [label, onClick] of [['+ New', openPicker], ['Search', () => { const field = $('#session-search'); field.hidden = !field.hidden; if (field.hidden) { field.value = ''; refreshSessions().catch(report); } else field.focus(); }], ['Home', () => scrollTo({ top: 0, behavior: 'smooth' })], ['Skills', () => $('#skills').click()], ['Settings', () => $('#settings').click()], ['Normal view', () => setFocus(false)]]) {
       const button = element('button', 'tab-action', label); button.type = 'button'; button.addEventListener('click', onClick); strip.before(button);
     }
   }
@@ -761,6 +761,44 @@
       row.append(element('code', '', rule.pattern), effect, remove); return row;
     }));
   }
+  let skills = [];
+  const skillsQuery = extra => new URLSearchParams({ ...(current ? { session: current.id } : {}), ...extra });
+  function renderSkillsCost() {
+    const on = skills.filter(skill => skill.on), tokens = Math.round(on.reduce((sum, skill) => sum + skill.name.length + skill.description.length + 4, 0) / 4);
+    $('#skills-cost').textContent = config?.model.chatOnly ? `${config.model.name} can only chat, so it can’t use skills.` : on.length ? `${on.length} on, adding about ${tokens.toLocaleString()} tokens to each message.` : 'None switched on.';
+  }
+  function skillRow(skill) {
+    const row = element('div', 'skill-row'), head = element('label', 'setting-row'), about = element('span', '', skill.name), box = element('input'), controls = element('div', 'skill-controls');
+    about.append(element('small', '', skill.problem || skill.description), element('small', 'skill-folder', skill.folder)); box.type = 'checkbox'; box.checked = skill.on; box.disabled = Boolean(skill.problem);
+    head.append(about, box);
+    const view = element('details'), text = element('pre'); view.append(element('summary', '', 'View'), text);
+    view.addEventListener('toggle', async () => {
+      if (!view.open || text.textContent) return;
+      try { text.textContent = (await api(`api/skills?${skillsQuery({ path: skill.path })}`)).text; } catch (error) { text.textContent = error.message; }
+    });
+    const use = element('button', 'rail-button', 'Use now'); use.type = 'button'; use.hidden = !skill.on;
+    use.addEventListener('click', () => { const prompt = $('#prompt'); prompt.value = `Use the ${skill.name} skill: ${prompt.value}`; $('#skills-dialog').close(); prompt.focus(); prompt.setSelectionRange(prompt.value.length, prompt.value.length); });
+    box.addEventListener('change', async () => {
+      box.disabled = true; $('#skills-error').textContent = '';
+      try { await api('api/skills', { method: 'POST', body: JSON.stringify({ path: skill.path, on: box.checked, session: current?.id }) }); skill.on = box.checked; use.hidden = !skill.on; renderSkillsCost(); }
+      catch (error) { box.checked = skill.on; $('#skills-error').textContent = error.message; }
+      finally { box.disabled = false; }
+    });
+    controls.append(view, use); row.append(head, controls); return row;
+  }
+  function renderSkills() {
+    const words = $('#skill-search').value.toLowerCase().split(/\s+/), found = skills.filter(skill => words.every(word => `${skill.name} ${skill.description}`.toLowerCase().includes(word)));
+    $('#skills-list').replaceChildren(...[['project', 'In this project'], ['personal', 'Yours, for every project']].flatMap(([where, title]) => {
+      const rows = found.filter(skill => skill.where === where).map(skillRow); return rows.length ? [element('h3', '', title), ...rows] : [];
+    }));
+    if (!found.length) $('#skills-list').append(element('p', '', skills.length ? 'No skills match.' : 'No skills found. Put a folder with a SKILL.md in ~/.agents/skills on the computer Pip is using, or in .agents/skills in the project.'));
+    renderSkillsCost();
+  }
+  $('#skills').addEventListener('click', async () => {
+    $('#skills-error').textContent = ''; $('#skill-search').value = '';
+    try { skills = await api(`api/skills?${skillsQuery()}`); renderSkills(); $('#skills-dialog').showModal(); } catch (error) { report(error); }
+  });
+  $('#skill-search').addEventListener('input', renderSkills);
   $('#settings').addEventListener('click', () => { fillSettingsValues(); renderPermRules(); $('#settings-error').textContent = ''; $('#settings-status').textContent = ''; $('#settings-dialog').showModal(); });
   addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && event.key === ',') { event.preventDefault(); $('#settings').click(); } });
   for (const key of ['sendOnEnter', 'composerHints', 'animations', 'notifications', 'sound', 'compactionAuto', 'autoEdits']) {
