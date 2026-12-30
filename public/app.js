@@ -571,7 +571,7 @@
       const button = element('button', `tab-button${session.id === current?.id ? ' active' : ''}`); button.type = 'button'; button.textContent = session.title; button.title = session.title;
       button.addEventListener('click', () => openSession(session.id)); return button;
     }));
-    for (const [label, onClick] of [['+ New', openPicker], ['Search', () => { const field = $('#session-search'); field.hidden = !field.hidden; if (field.hidden) { field.value = ''; refreshSessions().catch(report); } else field.focus(); }], ['Home', () => scrollTo({ top: 0, behavior: 'smooth' })], ['Skills', () => $('#skills').click()], ['Hooks', () => $('#hooks').click()], ['MCP', () => $('#mcp').click()], ['Settings', () => $('#settings').click()], ['Normal view', () => setFocus(false)]]) {
+    for (const [label, onClick] of [['+ New', openPicker], ['Search', () => { const field = $('#session-search'); field.hidden = !field.hidden; if (field.hidden) { field.value = ''; refreshSessions().catch(report); } else field.focus(); }], ['Home', () => scrollTo({ top: 0, behavior: 'smooth' })], ['Marketplace', () => $('#marketplace').click()], ['Skills', () => $('#skills').click()], ['Hooks', () => $('#hooks').click()], ['MCP', () => $('#mcp').click()], ['Settings', () => $('#settings').click()], ['Normal view', () => setFocus(false)]]) {
       const button = element('button', 'tab-action', label); button.type = 'button'; button.addEventListener('click', onClick); strip.before(button);
     }
   }
@@ -862,6 +862,53 @@
     const command = $('#hook-command').value.trim(), moment = $('#hook-event').value; if (!command) return;
     await saveHooks([...(settings.hooks || []), { event: moment, tools: isToolHook(moment) ? $('#hook-tools').value : 'any', command, on: true }]);
     if (!$('#hooks-error').textContent) $('#hook-command').value = '';
+  });
+  let market = [];
+  function marketRow(item) {
+    const row = element('div', 'skill-row'), about = element('div', 'offer-about', item.title), maker = element('small', '', 'By '), link = element('a', '', item.by), controls = element('div', 'skill-controls'), add = element('button', 'send', item.added ? 'Added' : item.kind === 'mcp' ? 'Add and start' : 'Add');
+    link.href = item.link; link.target = '_blank'; link.rel = 'noreferrer'; maker.append(link); add.type = 'button'; add.disabled = item.added;
+    about.append(element('small', '', item.description), maker, ...(item.needs ? [element('small', '', `Needs: ${item.needs}`)] : []));
+    const keys = [];
+    if (item.kind === 'mcp') {
+      about.append(element('code', '', item.command));
+      if (!item.added) for (const key of item.keys) {
+        const label = element('label', 'field', key.name), box = element('div'), input = element('input'); input.type = 'password'; input.autocomplete = 'off'; keys.push([key.name, input]);
+        label.append(element('small', '', key.about)); box.append(input); label.append(box); about.append(label);
+      }
+      controls.append(element('span', 'spacer'));
+    } else {
+      const view = element('details'), text = element('pre'); view.append(element('summary', '', 'View'), text); controls.append(view);
+      view.addEventListener('toggle', async () => {
+        if (!view.open || text.textContent) return;
+        text.textContent = 'Loading…';
+        try { const [found] = (await api('api/skills/look', { method: 'POST', body: JSON.stringify({ source: item.source, commit: item.commit, id: item.id }) })).skills; text.textContent = found.text; about.append(element('small', '', `${found.files} file${found.files === 1 ? '' : 's'}, ${Math.max(1, Math.round(found.size / 1000)).toLocaleString()} kB`)); }
+        catch (error) { text.textContent = ''; view.open = false; $('#market-status').textContent = error.message; }
+      });
+    }
+    add.addEventListener('click', async () => {
+      const label = add.textContent; add.disabled = true; add.textContent = 'Adding…'; $('#market-status').textContent = '';
+      try {
+        if (item.kind === 'skill') { const { name } = await api('api/skills/add', { method: 'POST', body: JSON.stringify({ source: item.source, commit: item.commit, id: item.id }) }); $('#market-status').textContent = `Added ${name}. Switch it on under Skills when you want Pip to use it.`; }
+        else {
+          await api('api/mcp', { method: 'POST', body: JSON.stringify({ action: 'add', name: item.name, command: item.command, env: keys.filter(([, input]) => input.value.trim()).map(([name, input]) => `${name}=${input.value.trim()}`).join('\n') }) });
+          // Its own dialog shows it start, or why it could not.
+          $('#marketplace-dialog').close(); $('#mcp').click();
+        }
+        item.added = true; add.textContent = 'Added';
+      } catch (error) { add.disabled = false; add.textContent = label; $('#market-status').textContent = error.message; }
+    });
+    controls.append(add); row.append(about, controls); return row;
+  }
+  function renderMarket() {
+    const words = $('#market-search').value.toLowerCase().split(/\s+/), found = market.filter(item => words.every(word => `${item.title} ${item.description} ${item.by}`.toLowerCase().includes(word)));
+    $('#market-list').replaceChildren(...[['skill', 'Skills'], ['mcp', 'MCP servers']].flatMap(([kind, title]) => { const rows = found.filter(item => item.kind === kind).map(marketRow); return rows.length ? [element('h3', '', title), ...rows] : []; }));
+    if (!found.length && market.length) $('#market-list').append(element('p', '', 'Nothing matches.'));
+  }
+  $('#market-search').addEventListener('input', renderMarket);
+  $('#marketplace').addEventListener('click', async () => {
+    market = []; $('#market-search').value = ''; renderMarket(); $('#market-status').textContent = 'Loading…'; $('#marketplace-dialog').showModal();
+    try { const { online, items } = await api('api/marketplace'); market = items; renderMarket(); $('#market-status').textContent = online ? '' : 'The newest list couldn’t be reached, so this is the one that came with this version of Pip.'; }
+    catch (error) { $('#market-status').textContent = error.message; }
   });
   let servers = [], shownServers = '';
   const openServers = new Set(), serverStates = { off: 'Off', starting: 'Starting…', ready: 'Running', failed: 'Couldn’t start', stopped: 'Not running' };

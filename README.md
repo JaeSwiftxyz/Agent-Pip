@@ -111,6 +111,14 @@ Set each tool to **Ask**, **Allow** or **Off**. He asks before every use until y
 
 Servers on other computers, and MCP resources and prompts, are not supported yet.
 
+## Marketplace
+
+**Marketplace** in the sidebar is a short, hand-picked list of skills and MCP servers made by other people. Each item comes from its maker's own repository or package, held to the version that was picked, so a later change by its maker doesn't reach you. The list itself is [`public/marketplace.json`](public/marketplace.json) here, so it can grow without a new version of Pip; without a connection he shows the copy he came with.
+
+Being listed isn't a guarantee. Read a skill or a server's command before you add it. A server's own package is held to one version, but the packages it depends on may not be. Most servers need [Node.js](https://nodejs.org) on the computer Pip is using.
+
+To suggest something, [open an issue](https://github.com/JaeSwiftxyz/Agent-Pip/issues).
+
 ## Web access
 
 Pip can search the web and read public pages through Venice, at $0.01 a call on top of the model's price. He opens an address without asking if you typed it in the session or it came from an earlier search or page. He asks about any other, because a hostile page could try to make him send your code away inside an address. The one-shot CLI denies those. Reddit and X refuse to be read.

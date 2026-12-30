@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { addSkill, isLink, lookUp, removeSkill } from './add-skill.ts';
 import { contextOf } from './context.ts';
 import { AgentEngine } from './engine.ts';
+import { itemName, marketplace } from './marketplace.ts';
 import { isServerJson, readKeys, readServers } from './mcp.ts';
 import { loadInstructions } from './instructions.ts';
 import { findSkills, skillText } from './skills.ts';
@@ -46,7 +47,7 @@ function chooseFolderOnMac(message: string): Promise<string | null> {
   }));
 }
 
-export async function createServer(options: { store?: SessionStore; engine?: AgentEngine; port?: number; host?: string; ownComputer?: boolean; root?: string | null; chooseFolder?: (message: string) => Promise<string | null>; saveKey?: (key: string) => Promise<void>; savePc?: (details: any) => Promise<void>; models?: () => Promise<Model[]> } = {}) {
+export async function createServer(options: { store?: SessionStore; engine?: AgentEngine; port?: number; host?: string; ownComputer?: boolean; root?: string | null; chooseFolder?: (message: string) => Promise<string | null>; saveKey?: (key: string) => Promise<void>; savePc?: (details: any) => Promise<void>; models?: () => Promise<Model[]>; marketplace?: () => ReturnType<typeof marketplace> } = {}) {
   const store = options.store || new SessionStore();
   const engine = options.engine || new AgentEngine(store);
   engine.ownComputer = Boolean(options.ownComputer);
@@ -121,11 +122,17 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         if (typeof source !== 'string' || !source.trim()) return json(response, 400, { error: 'Choose a folder, or paste a GitHub link.' });
         const from = isLink(source) ? source : await projectRoot(source);
         if (change === 'look') {
-          const found = await lookUp(from);
+          const found = await lookUp(from, { commit, only: id });
           return json(response, 200, { ...found, skills: found.skills.map(({ files, ...skill }) => ({ ...skill, files: files.length })) });
         }
         if (typeof id !== 'string') return json(response, 400, { error: 'Choose one of the skills.' });
         return json(response, 200, { name: await addSkill(store, from, id, { commit }) });
+      }
+      if (url.pathname === '/api/marketplace' && request.method === 'GET') {
+        const { online, items } = await (options.marketplace || (() => marketplace(join(publicDirectory, 'marketplace.json'))))();
+        const [skills, servers] = await Promise.all([findSkills(null, store.directory, []), store.mcpServers()]);
+        const added = { skill: skills.map(({ name }) => name.toLowerCase()), mcp: servers.map(({ name }) => name.toLowerCase()) };
+        return json(response, 200, { online, items: items.map(item => ({ ...item, added: added[item.kind].includes(itemName(item).toLowerCase()) })) });
       }
       if (url.pathname === '/api/mcp' && request.method === 'GET') return json(response, 200, await engine.mcp.list());
       if (url.pathname === '/api/mcp' && request.method === 'POST') {

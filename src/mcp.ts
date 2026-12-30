@@ -1,4 +1,5 @@
 import { homedir } from 'node:os';
+import { delimiter, dirname } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { launch } from './commands.ts';
 import { shell } from './hooks.ts';
@@ -77,13 +78,16 @@ class Connection {
       }
       this.tools = await this.listTools(); this.status = 'ready';
     } catch (error) {
-      this.status = 'failed'; this.error = [error.message, this.log.trim().slice(-1500)].filter(Boolean).join('\n');
+      const missing = /\b(npx|node|uvx): (command )?not found/.exec(this.log)?.[1];
+      this.status = 'failed'; this.error = [missing ? `This needs ${missing === 'uvx' ? 'uv, from docs.astral.sh/uv' : 'Node.js, from nodejs.org'}. Install it on the computer Pip is using, then open Agent Pip again.` : error.message, this.log.trim().slice(-1500)].filter(Boolean).join('\n');
       await this.close();
     }
   }
   private start() {
     this.buffer = ''; this.log = '';
-    const own = this.process = launch(shell(this.server.command), homedir(), (text, isError) => { if (isError) this.log = (this.log + text).slice(-4000); else this.read(text); }, { env: this.server.env });
+    const own = this.process = launch(shell(this.server.command), homedir(), (text, isError) => { if (isError) this.log = (this.log + text).slice(-4000); else this.read(text); },
+      // Pip's own Node first, where there is one: many servers need a newer Node than a system comes with.
+      { env: { PATH: `${dirname(process.execPath)}${delimiter}${process.env.PATH}`, ...this.server.env } });
     this.running = true;
     void own.ended.then(() => {
       this.running = false; if (this.status === 'ready') this.status = 'stopped';

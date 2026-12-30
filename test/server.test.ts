@@ -87,9 +87,9 @@ test('prompt answers before the tool finishes so approvals can be posted', async
   try {
     const response = await fetch(`${base}/api/sessions/${session.id}/prompt`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'Write' }) });
     assert.equal(response.status, 202); await response.text();
-    await new Promise(resolve => setTimeout(resolve, 100));
-    const events = await (await fetch(`${base}/api/sessions/${session.id}`)).json();
-    assert.ok(events.events.some(e => e.type === 'permission'));
+    const asked = async () => (await (await fetch(`${base}/api/sessions/${session.id}`)).json()).events.some(e => e.type === 'permission');
+    for (let i = 0; i < 300 && !await asked(); i++) await new Promise(resolve => setTimeout(resolve, 10));
+    assert.ok(await asked());
   } finally { await fetch(`${base}/api/sessions/${session.id}/stop`, { method: 'POST' }); await app.close(); }
 });
 

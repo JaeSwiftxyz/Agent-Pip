@@ -54,6 +54,7 @@ test('a server that cannot start is explained, left alone, and does not hold up 
     assert.deepEqual((await hub.ready(signal())).map(({ server }) => server), ['modern', 'modern']);
     const [broken, newer] = await hub.list(); assert.equal(broken.status, 'failed'); assert.match(broken.error!, /NOTES_KEY/); assert.match(newer.error!, /version/);
     await hub.add([{ name: 'gone', command: 'no-such-program-here', env: {} }]); await hub.ready(signal()); assert.match((await hub.list()).at(-1)!.error!, /not found/);
+    await hub.add([{ name: 'bare', command: 'PATH=/nowhere; npx -y something', env: {} }]); await hub.ready(signal()); assert.match((await hub.list()).at(-1)!.error!, /needs Node\.js, from nodejs\.org/);
     // Stopping is noticed, and the next message starts it again.
     const [add] = (await hub.ready(signal())); await assert.rejects(hub.call(add, { text: 'crash' }, signal()), /stopped/);
     await waitFor(async () => (await hub.list())[2].status === 'stopped');
