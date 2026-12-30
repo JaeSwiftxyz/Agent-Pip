@@ -38,7 +38,7 @@ export VENICE_API_KEY='…'
 npm start
 ```
 
-Open the printed loopback URL. **New session** asks which folder Pip should work in: a recent one, the macOS folder chooser, or a typed path. A session stays with its folder. The folder you started the server in (or `AGENT_PIP_ROOT`) is always offered. The model is **Arlen** (`arlen-1`) until you pick another; `VENICE_MODEL` overrides the choice. The name of the project folder at the top right opens this dialog too (it says **Home** in your home folder), and **Settings** sits beneath **New session** in the sidebar (`Cmd+,` or `Ctrl+,` opens it too).
+Open the printed loopback URL. **New session** asks which folder Pip should work in: a recent one, the macOS folder chooser, or a typed path. A session stays with its folder. The folder you started the server in (or `AGENT_PIP_ROOT`) is always offered. The model is **Arlen** (`arlen-1`) until you pick another; `VENICE_MODEL` overrides the choice. The name of the project folder at the top right opens this dialog too (it says **Home** in your home folder), and **Settings** is at the bottom of the sidebar (`Cmd+,` or `Ctrl+,` opens it too).
 
 The key stays in the Node server, not in browser code. A missing key is reported in the interface.
 
