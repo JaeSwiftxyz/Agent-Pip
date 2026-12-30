@@ -350,7 +350,8 @@
   document.addEventListener('drop', event => { if (event.dataTransfer.files.length) { event.preventDefault(); attach([...event.dataTransfer.files]); } });
   async function sendPrompt(text, images = []) {
     await api(`api/sessions/${current.id}/prompt`, { method: 'POST', body: JSON.stringify({ text, images, mode }) });
-    await loadEvents(); await refreshSessions();
+    // Pip has the message by now, so a failed refresh must not look like a failed send.
+    await loadEvents(); await refreshSessions().catch(report);
   }
   async function takeBack(id) {
     for (const message of await api(`api/sessions/${current.id}/withdraw`, { method: 'POST', body: JSON.stringify({ id }) })) {
@@ -558,14 +559,16 @@
   function applyFocusWidth() { document.body.style.setProperty('--focus-chat-w', `${focusChatWidth()}px`); }
   function renderTabs(sessions) {
     const tabs = $('.rail-tabs'); if (!focusOn || !tabs) return;
-    tabs.replaceChildren(...sessions.slice(0, 6).map(session => {
+    // The search box lives here in Focus view, and the rest of the page needs it, so only the buttons are redrawn.
+    const strip = $('#session-search'); if (strip.parentElement !== tabs) tabs.append(strip);
+    tabs.querySelectorAll('button').forEach(button => button.remove());
+    strip.before(...sessions.slice(0, 6).map(session => {
       const button = element('button', `tab-button${session.id === current?.id ? ' active' : ''}`); button.type = 'button'; button.textContent = session.title; button.title = session.title;
       button.addEventListener('click', () => openSession(session.id)); return button;
     }));
     for (const [label, onClick] of [['+ New', openPicker], ['Search', () => { const field = $('#session-search'); field.hidden = !field.hidden; if (field.hidden) { field.value = ''; refreshSessions().catch(report); } else field.focus(); }], ['Home', () => scrollTo({ top: 0, behavior: 'smooth' })], ['Settings', () => $('#settings').click()], ['Normal view', () => setFocus(false)]]) {
-      const button = element('button', 'tab-action', label); button.type = 'button'; button.addEventListener('click', onClick); tabs.append(button);
+      const button = element('button', 'tab-action', label); button.type = 'button'; button.addEventListener('click', onClick); strip.before(button);
     }
-    const strip = $('#session-search'); if (strip.parentElement !== tabs) tabs.append(strip);
   }
   function setFocus(on) {
     focusOn = on;
