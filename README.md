@@ -118,7 +118,7 @@ Sessions are JSON in `~/Library/Application Support/agent-pip` on a Mac or `~/.l
 
 ## Art and tests
 
-Pip is a sprite sheet, `public/pip.png`: sleeping, walking, jumping, hammering, typing, reading, drinking tea, waving, cheering and looking sheepish. He waves when he needs your approval, and cheers or looks sheepish when a command that looks like a test run passes or fails. The room is light from 7am to 7pm until you press **Daylight** or **Evening**. `docs/art/make-sprites.py` builds it from two of the pictures in `docs/art/concepts` (needs Python with Pillow and numpy; running the app does not). The room is drawn in code. Beside his desktop he is seen through his webcam instead: `public/webcam.png`, built by `docs/art/make-webcam.py` (which also needs scipy) and moved by `public/webcam.js`.
+Pip is a sprite sheet, `public/pip.png`: sleeping, walking, jumping, hammering, typing, reading, drinking tea, waving, cheering and looking sheepish. He waves when he needs your approval, and cheers or looks sheepish when a command that looks like a test run passes or fails. The room is light from 7am to 7pm until you press **Daylight** or **Evening**. `docs/art/make-sprites.py` builds it from two of the pictures in `docs/art/concepts` (needs Python with Pillow and numpy; running the app does not). The room is drawn in code. On your computer he sleeps on the rug until you give him something to do, then goes to his computer and is seen through its webcam until you next open the app. Beside his own desktop he is always seen that way: `public/webcam.png`, built by `docs/art/make-webcam.py` (which also needs scipy) and moved by `public/webcam.js`.
 
 ```sh
 npm test

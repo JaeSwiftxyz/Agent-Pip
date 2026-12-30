@@ -34,39 +34,63 @@ test('the webcam view draws every pose from inside its picture, with nothing cut
   for (const [pose, places] of Object.entries(seen)) assert.ok(places.size > 2, `${pose} moves`);
 });
 
+/** Runs room.js on a stand-in page. `seen.pose` is what the webcam was last asked to draw. */
+async function room(storage = new Map<string, string>()) {
+  const nodes = new Map<string, any>(), anything: any = new Proxy(function () {}, { get: (_target, key) => key === Symbol.toPrimitive ? () => 0 : anything, set: () => true, apply: () => anything });
+  const node = (name: string) => { if (!nodes.has(name)) nodes.set(name, { style: {}, setAttribute() {}, addEventListener() {}, parentElement: { classList: { toggle() {} } }, offsetWidth: 100, offsetLeft: 0, offsetTop: 0, width: 720, height: 300, getContext: () => anything }); return nodes.get(name); };
+  let next: any; const seen = { pose: '' }, timers: (() => void)[] = [], window: any = { pipWebcam: { draw: (_ctx: unknown, _t: number, state: any) => { seen.pose = state.pose; } } };
+  const page = { querySelector: node, querySelectorAll: () => [] }, session = { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) };
+  new Function('window', 'document', 'Image', 'requestAnimationFrame', 'setInterval', 'setTimeout', 'sessionStorage', await read('room.js'))(window, page, class {}, (draw: unknown) => { next = draw; }, () => 0, (then: () => void) => timers.push(then), session);
+  return { window, node, seen, timers, storage, frame: (t: number) => next(t) };
+}
+
 test('Pip has somewhere to be for everything the engine says he is doing, in both views', async () => {
   const engine = await readFile(new URL('../src/engine.ts', import.meta.url), 'utf8');
   const names = new Set([...engine.matchAll(/(?:activity\(|\? |: |\|\| )'([a-z]+)'/g)].map(([, name]) => name).filter(name => ['tea', 'idle', 'build', 'test', 'run', 'web', 'screen', 'read', 'passed', 'failed'].includes(name)));
   assert.equal(names.size, 10);
-  const nodes = new Map<string, any>(), anything: any = new Proxy(function () {}, { get: (_target, key) => key === Symbol.toPrimitive ? () => 0 : anything, set: () => true, apply: () => anything });
-  const node = (name: string) => { if (!nodes.has(name)) nodes.set(name, { style: {}, setAttribute() {}, addEventListener() {}, offsetWidth: 100, offsetLeft: 0, offsetTop: 0, width: 720, height: 300, getContext: () => anything }); return nodes.get(name); };
-  let next: any, pose = ''; const window: any = { pipWebcam: { draw: (_ctx: unknown, _t: number, state: any) => { pose = state.pose; } } };
-  const page = { querySelector: node, querySelectorAll: () => [] };
-  new Function('window', 'document', 'Image', 'requestAnimationFrame', 'setInterval', await read('room.js'))(window, page, class {}, (draw: unknown) => { next = draw; }, () => 0);
+  const { window, node, frame, seen } = await room();
   for (const view of ['pip', 'both']) {
     window.pipRoom.setView(view);
-    for (const name of names) { window.pipRoom.setAction(name); next(performance.now()); assert.notEqual(node('#scene-state').textContent, 'undefined'); if (name !== 'idle') assert.doesNotMatch(node('#scene-state').textContent, /asleep/, name); }
+    for (const name of names) { window.pipRoom.setAction(name); frame(performance.now()); assert.notEqual(node('#scene-state').textContent, 'undefined'); if (name !== 'idle') assert.doesNotMatch(node('#scene-state').textContent, /asleep/, name); }
   }
   // At his desk his paws are empty while he works, and he is only pleased or sorry for a moment.
   for (const name of names) if (name !== 'idle') {
     window.pipRoom.setAction(name); const start = performance.now();
-    next(start + 1000); assert.equal(pose, ['passed', 'failed'].includes(name) ? name : 'work');
-    for (const later of [5_000, 60_000, 600_000]) { next(start + later); assert.equal(pose, 'work', name); }
+    frame(start + 1000); assert.equal(seen.pose, ['passed', 'failed'].includes(name) ? name : 'work');
+    for (const later of [5_000, 60_000, 600_000]) { frame(start + later); assert.equal(seen.pose, 'work', name); }
   }
   // With nothing to do he starts by watching his screen, then has tea, reads or, later on, naps.
-  window.pipRoom.setAction('idle'); const start = performance.now(); next(start + 1000); assert.equal(pose, 'watch');
+  window.pipRoom.setAction('idle'); const start = performance.now(); frame(start + 1000); assert.equal(seen.pose, 'watch');
   const early = new Set<string>(), all = new Set<string>();
-  for (let t = 0; t < 7_200_000; t += 1000) { next(start + t); all.add(pose); if (t < 89_000) early.add(pose); }
+  for (let t = 0; t < 7_200_000; t += 1000) { frame(start + t); all.add(seen.pose); if (t < 89_000) early.add(seen.pose); }
   assert.ok(!early.has('asleep')); assert.deepEqual([...all].sort(), ['asleep', 'read', 'tea', 'watch']);
-  window.pipRoom.setAction('tea'); next(performance.now()); assert.equal(pose, 'work'); assert.match(node('#scene-state').textContent, /thinking/);
+  window.pipRoom.setAction('tea'); frame(performance.now()); assert.equal(seen.pose, 'work'); assert.match(node('#scene-state').textContent, /thinking/);
   // A click makes him look up happily, two clicks make him wave, and afterwards he goes back to what he was doing.
-  window.pipRoom.boop(false); next(performance.now()); assert.equal(pose, 'passed'); assert.match(node('#scene-state').textContent, /hello/);
-  window.pipRoom.boop(true); next(performance.now()); assert.equal(pose, 'wave');
-  next(performance.now() + 10_000); assert.equal(pose, 'work');
-  window.pipRoom.setAction('idle'); next(performance.now()); assert.equal(pose, 'watch');
-  window.pipRoom.boop(false); next(performance.now()); assert.equal(pose, 'passed');
-  next(performance.now() + 10_000); assert.ok(['watch', 'tea', 'read'].includes(pose));
+  window.pipRoom.boop(false); frame(performance.now()); assert.equal(seen.pose, 'passed'); assert.match(node('#scene-state').textContent, /hello/);
+  window.pipRoom.boop(true); frame(performance.now()); assert.equal(seen.pose, 'wave');
+  frame(performance.now() + 10_000); assert.equal(seen.pose, 'work');
+  window.pipRoom.setAction('idle'); frame(performance.now()); assert.equal(seen.pose, 'watch');
+  window.pipRoom.boop(false); frame(performance.now()); assert.equal(seen.pose, 'passed');
+  frame(performance.now() + 10_000); assert.ok(['watch', 'tea', 'read'].includes(seen.pose));
+});
 
+test('on your own computer Pip sleeps until there is work, walks to his computer, and stays on his webcam', async () => {
+  const walk = (frame: (t: number) => void) => { for (let t = 0; t < 10_000; t += 40) frame(t); };
+  const { window, node, frame, timers, storage } = await room(), label = () => node('#scene-name').textContent;
+  window.pipRoom.setAction('idle'); frame(0);
+  assert.match(node('#scene-state').textContent, /asleep on the rug/); assert.equal(node('#room').width, 720);
+  window.pipRoom.setAction('tea'); assert.equal(node('#speech').textContent, 'On my way…'); assert.equal(timers.length, 0);
+  // Finishing before he gets there does not send him back to bed.
+  window.pipRoom.setAction('idle'); walk(frame);
+  assert.equal(node('#room').width, 720); assert.equal(timers.length, 1); timers[0]();
+  assert.equal(label(), 'Pip’s webcam'); assert.equal(node('#room').width, 256);
+  for (const name of ['build', 'idle']) { window.pipRoom.setAction(name); walk(frame); assert.equal(label(), 'Pip’s webcam'); }
+  // A reload keeps him there; opening the app again starts with an empty storage.
+  const reloaded = await room(storage); reloaded.window.pipRoom.setAction('idle'); assert.equal(reloaded.node('#scene-name').textContent, 'Pip’s webcam');
+  // With animations off he cannot walk, so the picture changes at once.
+  const still = await room(); still.window.pipRoom.setAnimations(false); still.window.pipRoom.setAction('tea'); assert.equal(still.node('#scene-name').textContent, 'Pip’s webcam');
+  // On Pip's PC the buttons decide.
+  const own = await room(); own.window.pipRoom.setView('pip'); own.window.pipRoom.setAction('tea'); walk(own.frame); assert.equal(own.timers.length, 0); assert.equal(own.node('#room').width, 720);
 });
 
 test('streamed text eases towards its target and never jumps past or behind backwards', async () => {

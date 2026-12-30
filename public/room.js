@@ -5,7 +5,7 @@
   ctx.imageSmoothingEnabled = false;
   const $ = s => document.querySelector(s);
   const byClock = () => { const hour = new Date().getHours(); return hour >= 7 && hour < 19 ? 'day' : 'night'; };
-  let action = 'idle', asking = false, webcam = false, since = 0, pastime = 'watch', pastimeUntil = 0, boopUntil = 0, boopWave = false, boopText = '', time, toastTimer;
+  let action = 'idle', asking = false, webcam = false, ownDesktop = false, deskBound = false, since = 0, pastime = 'watch', pastimeUntil = 0, boopUntil = 0, boopWave = false, boopText = '', time, toastTimer;
   const actor = {x:261, y:266, facing:1, travel:0, path:[], arrived:true, since:0, jump:null};
   const C = {wall:'#3b3037',wall2:'#41343a',floor:'#493832',floorLine:'#5a4034',wood:'#76513d',woodHi:'#93694a',woodDark:'#51382f',ink:'#27242e',cream:'#efd0a0',fox:'#cc8059',foxHi:'#e7a06b',foxDark:'#94523f',cream2:'#f2dbb2',green:'#72895c',greenHi:'#9dae72',blue:'#73909a',red:'#b76d60',gold:'#d9ab64'};
   const p = (x,y,w,h,c) => {ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h)};
@@ -77,7 +77,7 @@
   const sprites=new Image();sprites.src='pip.png';
   function drawCat(t){
     if(!sprites.complete||!sprites.naturalWidth)return;
-    const beat=ms=>Math.floor(t/ms),pose=boopUntil>t&&actor.arrived&&!asking?(boopWave?'wave':'cheer'):actor.jump?'jump':!actor.arrived?'walk':asking?'wave':states[action].pose||action;
+    const beat=ms=>Math.floor(t/ms),pose=boopUntil>t&&actor.arrived&&!asking?(boopWave?'wave':'cheer'):actor.jump?'jump':!actor.arrived?'walk':asking?'wave':deskBound?'test':states[action].pose||action;
     const seat=sitting[pose],hop=pose==='cheer'&&t-actor.since<3000&&beat(200)%2;
     let column={idle:beat(1400)%2,walk:Math.floor(actor.travel/4)%8,jump:0,build:[0,1,1,2,3,3][beat(130)%6],test:[1,0,2,0,1,2,0,0][beat(120)%8],wave:beat(240)%14<6?beat(240)%2:0}[pose]??beat(1500)%2;
     if(seat?.frames&&t%4300<150)column+=seat.frames;
@@ -107,12 +107,26 @@
   function speak(){
     if(boopUntil>performance.now()){$('#speech').textContent=boopText;$('#speech').hidden=false;$('#scene-state').textContent=webcam?'saying hello':'being fussed over';stillDrawn=false;return;}
     // At his desk he does not walk anywhere.
-    const state=webcam?action==='idle'?pastimes[pastime]:{...states[action],...atDesk[action]}:states[action];
+    const state=webcam||deskBound?action==='idle'?pastimes[pastime]:{...states[action],...atDesk[action]}:states[action];
     $('#speech').textContent=!webcam&&!actor.arrived?'On my way…':asking?'Is this all right?':state.speech||'';
     $('#speech').hidden=!state.speech&&!asking;
     $('#scene-state').textContent=asking?'waiting for your answer':state.label;
   }
-  function arrive(){actor.arrived=true;actor.since=performance.now();speak()}
+  function arrive(){actor.arrived=true;actor.since=performance.now();speak();if(deskBound&&!webcam)setTimeout(()=>showWebcam(true),700)}
+  // Where he has no desktop to show, his first piece of work wakes him and he goes to his computer. From then on he is seen through its webcam.
+  function goToDesk(){
+    if(deskBound)return;
+    deskBound=true;sessionStorage.setItem('pip-at-desk','1');
+    if(animations)walkTo('test');else showWebcam(true);
+  }
+  function showWebcam(on){
+    webcam=on;settle();stillDrawn=false;
+    [canvas.width,canvas.height]=webcam?[256,160]:[720,300];ctx.imageSmoothingEnabled=false;
+    canvas.parentElement.classList.toggle('webcam',webcam);
+    $('#scene-name').textContent=webcam?'Pip’s webcam':'Pip’s workshop';
+    canvas.setAttribute('aria-label',webcam?'Pip, a ginger pixel-art kitten, face on at his computer, as his webcam sees him.':'A cosy pixel-art workshop. Pip, a small cat companion, moves between the bookshelf, workbench and terminal.');
+    speak();
+  }
   let previousFrame=0,animations=true,stillDrawn=false;
   function draw(t){
     if(!animations){if(stillDrawn){previousFrame=t;return requestAnimationFrame(draw)}stillDrawn=true}else stillDrawn=false;
@@ -144,16 +158,16 @@
     drawRoom(t);
     drawCat(t);
     const x=actor.x,y=actor.y;
-    if(action==='idle'&&actor.arrived){text('z',x+33,y-26-Math.round((t/80)%7),'#d5b795',6);text('z',x+38,y-33-Math.round((t/100)%6),'#b99f88',5)}
-    if(action==='build'&&actor.arrived&&!asking&&[4,5].includes(Math.floor(t/130)%6)){p(x-36,y-14,2,2,C.gold);p(x-31,y-18,1,1,C.gold);p(x-38,y-19,1,1,'#efd39a')}
-    if(action==='tea'&&actor.arrived&&!asking){
+    if(action==='idle'&&actor.arrived&&!deskBound){text('z',x+33,y-26-Math.round((t/80)%7),'#d5b795',6);text('z',x+38,y-33-Math.round((t/100)%6),'#b99f88',5)}
+    if(action==='build'&&actor.arrived&&!deskBound&&!asking&&[4,5].includes(Math.floor(t/130)%6)){p(x-36,y-14,2,2,C.gold);p(x-31,y-18,1,1,C.gold);p(x-38,y-19,1,1,'#efd39a')}
+    if(action==='tea'&&actor.arrived&&!deskBound&&!asking){
       const rise=(t/40)%13;p(x+14,y-24-rise,2,4,'#d7c6a077');p(x+18,y-30-rise,2,4,'#d7c6a055');
     }
     placeSpeech();
     requestAnimationFrame(draw)
   }
   function placeSpeech(){
-    const speech=$('#speech'),scale=canvas.offsetWidth/canvas.width,asleep=action==='idle'&&actor.arrived;
+    const speech=$('#speech'),scale=canvas.offsetWidth/canvas.width,asleep=action==='idle'&&actor.arrived&&!deskBound;
     const half=speech.offsetWidth/2+6,x=(actor.x+(asleep?12:0))*scale;
     speech.style.left=`${Math.round(canvas.offsetLeft+Math.min(Math.max(x,half),canvas.offsetWidth-half))}px`;
     speech.style.top=`${Math.round(canvas.offsetTop+(actor.y-(asleep?37:56))*scale)}px`;
@@ -177,14 +191,12 @@
   function settle(){since=performance.now();pastime='watch';pastimeUntil=since+15_000+Math.random()*20_000;}
   window.pipRoom={
     // Beside his desktop he is seen through its webcam. On his own he gets the whole workshop.
-    setView(view){
-      webcam=view==='both';settle();
-      [canvas.width,canvas.height]=webcam?[256,160]:[720,300];ctx.imageSmoothingEnabled=false;
-      $('#scene-name').textContent=webcam?'Pip’s webcam':'Pip’s workshop';
-      canvas.setAttribute('aria-label',webcam?'Pip, a ginger pixel-art kitten, face on at his computer, as his webcam sees him.':'A cosy pixel-art workshop. Pip, a small cat companion, moves between the bookshelf, workbench and terminal.');
+    setView(view){ownDesktop=true;showWebcam(view==='both');},
+    setAction(name){
+      action=states[name]?name:'idle';settle();
+      if(ownDesktop||webcam)walkTo(action);else if(deskBound||action!=='idle')goToDesk();else walkTo(action);
       speak();
     },
-    setAction(name){action=states[name]?name:'idle';settle();walkTo(action);speak();},
     setAsking(on){if(asking!==on){asking=on;speak();}},
     toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').classList.add('show');toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),2500)}
   };
@@ -203,7 +215,7 @@
     else if(Math.abs(x-actor.x)<40&&y>actor.y-62&&y<actor.y+8)boop(event.detail>=2);
   });
   window.pipRoom.boop=boop;
-  window.pipRoom.setAnimations=on=>{animations=!!on};
+  window.pipRoom.setAnimations=on=>{animations=!!on;if(!on&&deskBound&&!webcam)showWebcam(true)};
   function setTime(next){
     time=next;$('#weather').textContent=time==='night'?'rainy evening':'soft daylight';
     document.querySelectorAll('[data-time]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.time===time)));
@@ -211,5 +223,7 @@
   // The room follows the clock until a button is pressed.
   setTime(byClock());const clock=setInterval(()=>setTime(byClock()),60_000);
   document.querySelectorAll('[data-time]').forEach(b=>b.addEventListener('click',()=>{clearInterval(clock);setTime(b.dataset.time)}));
+  // Kept until the app is opened again, so reloading or visiting Pip’s PC does not send him back to sleep.
+  if(sessionStorage.getItem('pip-at-desk')){deskBound=true;showWebcam(true)}
   requestAnimationFrame(draw);
 })();
