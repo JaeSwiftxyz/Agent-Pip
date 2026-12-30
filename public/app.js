@@ -10,7 +10,8 @@
   const report = error => window.pipRoom.toast(error.message);
   async function api(path, options = {}) {
     const response = await fetch(path, { ...options, headers: { 'content-type': 'application/json', ...options.headers } });
-    const data = await response.json();
+    // While Pip is restarting, the web server in front of his PC answers with a page of its own.
+    const data = await response.json().catch(() => { throw new Error('Pip isn’t answering just now. He may be restarting, so try again in a moment.'); });
     if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
     return data;
   }

@@ -224,6 +224,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   // Commands run in their own process groups, so quitting has to stop them explicitly.
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, async () => {
     void app.close(); app.server.closeAllConnections();
-    await app.engine.stopAll();
+    const stopped = await app.engine.stopAll();
+    // A browser he opened would otherwise keep this running. A stubborn command needs half a second to be ended by force.
+    setTimeout(() => process.exit(), stopped ? 700 : 0);
   });
 }
