@@ -79,11 +79,11 @@ test('allowing lasts only while the tool stays the same, and Off hides it', asyn
 });
 
 test('Pip asks before each MCP tool until it is always allowed, and never has them in Plan mode', async () => {
-  const { root, store } = await setup('modern'); const offered: string[][] = []; let turn = 0;
-  const engine = new AgentEngine(store, (async (_messages: any[], tools: any[]) => { offered.push(tools.map(tool => tool.function.name)); return turn++ % 2 ? { content: 'Done.' } : { content: '', tool_calls: [call('mcp__modern__add_note', { text: 'tea' })] }; }) as any);
+  const { root, store } = await setup('modern'); const offered: string[][] = [], told: string[] = []; let turn = 0;
+  const engine = new AgentEngine(store, (async (messages: any[], tools: any[]) => { told.push(messages[0].content); offered.push(tools.map(tool => tool.function.name)); return turn++ % 2 ? { content: 'Done.' } : { content: '', tool_calls: [call('mcp__modern__add_note', { text: 'tea' })] }; }) as any);
   const session = await store.create(root), replies = async () => (await store.get(session.id)).messages.filter(message => message.role === 'tool').map(message => message.content);
   try {
-    await engine.prompt(session.id, 'Plan', { mode: 'plan' }); assert.ok(!offered[0].some(name => name.startsWith('mcp__'))); assert.match((await replies())[0], /not available in Plan mode/);
+    await engine.prompt(session.id, 'Plan', { mode: 'plan' }); assert.ok(!offered[0].some(name => name.startsWith('mcp__'))); assert.match((await replies())[0], /not available in Plan mode/); assert.match(told[0], /if asked to remember something, say it needs Build/);
     await engine.prompt(session.id, 'Command line', { mode: 'build', interactive: false, approveCommands: true }); assert.match((await replies())[1], /denied/);
     let running = engine.prompt(session.id, 'Go', { mode: 'build' }); const question = async () => (await store.get(session.id)).events.findLast(event => event.type === 'permission')?.data as any; await waitFor(question);
     const [asked] = engine.pendingApprovals(session.id); assert.equal(asked.kind, 'mcp'); assert.deepEqual(asked.args, { text: 'tea' }); assert.deepEqual((await question()).mcp, { server: 'modern', tool: 'add_note' });
