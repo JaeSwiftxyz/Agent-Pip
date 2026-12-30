@@ -6,11 +6,11 @@ An MCP server is a program that offers tools. Pip can use ones that run on the s
 
 **MCP** in the sidebar lists servers with their state, command, tools and a switch. A server is added from a command, a name and any keys it needs, or by pasting the JSON block most servers give in their README. Adding one starts it, and the dialog says so.
 
-Each tool is set to **Ask** (the default), **Allow** or **Off**. The approval box shows the server, the tool and exactly what it is being sent, with **Always allow** as a shortcut to Allow. On Pip's own computer he never asks, but Off still holds.
+Each tool is set to **Ask** (the default), **Allow**, **Allow, Plan too** or **Off**. The approval box shows the server, the tool and exactly what it is being sent, with **Always allow** as a shortcut to Allow. On Pip's own computer he never asks, but Off still holds.
 
 "Allow" belongs to the tool as it was described at the time. If the server changes the tool's description or inputs, it goes back to Ask.
 
-MCP tools are not offered in Plan mode, because a server's own claim that a tool changes nothing cannot be relied on. The one-shot command line only runs tools set to Allow.
+MCP tools are offered in Plan mode only when the user chose that for the tool, because a server's own claim that a tool changes nothing cannot be relied on. The one-shot command line only runs tools set to Allow.
 
 ## Servers
 

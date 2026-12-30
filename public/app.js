@@ -918,12 +918,16 @@
     try { showServers(await api('api/mcp', { method: 'POST', body: JSON.stringify(body) })); return true; }
     catch (error) { $('#mcp-error').textContent = error.message; shownServers = ''; renderServers(); return false; }
   }
+  /** Without a tool, the row for all of them. */
   function toolRow(server, tool) {
-    const row = element('label', 'setting-row'), about = element('span', '', tool.name), choice = element('select');
-    // On his own computer he never asks, so there are only two choices.
-    choice.append(...options(config.ownComputer ? { ask: 'On', off: 'Off' } : { ask: 'Ask', allow: 'Allow', off: 'Off' })); choice.value = config.ownComputer && tool.rule === 'allow' ? 'ask' : tool.rule;
-    choice.addEventListener('change', () => changeServer({ action: 'tool', name: server.name, tool: tool.name, rule: choice.value }, choice));
-    about.append(element('small', '', tool.description)); row.append(about, choice); return row;
+    const row = element('label', 'setting-row'), about = element('span', '', tool ? tool.name : 'All tools'), choice = element('select'), shown = ({ rule }) => config.ownComputer && rule === 'allow' ? 'ask' : rule;
+    // On his own computer he never asks.
+    choice.append(...options(config.ownComputer ? { ask: 'On', plan: 'On, Plan too', off: 'Off' } : { ask: 'Ask', allow: 'Allow', plan: 'Allow, Plan too', off: 'Off' })); 
+    const rules = new Set((tool ? [tool] : server.tools).map(shown));
+    if (rules.size > 1) { const mixed = element('option', '', 'Mixed'); mixed.value = ''; mixed.disabled = true; choice.prepend(mixed); }
+    choice.value = rules.size > 1 ? '' : [...rules][0];
+    choice.addEventListener('change', () => changeServer({ action: 'tool', name: server.name, tool: tool?.name, rule: choice.value }, choice));
+    if (tool) about.append(element('small', '', tool.description)); row.append(about, choice); return row;
   }
   function serverRow(server) {
     const row = element('div', 'skill-row'), head = element('label', 'setting-row'), about = element('span', '', `${server.name} · ${serverStates[server.status]}`), box = element('input'), controls = element('div', 'skill-controls'), remove = element('button', 'rail-button', 'Remove');
@@ -932,7 +936,7 @@
     if (server.tools.length) {
       const tools = element('details'), off = server.tools.filter(tool => tool.rule === 'off').length; tools.open = openServers.has(server.name);
       tools.addEventListener('toggle', () => openServers[tools.open ? 'add' : 'delete'](server.name));
-      tools.append(element('summary', '', `${server.tools.length} tool${server.tools.length === 1 ? '' : 's'}${off ? `, ${off} off` : ''}`), ...server.tools.map(tool => toolRow(server, tool))); controls.append(tools);
+      tools.append(element('summary', '', `${server.tools.length} tool${server.tools.length === 1 ? '' : 's'}${off ? `, ${off} off` : ''}`), ...(server.tools.length > 1 ? [toolRow(server)] : []), ...server.tools.map(tool => toolRow(server, tool))); controls.append(tools);
     } else controls.append(element('span', 'spacer', server.status === 'ready' ? 'It offers no tools.' : ''));
     if (server.status === 'failed') { const again = element('button', 'rail-button', 'Try again'); again.type = 'button'; again.addEventListener('click', () => changeServer({ action: 'start', name: server.name }, again)); controls.append(again); }
     remove.type = 'button'; remove.addEventListener('click', () => { if (remove.textContent === 'Remove') remove.textContent = 'Yes, remove it'; else changeServer({ action: 'remove', name: server.name }, remove); });
@@ -949,7 +953,7 @@
   $('#mcp-command').addEventListener('input', showServerFields);
   $('#mcp').addEventListener('click', async () => {
     $('#mcp-form').reset(); showServerFields(); $('#add-mcp').open = false; openServers.clear(); shownServers = '';
-    $('#mcp-asks').textContent = config?.ownComputer ? 'On his own computer he uses them without asking.' : 'Pip asks before using a tool until you set it to Allow.';
+    $('#mcp-asks').textContent = config?.ownComputer ? 'On his own computer he uses them without asking.' : 'Pip asks before using a tool until you set it to Allow.'; $('#mcp-asks').textContent += ' In Plan he only has tools you set to work there too.';
     $('#mcp-dialog').showModal(); await changeServer({ action: 'start' });
   });
   $('#mcp-form').addEventListener('submit', async event => {

@@ -68,9 +68,11 @@ test('allowing lasts only while the tool stays the same, and Off hides it', asyn
   const { hub, log, store } = await setup('modern');
   try {
     await hub.ready(signal()); await hub.setRule('modern', 'add_note', 'allow'); await hub.setRule('modern', 'get.env', 'off');
-    assert.deepEqual((await hub.ready(signal())).map(({ tool, rule }) => [tool, rule]), [['add_note', 'allow']]);
+    assert.deepEqual((await hub.ready(signal())).map(({ tool, rule }) => [tool, rule]), [['add_note', 'allow']]); assert.deepEqual(await hub.tools(true), []);
+    await hub.setRule('modern', 'add_note', 'plan'); assert.deepEqual((await hub.tools(true)).map(({ tool }) => tool), ['add_note']);
     await writeFile(`${log}.changed`, ''); assert.deepEqual((await hub.ready(signal())).map(({ rule }) => rule), ['ask']);
-    await assert.rejects(hub.setRule('modern', 'nope', 'allow')); await assert.rejects(hub.setRule('modern', 'add_note', 'maybe' as any));
+    assert.deepEqual(await hub.tools(true), []); await assert.rejects(hub.setRule('modern', 'nope', 'allow')); await assert.rejects(hub.setRule('modern', 'add_note', 'maybe' as any));
+    await hub.setRule('modern', undefined, 'plan'); assert.deepEqual((await hub.tools(true)).map(({ tool }) => tool), ['add_note', 'get.env']); await hub.setRule('modern', undefined, 'ask'); assert.deepEqual((await store.mcpServers())[0].rules, {});
     await hub.setOn('modern', false); assert.deepEqual(await hub.ready(signal()), []); assert.equal((await hub.list())[0].status, 'off');
     await assert.rejects(hub.add([{ name: 'Modern', command: 'x', env: {} }]), /already/);
     assert.equal((await stat(join(store.directory, 'mcp.json'))).mode & 0o777, 0o600);
@@ -83,7 +85,7 @@ test('Pip asks before each MCP tool until it is always allowed, and never has th
   const engine = new AgentEngine(store, (async (messages: any[], tools: any[]) => { told.push(messages[0].content); offered.push(tools.map(tool => tool.function.name)); return turn++ % 2 ? { content: 'Done.' } : { content: '', tool_calls: [call('mcp__modern__add_note', { text: 'tea' })] }; }) as any);
   const session = await store.create(root), replies = async () => (await store.get(session.id)).messages.filter(message => message.role === 'tool').map(message => message.content);
   try {
-    await engine.prompt(session.id, 'Plan', { mode: 'plan' }); assert.ok(!offered[0].some(name => name.startsWith('mcp__'))); assert.match((await replies())[0], /not available in Plan mode/); assert.match(told[0], /if asked to remember something, say it needs Build/);
+    await engine.prompt(session.id, 'Plan', { mode: 'plan' }); assert.ok(!offered[0].some(name => name.startsWith('mcp__'))); assert.match((await replies())[0], /not available in Plan mode/); assert.match(told[0], /If asked to remember something and you have no tool here to save it, say it needs Build/);
     await engine.prompt(session.id, 'Command line', { mode: 'build', interactive: false, approveCommands: true }); assert.match((await replies())[1], /denied/);
     let running = engine.prompt(session.id, 'Go', { mode: 'build' }); const question = async () => (await store.get(session.id)).events.findLast(event => event.type === 'permission')?.data as any; await waitFor(question);
     const [asked] = engine.pendingApprovals(session.id); assert.equal(asked.kind, 'mcp'); assert.deepEqual(asked.args, { text: 'tea' }); assert.deepEqual((await question()).mcp, { server: 'modern', tool: 'add_note' });
@@ -92,6 +94,11 @@ test('Pip asks before each MCP tool until it is always allowed, and never has th
     // On his own computer he does not ask, but Off still holds.
     engine.ownComputer = true; await engine.mcp.setRule('modern', 'add_note', 'off'); await engine.prompt(session.id, 'Off'); assert.match((await replies())[4], /not available/);
     await engine.mcp.setRule('modern', 'add_note', 'ask'); await engine.prompt(session.id, 'Own'); assert.match((await replies())[5], /Noted: tea/);
+    // In Plan he has only what was allowed there, even on his own computer.
+    await engine.prompt(session.id, 'Plan', { mode: 'plan' }); assert.match((await replies())[6], /not available in Plan mode/);
+    engine.ownComputer = false; await engine.mcp.setRule('modern', 'add_note', 'plan'); await engine.mcp.stopAll();
+    await engine.prompt(session.id, 'Plan', { mode: 'plan' }); assert.match((await replies())[7], /Noted: tea/); assert.deepEqual(offered.at(-1)!.filter(name => name.startsWith('mcp__')), ['mcp__modern__add_note']);
+    await engine.prompt(session.id, 'Build', { mode: 'build' }); assert.match((await replies())[8], /Noted: tea/);
   } finally { await engine.stopAll(); }
 });
 

@@ -6,11 +6,12 @@ import { shell } from './hooks.ts';
 import { fingerprint, type SessionStore } from './store.ts';
 
 const MODERN = '2026-07-28', LEGACY = '2025-11-25', START_TIME = 60_000, CALL_TIME = 600_000;
-const RULES = ['ask', 'allow', 'off'] as const;
+// `plan` is allow, in Plan mode too.
+const RULES = ['ask', 'allow', 'plan', 'off'] as const;
 export type McpRule = typeof RULES[number];
 type NewServer = { name: string; command: string; env: Record<string, string> };
 /** `rules` leaves out tools that ask. An allowed tool is allowed as it was described then, which `as` stands for. */
-export type McpServer = NewServer & { on: boolean; rules: Record<string, { rule: 'allow'; as: string } | { rule: 'off' }> };
+export type McpServer = NewServer & { on: boolean; rules: Record<string, { rule: 'allow' | 'plan'; as: string } | { rule: 'off' }> };
 type Listed = { tool: string; definition: { type: 'function'; function: { name: string; description: string; parameters: object } } };
 export type McpTool = Listed & { id: string; server: string; rule: McpRule };
 
@@ -191,25 +192,25 @@ export class McpHub {
   private store: SessionStore;
   constructor(store: SessionStore) { this.store = store; }
   /** Starts servers that are not running, and gives the tools of those that work. One that failed waits until the user tries it again. */
-  async ready(signal: AbortSignal) {
+  async ready(signal: AbortSignal, plan = false) {
     signal.throwIfAborted();
-    const starting = Promise.all((await this.store.mcpServers()).filter(({ on }) => on).map(server => {
+    const starting = Promise.all((await this.store.mcpServers()).filter(({ on, rules }) => on && (!plan || Object.values(rules).some(({ rule }) => rule === 'plan'))).map(server => {
       let connection = this.connections.get(server.name);
       if (!connection || connection.status === 'stopped') this.connections.set(server.name, connection = new Connection(server));
       return connection.refresh();
     }));
     await Promise.race([starting, new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))]);
-    return this.tools();
+    return this.tools(plan);
   }
   /** What Pip may use now, without starting anything. */
-  async tools(): Promise<McpTool[]> {
-    return (await this.store.mcpServers()).flatMap(server => this.known(server).filter(({ rule }) => rule !== 'off'));
+  async tools(plan = false): Promise<McpTool[]> {
+    return (await this.store.mcpServers()).flatMap(server => this.known(server).filter(({ rule }) => plan ? rule === 'plan' : rule !== 'off'));
   }
   private known(server: McpServer): McpTool[] {
     const connection = this.connections.get(server.name);
     return !server.on || connection?.status !== 'ready' ? [] : connection.tools.map(listed => {
       const kept = server.rules[listed.tool];
-      return { ...listed, id: listed.definition.function.name, server: server.name, rule: kept?.rule === 'off' ? 'off' : kept?.rule === 'allow' && kept.as === fingerprint(JSON.stringify(listed.definition)) ? 'allow' : 'ask' };
+      return { ...listed, id: listed.definition.function.name, server: server.name, rule: !kept ? 'ask' : kept.rule === 'off' || kept.as === fingerprint(JSON.stringify(listed.definition)) ? kept.rule : 'ask' };
     });
   }
   /** For the page, so without the values of keys. */
@@ -238,12 +239,13 @@ export class McpHub {
   async setOn(name: string, on: boolean) { await this.change(name, server => { server.on = on; }); await this.drop(name); }
   /** Forgets a failed start, so the next `ready` tries again. */
   async retry(name: string) { if (this.connections.get(name)?.status === 'failed') await this.drop(name); }
-  async setRule(name: string, tool: string, rule: McpRule) {
-    if (!RULES.includes(rule)) throw new Error('A tool can be set to ask, allow or off.');
+  /** Without a tool, sets every one the server has. */
+  async setRule(name: string, tool: string | undefined, rule: McpRule) {
+    if (!RULES.includes(rule)) throw new Error('A tool can be set to ask, allow, plan or off.');
     await this.change(name, server => {
-      const listed = this.known(server).find(known => known.tool === tool);
-      if (!listed) throw new Error(`${name} has no tool called ${tool} at the moment.`);
-      if (rule === 'ask') delete server.rules[tool]; else server.rules[tool] = rule === 'off' ? { rule } : { rule, as: fingerprint(JSON.stringify(listed.definition)) };
+      const listed = this.known(server).filter(known => tool === undefined || known.tool === tool);
+      if (!listed.length) throw new Error(tool === undefined ? `${name} has no tools at the moment.` : `${name} has no tool called ${tool} at the moment.`);
+      for (const { tool, definition } of listed) if (rule === 'ask') delete server.rules[tool]; else server.rules[tool] = rule === 'off' ? { rule } : { rule, as: fingerprint(JSON.stringify(definition)) };
     });
   }
   private change(name: string, edit: (server: McpServer, all: McpServer[]) => void) {

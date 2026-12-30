@@ -104,7 +104,7 @@ case "$PIP_FILE" in *.env) echo "Hands off"; exit 1;; esac   # before edits
 
 An MCP server is a program that gives Pip extra tools, such as a database or an issue tracker. **MCP** in the sidebar lists yours. Add one by its command, or by pasting the JSON block its instructions give for other apps. It runs on the computer Pip is using, starts when he needs it and stops when you quit.
 
-Set each tool to **Ask**, **Allow** or **Off**. He asks before every use until you choose **Allow**, and asks again if the server changes what the tool says it does. MCP tools are not offered in Plan. On his own computer he never asks, but **Off** still holds. Every tool that is on makes each message a little longer, so switch off the ones you don't need.
+Set each tool to **Ask**, **Allow**, **Allow, Plan too** or **Off**. He asks before every use until you choose **Allow**, and asks again if the server changes what the tool says it does. In Plan he has only the tools set to **Plan too**, which suits a memory server; Plan can't promise that nothing changes if you choose it for others. On his own computer he never asks, but **Off** still holds. Every tool that is on makes each message a little longer, so switch off the ones you don't need.
 
 > [!CAUTION]
 > A server can do anything you can, whatever its tools are set to. Only add ones you trust. Keys you give it are kept in `mcp.json` in the data folder, which only your account can read, but they are not encrypted.
