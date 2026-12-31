@@ -156,7 +156,7 @@
   <div class="settings-group"><h3>Limits and context</h3>
     <label class="setting-row" for="set-maxSteps"><span>Step limit for one reply<small>0 means no limit, as in OpenCode. If set, his last step is a text wrap-up with no tools.</small></span><input type="number" id="set-maxSteps" min="0" max="10000" step="1"></label>
     <label class="setting-row" for="set-compactionAuto"><span>Compact long conversations automatically</span><input type="checkbox" id="set-compactionAuto"></label>
-    <label class="setting-row" for="set-compactionBuffer"><span>Context room to keep free (%)<small>Compacting starts when this share of the model’s context window is left. OpenCode’s default is 15%, keeping at least 16k tokens free.</small></span><input type="number" id="set-compactionBuffer" min="1" max="60" step="1"></label>
+    <label class="setting-row" for="set-compactionBuffer"><span>Context room to keep free (%)<small>Compacting starts when this share of the model’s context window is left, or at 400k tokens if that comes first, because longer chats get slow. The default is 15%, keeping at least 16k tokens free.</small></span><input type="number" id="set-compactionBuffer" min="1" max="60" step="1"></label>
   </div>
   <div class="settings-group"><h3>Chat and workshop</h3>
     <label class="setting-row" for="set-animations"><span>Animations and smooth text<small>Pip’s workshop, and replies easing in as they arrive.</small></span><input type="checkbox" id="set-animations"></label>

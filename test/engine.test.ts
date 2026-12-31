@@ -197,7 +197,7 @@ test('compacts on request, and reports when there is nothing to compact', async 
 });
 
 test('compacts when the context window has only the buffer left, as OpenCode does, unless turned off', async () => {
-  assert.equal(compactionCeiling(1_000_000), 850_000); assert.equal(compactionCeiling(200_000), 170_000);
+  assert.equal(compactionCeiling(1_000_000), 400_000); assert.equal(compactionCeiling(1_000_000, 60), 400_000); assert.equal(compactionCeiling(400_000), 340_000); assert.equal(compactionCeiling(200_000), 170_000);
   assert.equal(compactionCeiling(100_000), 84_000); assert.equal(compactionCeiling(20_000), 17_000);
   assert.equal(compactionCeiling(200_000, 25), 150_000); assert.equal(compactionCeiling(0), Number.POSITIVE_INFINITY);
   const context = await setup(async (messages: any[]) => ({ content: messages.at(-1).content.includes('summary') ? 'Summary.' : 'Answer.' }));
@@ -250,6 +250,11 @@ test('permission rules allow, ask or deny commands with last match winning, and 
   await own.store.saveSettings({ permissions: [{ pattern: 'echo *', effect: 'deny' }] });
   await own.engine.prompt(own.session.id, 'Go');
   assert.match((await own.store.get(own.session.id)).messages.find(m => m.role === 'tool')!.content, /secret plan/);
+});
+
+test('keeps more of a longer chat word for word, up to 40,000 tokens', () => {
+  const kept = (count: number) => { const messages = Array.from({ length: count }, () => ({ role: 'user', content: 'x'.repeat(4_000) })); return count - contextOf({ messages, events: [] } as any).cut; };
+  assert.equal(kept(100), 14); assert.equal(kept(300), 29); assert.equal(kept(800), 39);
 });
 
 test('compacting never separates a tool call from its result', async () => {
