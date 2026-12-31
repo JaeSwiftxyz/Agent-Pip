@@ -5,7 +5,7 @@
 > [!WARNING]
 > **Extremely early alpha.** Agent Pip may not work properly, or at all, at times. He is being actively developed, so expect things to break and change. He can edit files and run commands on your computer: use him on projects you have backed up, and read what he asks before you allow it.
 
-A cosy coding agent for your computer: a ginger cat in a rainy pixel workshop who reads your project, edits files, runs commands and looks things up, asking before anything risky. He thinks through [Venice](https://venice.ai), so you need a Venice API key. There is a Mac app and a Linux app for now; Windows is still to come.
+A cosy coding agent for your computer: a ginger cat in a rainy pixel workshop who reads your project, edits files, runs commands and looks things up, asking before anything risky. You can add to what he knows and can do with [skills](#skills), [MCP servers](#mcp-servers) and [hooks](#hooks), or pick from the [marketplace](#marketplace). He thinks through [Venice](https://venice.ai), so you need a Venice API key. There is a Mac app and a Linux app for now; Windows is still to come.
 
 Above, sped up, he is on [a computer of his own](#give-pip-his-own-computer). On yours, he lives in his workshop:
 
@@ -53,6 +53,8 @@ There is no shared or public one. Pip's PC only exists if you set it up, on your
 
 To have the desktop app open there, press **Pip’s PC** at the top of its window and sign in once. It opens there from then on; **This Mac** (or **This computer**) beside it switches back. The two have separate chats and files, and the app’s notifications are only for the one on your own computer.
 
+When you are on Pip's PC, **Focus view** at the top makes the picture bigger and puts the chat on its right.
+
 ## Command line
 
 ```sh
@@ -61,15 +63,23 @@ To have the desktop app open there, press **Pip’s PC** at the top of its windo
 ./bin/agent-pip run --session <id> "Continue here"
 ```
 
-`--approve-writes` and `--approve-commands` explicitly allow those actions. Without either flag, those approvals are **denied** in the one-shot CLI. Replies go to stdout; workshop activity and errors go to stderr. MCP tools run there only if you set them to **Allow**. An interactive command line and providers other than Venice are not included.
+`--approve-writes` and `--approve-commands` explicitly allow those actions. Without either flag, those approvals are **denied** in the one-shot CLI. Replies go to stdout; workshop activity and errors go to stderr. MCP tools run there only if you set them to **Allow** or **Allow, Plan too**. An interactive command line and providers other than Venice are not included.
 
 ## In the chat
 
 Type `@` to point Pip at a file or folder in the project. The session list shows which sessions are **Working…** and which are **Waiting for you**. The price above the chat is what Venice reports charging for that session, including web access. A reply you stop part-way is not counted, because Venice only gives the price at the end.
 
+Drag the line between the picture and the chat to resize them, and double-click it to reset.
+
+## Long chats
+
+The more a chat holds, the longer the model takes to answer and the more each step costs, because everything in it is sent every time. Pip compacts a chat before it gets too long: the model reads a detailed summary in place of the older part, and about the latest tenth word for word (15,000 to 40,000 tokens). The full chat stays on your screen.
+
+That happens at 400,000 tokens, or sooner if the model holds less: when 15% of its room is left, or 16,000 tokens if that is more. **Settings** changes the percentage or turns it off, and **Compact** above the chat does it straight away. A summary can miss a detail, so start a new chat for a new job, and put lasting rules in `AGENTS.md` or **Personal instructions**.
+
 ## Plan and Build
 
-In **Plan**, Pip can read, list and search, in the project and on the web, but cannot edit files or run commands. In **Build** he can, with your approval. The buttons above the chat switch between them, and each session remembers which it used last.
+In **Plan**, Pip can read, list and search, in the project and on the web, but cannot edit files or run commands. MCP tools are off there too, except any you set to work in Plan. In **Build** he can, with your approval. The buttons above the chat switch between them, and each session remembers which it used last.
 
 **Auto-accept edits**, above the chat, lets Pip edit files in that session without asking. Commands still ask, and so do edits inside `.git`. Every edit is still listed under **Changes**, with **Undo**. An edit can change what an always-allowed command such as `npm test` does, so using both lets Pip run code he wrote without asking.
 
@@ -104,7 +114,7 @@ case "$PIP_FILE" in *.env) echo "Hands off"; exit 1;; esac   # before edits
 
 An MCP server is a program that gives Pip extra tools, such as a database or an issue tracker. **MCP** in the sidebar lists yours. Add one by its command, or by pasting the JSON block its instructions give for other apps. It runs on the computer Pip is using, starts when he needs it and stops when you quit.
 
-Set each tool to **Ask**, **Allow**, **Allow, Plan too** or **Off**. He asks before every use until you choose **Allow**, and asks again if the server changes what the tool says it does. In Plan he has only the tools set to **Plan too**, which suits a memory server; Plan can't promise that nothing changes if you choose it for others. On his own computer he never asks, but **Off** still holds. Every tool that is on makes each message a little longer, so switch off the ones you don't need.
+Set each tool to **Ask**, **Allow**, **Allow, Plan too** or **Off**, or use **All tools** to set a whole server at once. He asks before every use until you choose **Allow**, and asks again if the server changes what the tool says it does. In Plan he has only the tools set to **Plan too**, which suits a memory server; Plan can't promise that nothing changes if you choose it for others. On his own computer he never asks, but **Off** still holds. Every tool that is on makes each message a little longer, so switch off the ones you don't need.
 
 > [!CAUTION]
 > A server can do anything you can, whatever its tools are set to. Only add ones you trust. Keys you give it are kept in `mcp.json` in the data folder, which only your account can read, but they are not encrypted.
@@ -114,6 +124,10 @@ Servers on other computers, and MCP resources and prompts, are not supported yet
 ## Marketplace
 
 **Marketplace** in the sidebar is a short, hand-picked list of skills and MCP servers made by other people. Each item comes from its maker's own repository or package, held to the version that was picked, so a later change by its maker doesn't reach you. The list itself is [`public/marketplace.json`](public/marketplace.json) here, so it can grow without a new version of Pip; without a connection he shows the copy he came with.
+
+It started with skills for web design, debugging, testing, checking work, PDFs, Word documents, spreadsheets and building MCP servers, and three servers: Memory, Context7 for up-to-date library documentation, and a Playwright browser.
+
+**Memory** lets Pip remember things between chats, in `agent-pip-memory.jsonl` in your home folder. He may not save something unless you ask, so say "add to memory". To let him use it in Plan as well, open **MCP** and set **All tools** to the choice ending in **Plan too**. Your computer and Pip's PC each have their own memory.
 
 Being listed isn't a guarantee. Read a skill or a server's command before you add it. A server's own package is held to one version, but the packages it depends on may not be. Most servers need [Node.js](https://nodejs.org) on the computer Pip is using.
 
@@ -147,7 +161,7 @@ Pip follows `AGENTS.md` from the project folder and from its repository above it
 
 Tools are confined to the session's approved project root, including symlinks. Reads and searches do not prompt; every edit shows a diff before changing a file, unless you auto-accept edits; commands run as an argv array, without a shell, with a timeout and the Venice key removed from the child environment. Command approval is still a real trust decision: the approved command runs with your user's normal privileges, so review its arguments. The one-shot CLI denies both categories unless explicitly allowed; the browser waits for your answer in its approval card.
 
-What Pip reads is sent to Venice, so choose a project folder rather than your home folder. While Pip works, the chat shows its thinking, reply, tool calls and command output as they arrive. Thinking and tool calls are collapsed to one line each by default; click one to see the rest. Thinking is saved with the session and is not sent back to the model. Replies ease in as text arrives. **Settings** covers defaults for new chats (Build or Plan, auto-accepting edits), personal instructions, permission rules for commands (`allow`, `ask` or `deny` patterns, last match winning), how thinking and tool calls open, text size, animations, Enter versus Cmd/Ctrl+Enter, and notifications or a soft sound. Limits and compaction mostly follow OpenCode: no step limit unless you set one (with a limit set, his last step is a text wrap-up with tools off), and compaction starts when only the buffer of the model's context window is left (15% by default, keeping at least 16,000 tokens free) or at 400,000 tokens, whichever comes first, because longer chats get slow. The older part is replaced by a detailed summary in what the model reads, and about the latest tenth is kept word for word (15,000 to 40,000 tokens). The full chat stays on your screen. **Compact** still does it by hand. **Changes** lists the edits Pip wrote in a session; files altered by an approved command are not tracked. **Undo** takes back the latest edit to a file, unless the file has changed since; the earlier contents are kept in `backups` beside the sessions. **Stop** ends the reply and any command it started, and quitting the server does the same.
+What Pip reads is sent to Venice, so choose a project folder rather than your home folder. While Pip works, the chat shows its thinking, reply, tool calls and command output as they arrive. Thinking and tool calls are collapsed to one line each by default; click one to see the rest. Thinking is saved with the session and is not sent back to the model. Replies ease in as text arrives. **Settings** covers defaults for new chats (Build or Plan, auto-accepting edits), personal instructions, permission rules for commands (`allow`, `ask` or `deny` patterns, last match winning), how thinking and tool calls open, text size, animations, Enter versus Cmd/Ctrl+Enter, and notifications or a soft sound. There is no step limit unless you set one; with one set, his last step is a text wrap-up with tools off. **Changes** lists the edits Pip wrote in a session; files altered by an approved command are not tracked. **Undo** takes back the latest edit to a file, unless the file has changed since; the earlier contents are kept in `backups` beside the sessions. **Stop** ends the reply and any command it started, and quitting the server does the same.
 
 Sessions are JSON in `~/Library/Application Support/agent-pip` on a Mac or `~/.local/share/agent-pip` on Linux, unless `AGENT_PIP_DATA_DIR` overrides it. Session content includes prompts, replies, tool arguments and results; the Venice API key is not saved there. No remote service is run by Agent Pip, no automatic publishing or git push is performed, and the HTTP server binds to `127.0.0.1` only, unless you set `AGENT_PIP_HOST` as Pip’s PC does inside its container.
 
