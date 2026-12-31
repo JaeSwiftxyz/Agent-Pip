@@ -198,5 +198,12 @@
   <div class="settings-buttons"><button class="rail-button" type="button" id="settings-reset">Reset to defaults</button><span id="settings-status" role="status"></span></div>
   <p id="settings-error" role="alert"></p>
 </dialog>
+<dialog id="update-dialog" aria-labelledby="update-title">
+  <div class="dialog-head"><h2 id="update-title">A new Agent Pip is ready</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
+  <p id="update-about"></p>
+  <div id="update-notes" class="markdown"></div>
+  <p id="update-how"></p>
+  <div class="settings-buttons"><a class="send" id="update-download" target="_blank" rel="noreferrer">Download update</a><a class="rail-button" id="update-link" target="_blank" rel="noreferrer">Open release page</a><a class="rail-button" id="update-changelog" href="https://github.com/JaeSwiftxyz/Agent-Pip/blob/main/CHANGELOG.md" target="_blank" rel="noreferrer">Changelog</a><button class="rail-button" type="button" id="update-dismiss">Not now</button></div>
+</dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="layout.js"></script><script src="stream.js"></script><script src="webcam.js"></script><script src="room.js"></script><script src="markdown.js"></script><script src="app.js"></script></body></html>

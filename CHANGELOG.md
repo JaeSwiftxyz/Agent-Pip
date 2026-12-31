@@ -1,0 +1,94 @@
+# Agent Pip changelog
+
+Agent Pip is extremely early alpha. Versions are listed newest first. Downloads and full release notes are on [GitHub Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases).
+
+## 0.15.1 — 31 December 2026
+
+- Added a release-check popup with the new version’s notes, a full changelog and a platform-specific download button.
+- Added Windows setup instructions for the browser and Docker routes, including PowerShell commands.
+- Documented that updates are downloaded and installed by choice, not silently, and that the Mac app remains unsigned.
+
+## 0.15.0 — 31 December 2026
+
+- Added a budget jar that follows Venice credit or a user-set budget, and pauses Pip when it is nearly empty.
+- Added things Pip makes for his room, with six display places, a storage box, pinning and swapping.
+- Made more of the room visible behind Pip, and made Squeak smaller.
+- Added the budget and things controls to Focus view.
+- Updated the README and illustrated guide, including Windows setup instructions.
+
+## 0.14.4 — 31 December 2026
+
+- Added a full illustrated guide.
+- Allowed Pip’s PC to run locally in Docker as well as on a server.
+- Improved Docker compatibility and added the “A tiny companion for thoughtful work” line.
+
+## 0.14.3 — 31 December 2026
+
+- Fixed resizing lines running away from the mouse, including dragging the picture larger than its starting size.
+- Improved the README’s recordings and screenshots.
+
+## 0.14.2 — 31 December 2026
+
+- Fixed resizing on Pip’s PC and in Focus view, including remembering the Focus chat width.
+- Removed a stray resizing line.
+
+## 0.14.1 — 31 December 2026
+
+- Added Squeak, Pip’s helper, with a hidden chat, his own model and a visible presence on the webcam.
+- Shortened long command output while retaining the beginning and end.
+- Improved the views on Pip’s PC and kept Pip at his computer once he has started work.
+
+## 0.13.0 — 31 December 2026
+
+- Added Pip’s collar and model tag.
+- Documented long chats and the optional Memory marketplace server.
+
+## 0.12.2 — 31 December 2026
+
+- Made messages appear sooner in long chats.
+- Compacted conversations sooner and with more detailed summaries, while retaining recent messages.
+
+## 0.12.1 — 30 December 2026
+
+- Allowed selected MCP tools in Plan mode.
+- Improved Pip’s handling of memory and changes to his own settings.
+
+## 0.12.0 — 30 December 2026
+
+- Added a marketplace for skills and MCP servers, with pinned versions and local installation.
+- Added Memory, Context7 and Playwright server choices.
+
+## 0.11.0 — 30 December 2026
+
+- Added skills, hooks and MCP servers.
+- Added the first walk to Pip’s computer and the continuing webcam view.
+- Fixed Focus view messages and faster restarts on Pip’s PC.
+
+## 0.10.1 — 29 December 2026
+
+- Added settings, smoother streamed replies, step limits and conversation compaction.
+- Added resizable panes, Pip reactions and Focus view.
+- Fixed Focus tabs remaining visible in Normal view.
+
+## 0.10.0 — 28 December 2026
+
+- Added the early desktop builds and the first Linux AppImage.
+
+## 0.9.9 — 28 December 2026
+
+- Continued early alpha fixes and desktop-app improvements.
+
+## 0.9.8 — 28 December 2026
+
+- Continued early alpha fixes and desktop-app improvements.
+
+## 0.9.6 — 28 December 2026
+
+- Improved the early Mac and Linux installation experience.
+- Documented Venice pricing, API keys and the lack of automatic updates.
+
+## 0.9.0 — 28 December 2026
+
+- First public build.
+- Pip could read projects, edit files, run commands and dev servers, and search the web.
+- Added approval for edits and commands, session cost display and the Mac app.

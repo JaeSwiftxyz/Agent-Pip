@@ -15,7 +15,7 @@ Above, sped up, he is on [a computer of his own](#give-pip-his-own-computer). On
 
 ## Download
 
-Get the latest app from [Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases).
+Get the latest app from [Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases). Pip checks GitHub for a newer release when he opens and once a day, and shows a popup with the release notes, a **Download update** button and a link to the [changelog](CHANGELOG.md). Nothing is downloaded or installed until you choose it. **Not now** hides that release until the next one. If GitHub cannot be reached, Pip carries on quietly.
 
 **Mac:** needs Apple silicon (M1 or newer) and macOS 13 or later. Open the `.dmg` and drag Agent Pip to Applications. It is not signed with an Apple developer certificate, so macOS will block it the first time. Try to open it once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**. Your Venice key is encrypted with your Mac's keychain and stays on your Mac.
 

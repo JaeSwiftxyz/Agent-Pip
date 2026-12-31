@@ -3,6 +3,7 @@
   let current = null, lastEvent = 0, busy = false, rendered = '', defaultRoot = null, live = {}, polling = false, config = null, attached = [], mode = 'build', commands = [], focusOn = false, sending = null;
   const FACTORY_SETTINGS = { sendOnEnter: true, composerHints: true, thinking: 'collapsed', toolCalls: 'collapsed', submitScroll: 'bottom', animations: true, fontSize: 'normal', notifications: true, sound: false, defaultMode: 'build', autoEdits: false, maxSteps: 0, compactionAuto: true, compactionBuffer: 15, things: true, instructions: '', permissions: [] };
   let settings = structuredClone(FACTORY_SETTINGS), toggles = new Map(), wasAsking = false;
+  let availableUpdate = null, updateDismissed = null;
   const folderName = root => root.split('/').filter(Boolean).at(-1) || root;
   const projectLabel = root => root && config && root === config.home ? 'Home' : folderName(root);
   const isMac = navigator.platform.startsWith('Mac'), isApp = navigator.userAgent.includes('Electron/');
@@ -812,6 +813,34 @@
   // The desktop takes the keyboard whenever it loads or reconnects. Only a click on it should.
   addEventListener('blur', () => setTimeout(() => { if (document.activeElement === $('#desktop') && !$('#desktop').matches(':hover')) $('#prompt').focus(); }));
   $('#full-screen').addEventListener('click', () => $('#desktop').requestFullscreen().catch(report));
+  function showUpdate(update) {
+    availableUpdate = update;
+    if (!update) return;
+    $('#update-title').textContent = `Agent Pip ${update.version} is ready`;
+    $('#update-about').textContent = `You have ${update.current || 'this version'}. ${update.prerelease ? 'This is an early prerelease.' : 'A new release is available.'} Nothing is downloaded or changed until you choose it.`;
+    $('#update-notes').replaceChildren(markdownView(update.notes || 'See the release page for what changed.'));
+    $('#update-how').textContent = config?.ownComputer ? 'On Pip’s PC, update the server with the Docker command in the guide. The app itself only opens the release page.' : 'Download the update, then install it as you did before. The Mac app is unsigned, so macOS may ask you to choose Open Anyway. Your chats and settings stay on this computer.';
+    $('#update-link').href = update.url;
+    const suffix = /Mac/.test(navigator.platform) ? '-arm64.dmg' : /Linux/.test(navigator.platform) ? '-linux-x86_64.AppImage' : null;
+    const asset = suffix && update.assets?.find(asset => asset.name.endsWith(suffix));
+    $('#update-download').hidden = !asset;
+    if (asset) { $('#update-download').href = asset.url; $('#update-download').textContent = `Download ${asset.name}`; }
+    $('#update-dialog').showModal();
+  }
+  async function checkForUpdate() {
+    try {
+      const result = await api('api/update');
+      if (!result.update || updateDismissed === result.update.version) return;
+      result.update.current = result.current;
+      availableUpdate = result.update;
+      // Do not cover the first-run key dialog or a dialog the user is already using.
+      if (!document.querySelector('dialog[open]')) showUpdate(result.update);
+      else availableUpdate = result.update;
+    } catch { /* GitHub is optional; the next daily check tries again. */ }
+  }
+  $('#update-dismiss').addEventListener('click', () => { if (availableUpdate) { updateDismissed = availableUpdate.version; try { localStorage.setItem('pip-update-dismissed', updateDismissed); } catch {} } $('#update-dialog').close(); });
+  try { updateDismissed = localStorage.getItem('pip-update-dismissed'); } catch {}
+  setInterval(checkForUpdate, 24 * 60 * 60 * 1000);
   async function showProvider() {
     config = await api('api/config');
     if (config.settings) { settings = { ...settings, ...config.settings }; applySettings(); }
@@ -1176,6 +1205,7 @@
       if (location.search === '?pc') { history.replaceState(null, '', location.pathname + location.hash); $('#pc-dialog').showModal(); }
       else if (!config.configured) { if (config.canSaveKey) openKey(); else window.pipRoom.toast('Set VENICE_API_KEY where you start Agent Pip.'); }
       refreshRoom();
+      void checkForUpdate();
       const sessions = await api('api/sessions'); renderSessions(sessions);
       const wanted = sessions.find(session => session.id === location.hash.slice(1)) || sessions[0];
       if (wanted) await openSession(wanted.id);

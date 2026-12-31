@@ -60,6 +60,7 @@
       <ul>
         <li><a href="#key">Get a Venice key</a></li>
         <li><a href="#install">Install Pip</a></li>
+        <li><a href="#windows">On Windows</a></li>
         <li><a href="#first-open">Open him and add the key</a></li>
         <li><a href="#folder">Give him a folder</a></li>
         <li><a href="#first-job">Your first job</a></li>
@@ -107,7 +108,7 @@
     <div class="say">
       <h3>What you need</h3>
       <ul>
-        <li><strong>A Mac or a Linux computer.</strong> The Mac app needs Apple silicon (M1 or newer) and macOS 13 or later. The Linux app is for ordinary 64-bit Intel and AMD computers. There is no Windows app yet.</li>
+        <li><strong>A Mac, Linux or Windows computer.</strong> The Mac app needs Apple silicon (M1 or newer) and macOS 13 or later, and the Linux app is for ordinary 64-bit Intel and AMD computers. There is no Windows app yet: Windows users start him in a browser, or in Docker. Neither has been tested on Windows yet.</li>
         <li><strong>A Venice account with some credit.</strong> <a href="https://venice.ai">Venice</a> runs the AI models Pip thinks with, and charges for each reply. You see the running price above every chat.</li>
         <li><strong>A folder for him to work in.</strong> An empty one is best to begin with.</li>
       </ul>
@@ -189,14 +190,53 @@
     <div class="choice windows">
       <div class="step">
         <div class="say">
-          <h4>There’s no Windows app yet</h4>
-          <p>What you can try is <a href="#pc-setup">Pip’s own PC</a>, which runs him inside Docker and opens in your browser. It should work on Windows, but nobody has tested it there.</p>
-          <p>He works differently on his own PC: he never asks before doing something. Read <a href="#his-pc">that part</a> first.</p>
+          <h4>Start with him in your browser</h4>
+          <p>This is the simplest way to try Pip on Windows, and the closest to the Mac and Linux apps. It needs Node.js, not the full Linux computer.</p>
+          <p>The steps are <a href="#windows">just below</a>. Once he’s open, carry on with <a href="#first-open">the next step</a>; only the pictures are from a Mac.</p>
         </div>
         <div class="note">
-          <h4>Got a Mac or Linux computer too?</h4>
-          <p>Use that one for your first go. The rest of this part shows the app.</p>
+          <h4>Or give him a whole Linux computer</h4>
+          <p>For the version with a desktop to watch, use <a href="#pc-setup">Pip’s own PC</a> in Docker. That route has its own steps below, and on it he never asks before doing anything.</p>
+          <h4>Not tested on Windows yet</h4>
+          <p>Both routes should work, but nobody has tried them there. Please tell us what happens.</p>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="pick one" id="windows">
+    <h3>On Windows, or any computer with Node.js</h3>
+    <p class="lead">Pip can run in your browser without the desktop app. He works on the computer running him, just as the app does, and only that computer can open him.</p>
+    <div class="step">
+      <div class="say">
+        <h4>Install Node.js and get Pip</h4>
+        <p>Install the newest <a href="https://nodejs.org">Node.js</a> from its own site. Pip needs version 24.24 or newer. Then open <strong>Terminal</strong> or <strong>PowerShell</strong> and run the first two lines below. You can also choose <strong>Code</strong>, then <strong>Download ZIP</strong> on <a href="https://github.com/JaeSwiftxyz/Agent-Pip">GitHub</a> instead of using Git.</p>
+      </div>
+      <div class="code"><pre><code>git clone https://github.com/JaeSwiftxyz/Agent-Pip.git
+cd Agent-Pip
+node --version</code></pre></div>
+    </div>
+    <div class="step">
+      <div class="say">
+        <h4>Give him your key and start him</h4>
+        <p>Use the first block in PowerShell, the second in Command Prompt. Replace the example with your real key. Nothing needs installing; the npm packages are only for building the desktop apps.</p>
+      </div>
+      <div class="code"><pre><code>$env:VENICE_API_KEY = 'your-key'
+npm start</code></pre></div>
+      <div class="code"><pre><code>set VENICE_API_KEY=your-key
+npm start</code></pre></div>
+    </div>
+    <div class="step">
+      <div class="say">
+        <h4>Open him</h4>
+        <p>He prints an address beginning <code>http://127.0.0.1:</code>. Open exactly that in your browser. He listens on <code>127.0.0.1</code> only, so nobody else on your network can open him.</p>
+        <p>When you’re done, press <code>Ctrl+C</code> in the terminal. To start him again later, open <code>Agent-Pip</code> in a terminal, set the key in the same way and run <code>npm start</code> again.</p>
+      </div>
+      <div class="note">
+        <h4>Your key may stay in the terminal’s history</h4>
+        <p>That’s normal when setting it this way. On Linux or macOS, the same command is <code>export VENICE_API_KEY='your-key'</code>.</p>
+        <h4>When you want the Linux desktop</h4>
+        <p>This is Pip on your computer, not his own Linux PC. For that, see <a href="#pc-setup">Pip’s own PC in Docker</a>.</p>
       </div>
     </div>
   </section>
@@ -207,6 +247,7 @@
       <p>The first time he opens, Pip asks for your Venice key. Paste it in and choose <strong>Save key</strong>.</p>
       <p>He checks it with Venice before saving it. On a Mac it is encrypted with your keychain. To change it later, use <strong>Settings</strong>, then <strong>Venice key…</strong></p>
       <p>Your Mac may ask whether Agent Pip can use your keychain. That’s him unlocking his own key.</p>
+      <p>On another platform, open the address Pip prints, choose <strong>New session</strong>, and he asks for the key there.</p>
     </div>
     <figure>
       <a href="media/key-dialog.webp"><img src="media/key-dialog.webp" width="1120" height="372" loading="lazy" alt="The Your Venice key box, with a field for the API key and a Save key button."></a>
@@ -220,7 +261,7 @@
       <p>Pip only works inside the folder you choose. Make a new, empty one first, for example <code>bakery</code> in your Documents.</p>
       <ol>
         <li>Choose <strong>New session</strong> on the left.</li>
-        <li>Choose <strong>Choose folder…</strong> and pick it.</li>
+        <li>Choose <strong>Choose folder…</strong> and pick it. Outside the Mac app, type the full path instead.</li>
       </ol>
       <p>He can read anything in there without asking, so don’t give him your whole home folder.</p>
     </div>
@@ -554,7 +595,7 @@ case "$PIP_FILE" in *.env) echo "Hands off"; exit 1;; esac</code></pre></div>
 cd Agent-Pip
 export VENICE_API_KEY='your-key'
 npm start</code></pre></div>
-      <p>Your key may be kept in your terminal’s history if you type it like that.</p>
+      <p>Your key may be kept in your terminal’s history if you type it like that. <a href="#windows">The Windows commands</a> are above.</p>
     </div>
     <div class="say">
       <h4>One job from the command line</h4>
@@ -628,7 +669,7 @@ npm run dist</code></pre></div>
         </div>
         <div class="note">
           <h4>What has been tested</h4>
-          <p>This was tried on a Mac with Apple silicon, using Colima (a free stand-in for Docker Desktop) with 4 GB of memory. Docker Desktop, Windows and Linux should work the same way, but haven’t been tried.</p>
+          <p>This was tried on a Mac with Apple silicon, using Colima (a free stand-in for Docker Desktop) with 4 GB of memory. Docker Desktop, Windows and Linux should work the same way, but haven’t been tried. On Windows, Docker Desktop needs WSL 2; let its installer set that up.</p>
           <h4>On your home network</h4>
           <p>He can reach other devices in your house, such as a printer or a storage box.</p>
         </div>
@@ -779,7 +820,7 @@ sudo nginx -t &amp;&amp; sudo systemctl reload nginx</code></pre></div>
   <div>
     <h2>Off you go, then</h2>
     <p>Agent Pip is made by <a href="https://jaeswift.xyz/">JaeSwift</a> and free under the MIT licence. The code, downloads and issues are on <a href="https://github.com/JaeSwiftxyz/Agent-Pip">GitHub</a>.</p>
-    <p>The recordings show the real app following a script, so the prices in them are made up and your replies will be worded differently. Written for version 0.15.0.</p>
+    <p>The recordings show the real app following a script, so the prices in them are made up and your replies will be worded differently. Written for version 0.15.1.</p>
   </div>
   <span class="pip tea" aria-hidden="true"></span>
 </footer>

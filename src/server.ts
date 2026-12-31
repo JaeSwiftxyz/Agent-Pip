@@ -17,6 +17,8 @@ import { changeThing, keepThing } from './things.ts';
 import { findFiles } from './tools.ts';
 import type { Model, Session } from './types.ts';
 import { listModels, readCredit } from './venice.ts';
+import { lookForUpdate, type Update } from './updates.ts';
+import packageJson from '../package.json' with { type: 'json' };
 
 const publicDirectory = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
@@ -49,7 +51,7 @@ function chooseFolderOnMac(message: string): Promise<string | null> {
   }));
 }
 
-export async function createServer(options: { store?: SessionStore; engine?: AgentEngine; port?: number; host?: string; ownComputer?: boolean; root?: string | null; chooseFolder?: (message: string) => Promise<string | null>; saveKey?: (key: string) => Promise<void>; savePc?: (details: any) => Promise<void>; models?: () => Promise<Model[]>; credit?: (key: string) => Promise<number>; marketplace?: () => ReturnType<typeof marketplace> } = {}) {
+export async function createServer(options: { store?: SessionStore; engine?: AgentEngine; port?: number; host?: string; ownComputer?: boolean; root?: string | null; chooseFolder?: (message: string) => Promise<string | null>; saveKey?: (key: string) => Promise<void>; savePc?: (details: any) => Promise<void>; models?: () => Promise<Model[]>; credit?: (key: string) => Promise<number>; updates?: () => Promise<Update | null>; marketplace?: () => ReturnType<typeof marketplace> } = {}) {
   const store = options.store || new SessionStore();
   const engine = options.engine || new AgentEngine(store);
   engine.ownComputer = Boolean(options.ownComputer);
@@ -170,6 +172,10 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         // Starting can take a while, so the page asks how it is going.
         void engine.mcp.ready(new AbortController().signal).catch(() => {});
         return json(response, 200, await engine.mcp.list());
+      }
+      if (url.pathname === '/api/update' && request.method === 'GET') {
+        try { return json(response, 200, { current: packageJson.version, update: await (options.updates || (() => lookForUpdate(packageJson.version)))() }); }
+        catch { return json(response, 200, { current: packageJson.version, update: null, unavailable: true }); }
       }
       // After a reply the page wants the new balance soon, but every open page asks, so not more often than this.
       if (url.pathname === '/api/room' && request.method === 'GET') return json(response, 200, await room(url.searchParams.has('fresh') ? 5000 : undefined));
