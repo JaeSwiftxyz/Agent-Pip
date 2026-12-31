@@ -1,7 +1,7 @@
 (() => {
   const $ = selector => document.querySelector(selector);
   let current = null, lastEvent = 0, busy = false, rendered = '', defaultRoot = null, live = {}, polling = false, config = null, attached = [], mode = 'build', commands = [], focusOn = false, sending = null;
-  const FACTORY_SETTINGS = { sendOnEnter: true, composerHints: true, thinking: 'collapsed', toolCalls: 'collapsed', submitScroll: 'bottom', animations: true, fontSize: 'normal', notifications: true, sound: false, defaultMode: 'build', autoEdits: false, maxSteps: 0, compactionAuto: true, compactionBuffer: 15, instructions: '', permissions: [] };
+  const FACTORY_SETTINGS = { sendOnEnter: true, composerHints: true, thinking: 'collapsed', toolCalls: 'collapsed', submitScroll: 'bottom', animations: true, fontSize: 'normal', notifications: true, sound: false, defaultMode: 'build', autoEdits: false, maxSteps: 0, compactionAuto: true, compactionBuffer: 15, things: true, instructions: '', permissions: [] };
   let settings = structuredClone(FACTORY_SETTINGS), toggles = new Map(), wasAsking = false;
   const folderName = root => root.split('/').filter(Boolean).at(-1) || root;
   const projectLabel = root => root && config && root === config.home ? 'Home' : folderName(root);
@@ -183,6 +183,99 @@
     button.addEventListener('click', () => { button.disabled = true; sendPrompt('Continue from where you stopped.').catch(error => { button.disabled = false; report(error); }); });
     box.append(button); return box;
   }
+  const dollars = amount => `$${amount.toFixed(2)}`;
+  let roomNow = { jar: null, things: [] };
+  const pictures = new Map();
+  function pictureOf({ id, art }) {
+    if (!pictures.has(id)) {
+      const picture = element('canvas'), ctx = picture.getContext('2d'); picture.width = art.rows[0].length; picture.height = art.rows.length;
+      art.rows.forEach((row, y) => [...row].forEach((letter, x) => { if (letter !== '.') { ctx.fillStyle = art.palette[letter]; ctx.fillRect(x, y, 1, 1); } })); pictures.set(id, picture);
+    }
+    return pictures.get(id);
+  }
+  /** Another copy, since a page element can only be in one place. */
+  function pictureView(thing) { const from = pictureOf(thing), view = element('canvas', 'thing-picture'); view.width = from.width; view.height = from.height; view.getContext('2d').drawImage(from, 0, 0); return view; }
+  function jarText({ budget, credit }) { return [budget ? `${dollars(Math.abs(budget.left))} ${budget.left < 0 ? 'over' : 'left of'} a budget of ${dollars(budget.amount)}.` : 'No budget set.', credit ? `Venice credit: ${dollars(credit.now)}.` : ''].filter(Boolean).join(' '); }
+  function showRoom(next) {
+    roomNow = next; const { jar, things } = next, seen = thing => ({ id: thing.id, name: thing.name, place: thing.place, glow: thing.art.glow, picture: pictureOf(thing) }), offer = things.find(thing => thing.state === 'offered');
+    window.pipRoom.setRoom({ jar: jar && { fill: jar.fill, low: jar.low, about: jarText(jar) }, things: things.filter(thing => thing.state === 'kept' && thing.place).map(seen), offer: offer ? seen(offer) : null });
+    renderOffer(offer); renderBudget(); if ($('#things-dialog').open) renderThings(); if (current) renderSession(current);
+  }
+  async function refreshRoom(fresh = false) { try { showRoom(await api(`api/room${fresh ? '?fresh' : ''}`)); } catch { /* It asks again in a moment. */ } }
+  const changeRoom = async (path, change) => showRoom(await api(path, { method: 'POST', body: JSON.stringify(change) }));
+  function renderOffer(thing) {
+    const box = $('#offer'); box.hidden = !thing; if (box.dataset.id === (thing?.id || '')) return; box.dataset.id = thing?.id || ''; box.replaceChildren(); if (!thing) return;
+    const about = element('div', '', `Pip made something: ${thing.name}`), buttons = [['Keep it', 'keep'], ['Bin it', 'bin']].map(([label, action]) => {
+      const button = element('button', 'send', label); button.type = 'button';
+      button.addEventListener('click', async () => {
+        buttons.forEach(each => { each.disabled = true; });
+        try { await changeRoom('api/things', { action, id: thing.id }); if (action === 'keep') { const { place } = roomNow.things.find(({ id }) => id === thing.id); window.pipRoom.toast(place ? `It’s in his room now: ${places[place].toLowerCase()}.` : 'Everything in the room is pinned, so it’s in his box.'); } }
+        catch (error) { buttons.forEach(each => { each.disabled = false; }); report(error); }
+      });
+      return button;
+    });
+    about.append(element('small', '', `${thing.about} (${thing.from})`)); box.append(pictureView(thing), about, ...buttons);
+  }
+  function renderBudget() {
+    const { jar } = roomNow; $('#budget-now').textContent = jar ? jarText(jar) : 'Pip can’t see your Venice credit just now.';
+    $('#budget-add').hidden = $('#budget-remove').hidden = !jar?.budget; $('#budget-set').textContent = jar?.budget ? 'Start again with this' : 'Set budget';
+  }
+  function openBudget() { $('#budget-error').textContent = ''; $('#budget-amount').value = ''; renderBudget(); $('#budget-dialog').showModal(); refreshRoom(true); }
+  async function changeBudget(change) { $('#budget-error').textContent = ''; try { await changeRoom('api/budget', change); $('#budget-amount').value = ''; } catch (error) { $('#budget-error').textContent = error.message; } }
+  $('#budget').addEventListener('click', openBudget); window.pipRoom.onJar = openBudget;
+  $('#budget-form').addEventListener('submit', event => { event.preventDefault(); changeBudget({ action: event.submitter?.value === 'add' ? 'add' : 'set', amount: Number($('#budget-amount').value) }); });
+  $('#budget-remove').addEventListener('click', () => changeBudget({ action: 'remove' }));
+  /** Where he stopped because the jar was nearly empty. */
+  function budgetView() {
+    const { jar } = roomNow; if (!jar?.budget || !jar.low) return continueView('Pip paused for his budget. He can go on now.');
+    const box = element('form', 'continue budget'), field = element('input'), empty = jar.budget.left <= 0, fill = element('button', 'send', 'Add and continue'), on = element('button', 'send', 'Carry on anyway');
+    field.type = 'number'; field.min = '0.01'; field.max = '100000'; field.step = '0.01'; field.required = true; field.placeholder = '5'; field.setAttribute('aria-label', 'US dollars to add'); on.type = 'button';
+    const go = async change => {
+      fill.disabled = on.disabled = true;
+      try { await changeRoom('api/budget', change); if (!roomNow.jar.low) await sendPrompt('Continue from where you stopped.'); } catch (error) { report(error); } finally { fill.disabled = on.disabled = false; }
+    };
+    box.addEventListener('submit', event => { event.preventDefault(); go({ action: 'add', amount: Number(field.value) }); }); on.addEventListener('click', () => go({ action: 'carry-on' }));
+    box.append(element('p', '', `Pip paused because his jar is ${empty ? 'empty' : 'nearly empty'}: ${jarText({ budget: jar.budget })}${empty ? '' : ' If he carries on, he stops again when it is empty.'}`), field, fill, ...(empty ? [] : [on])); return box;
+  }
+  const places = { rail: 'Curtain rail', lights: 'Fairy lights', wall: 'Wall', top: 'Top shelf', shelf: 'Middle shelf', lamp: 'Beside the lamp' };
+  let pickedThing = null;
+  const changeThing = async change => { $('#things-status').textContent = ''; try { await changeRoom('api/things', change); } catch (error) { $('#things-status').textContent = error.message; } };
+  function thingTile(thing) {
+    const tile = element('button', 'thing-tile'); tile.type = 'button'; tile.draggable = true; tile.dataset.id = thing.id; tile.setAttribute('aria-pressed', String(thing.id === pickedThing));
+    tile.append(pictureView(thing), element('span', '', `${thing.name}${thing.pinned ? ' · pinned' : ''}`));
+    tile.addEventListener('click', () => { pickedThing = pickedThing === thing.id ? null : thing.id; renderThings(); $('#things-dialog').querySelector(`[data-id="${thing.id}"]`)?.focus(); });
+    tile.addEventListener('dragstart', event => { event.dataTransfer.setData('text/plain', thing.id); event.dataTransfer.effectAllowed = 'move'; });
+    return tile;
+  }
+  function takesThings(node, place) {
+    node.addEventListener('dragover', event => { event.preventDefault(); node.classList.add('over'); });
+    node.addEventListener('dragleave', event => { if (!node.contains(event.relatedTarget)) node.classList.remove('over'); });
+    node.addEventListener('drop', event => { event.preventDefault(); node.classList.remove('over'); const id = event.dataTransfer.getData('text/plain'); if (roomNow.things.some(thing => thing.id === id)) changeThing({ action: 'move', id, place }); });
+  }
+  function renderThings() {
+    const kept = roomNow.things.filter(thing => thing.state === 'kept'), boxed = kept.filter(thing => !thing.place), chosenThing = kept.find(thing => thing.id === pickedThing);
+    $('#things-room').replaceChildren(...Object.entries(places).map(([place, label]) => {
+      const slot = element('div', 'thing-slot'), thing = kept.find(thing => thing.place === place); slot.append(element('small', '', label), thing ? thingTile(thing) : element('span', 'thing-empty', 'Empty')); takesThings(slot, place); return slot;
+    }));
+    $('#things-box').replaceChildren(...boxed.map(thingTile), ...(boxed.length ? [] : [element('span', 'thing-empty', 'Nothing in the box.')]));
+    const box = $('#thing-about'); box.hidden = !chosenThing; box.replaceChildren(); $('#set-things').checked = settings.things; $('#make-thing').disabled = !current;
+    if (!chosenThing) return;
+    const { id, name, about, from, createdAt, place, pinned } = chosenThing, choice = element('select'), pin = element('button', 'rail-button', pinned ? 'Unpin' : 'Pin'), bin = element('button', 'rail-button', 'Throw away');
+    choice.setAttribute('aria-label', `Where ${name} goes`); choice.append(...Object.entries({ ...places, '': 'In the box' }).map(([value, label]) => { const option = element('option', '', label); option.value = value; return option; })); choice.value = place || '';
+    choice.addEventListener('change', () => changeThing({ action: 'move', id, place: choice.value || null })); pin.type = bin.type = 'button';
+    pin.addEventListener('click', () => changeThing({ action: 'pin', id, pinned: !pinned })); bin.addEventListener('click', () => { if (bin.textContent === 'Throw away') bin.textContent = 'Yes, for good'; else changeThing({ action: 'bin', id }); });
+    const controls = element('div', 'skill-controls'); controls.append(choice, pin, bin);
+    box.append(element('strong', '', name), element('p', '', `${about} From ${from}, ${new Date(createdAt).toLocaleDateString()}.`), controls);
+  }
+  takesThings($('#things-box'), null);
+  function openThings(id = null) { pickedThing = id; $('#things-status').textContent = ''; renderThings(); if (!$('#things-dialog').open) $('#things-dialog').showModal(); }
+  $('#things').addEventListener('click', () => openThings()); window.pipRoom.onThing = openThings;
+  $('#set-things').addEventListener('change', () => saveSettingsPatch({ things: $('#set-things').checked }));
+  $('#make-thing').addEventListener('click', async () => {
+    const button = $('#make-thing'); button.disabled = true; $('#things-status').textContent = 'Pip is thinking of something, then drawing it. This can take a minute…';
+    try { await changeRoom('api/things', { action: 'make', session: current.id }); $('#things-dialog').close(); } catch (error) { $('#things-status').textContent = error.message; } finally { button.disabled = false; }
+  });
+  setInterval(() => { if (!document.hidden) refreshRoom(); }, 10_000);
   function approvalView(event) {
     const data = event.data;
     const box = element('div', 'tool-call approval');
@@ -330,13 +423,14 @@
     if (!switched && questions.length && !wasAsking) alertMe(`${questions[0].data.helper ? 'Squeak' : 'Pip'} needs your approval`, session.title);
     wasAsking = questions.length > 0;
     // Rebuilding when nothing changed would swallow clicks on the approval buttons.
-    const key = `${session.id} ${session.events.length} ${session.busy} ${live.helper?.question?.id} ${settings.thinking} ${settings.toolCalls}`;
+    const key = `${session.id} ${session.events.length} ${session.busy} ${live.helper?.question?.id} ${settings.thinking} ${settings.toolCalls} ${roomNow.jar?.low} ${Boolean(roomNow.jar?.budget)}`;
     if (switched) { commands = []; renderCommands(); refreshCommands(); }
     if (key === rendered) return;
     rendered = key;
     const views = chatViews(session.events);
     views.push(...questions.map(approvalView));
     if (!busy && session.events.findLast(e => e.type === 'done')?.text === 'limit') views.push(continueView());
+    else if (!busy && session.events.findLast(e => e.type === 'done')?.text === 'budget') views.push(budgetView());
     else if (!busy && !['idle', undefined].includes(session.events.findLast(e => e.type === 'activity')?.text)) views.push(continueView('This reply was cut short, probably because Pip was closed.'));
     const list = $('#messages'), follow = switched || atEnd(list);
     list.replaceChildren(...views, liveView, pendingList);
@@ -369,7 +463,7 @@
       if (activity) window.pipRoom.setAction(activity.text);
       if (failure) window.pipRoom.toast(failure.text);
       renderSession(session);
-      if (wasWorking && !busy && !live.helper) { alertMe('Pip has finished', session.title); await refreshSessions(); await refreshCommands(); }
+      if (wasWorking && !busy && !live.helper) { alertMe(fresh.findLast(event => event.type === 'done')?.text === 'budget' ? 'Pip has paused' : 'Pip has finished', session.title); refreshRoom(true); await refreshSessions(); await refreshCommands(); }
     } catch (error) { report(error); }
   }
   function renderAttached() {
@@ -1081,6 +1175,7 @@
       if (config.ownComputer) { document.body.classList.add('own'); $('#views').hidden = false; showView(localStorage.getItem('pip-view') || (innerWidth > 650 ? 'both' : 'pip')); $('#focus-view').hidden = false; if (localStorage.getItem('pip-focus') === '1') setFocus(true); }
       if (location.search === '?pc') { history.replaceState(null, '', location.pathname + location.hash); $('#pc-dialog').showModal(); }
       else if (!config.configured) { if (config.canSaveKey) openKey(); else window.pipRoom.toast('Set VENICE_API_KEY where you start Agent Pip.'); }
+      refreshRoom();
       const sessions = await api('api/sessions'); renderSessions(sessions);
       const wanted = sessions.find(session => session.id === location.hash.slice(1)) || sessions[0];
       if (wanted) await openSession(wanted.id);

@@ -8,6 +8,8 @@ export type Settings = {
   notifications: boolean; sound: boolean;
   defaultMode: 'build' | 'plan'; autoEdits: boolean;
   maxSteps: number; compactionAuto: boolean; compactionBuffer: number;
+  /** Pip makes things for his room by himself. */
+  things: boolean;
   instructions: string; permissions: PermissionRule[]; hooks: Hook[];
 };
 
@@ -19,6 +21,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultMode: 'build', autoEdits: false,
   // Like OpenCode: no step limit unless one is set. A set limit ends with a text wrap-up on the last step.
   maxSteps: 0, compactionAuto: true, compactionBuffer: 15,
+  things: true,
   instructions: '', permissions: [], hooks: [],
 };
 

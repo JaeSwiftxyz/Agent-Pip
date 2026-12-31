@@ -8,12 +8,14 @@ import { BackgroundCommands } from './commands.ts';
 import { compactionCeiling, contextOf, withImages } from './context.ts';
 import { commandLine, matchPermission } from './settings.ts';
 import { McpHub } from './mcp.ts';
+import { isLow } from './jar.ts';
 import { loadInstructions } from './instructions.ts';
 import { hookNotes, runHooks, type Hook } from './hooks.ts';
 import { activeSkills, loadSkill, type Skill } from './skills.ts';
 import { useBrowser } from './browser.ts';
 import { useScreen } from './screen.ts';
 import { browserTool, executePrepared, helperTool, inside, knownAddresses, prepareTool, planTools, readOutput, readText, restoreFile, runsTests, screenTool, shorten, skillTool, toolDefinitions, type Permission, type PreparedTool } from './tools.ts';
+import { readThing, thingRequest, type Thing } from './things.ts';
 import type { Cost, Message, Mode, Model, Session } from './types.ts';
 
 type Transport = typeof streamVenice;
@@ -46,6 +48,8 @@ You have a helper called Squeak, a second cat who sits beside you. Once he has a
 const helperRole = `
 
 In this chat you are not Pip but Squeak, his helper: a second cat who takes on whole jobs. The messages here are from Pip, not from the user, and he sees nothing but your last message, so make that your report: what you found or did, the exact file paths, addresses and results he needs, and anything that failed or is left. Be complete but do not paste long output. Nobody can answer questions, so if something is unclear, do the sensible thing and say so.`;
+/** The project a chat belongs to. In the home folder, where chats have little to do with each other, each is its own. */
+export const projectOf = async ({ root, id }: Pick<Session, 'root' | 'id'>) => root === await realpath(homedir()).catch(homedir) ? id : root;
 const compactRequest = `Write a detailed summary that will replace the conversation above, so you can continue the work from it alone. Do not call tools, and do not mention this request. Use these headings, leaving out any with nothing to say:
 - What the user asked for: every request, requirement, correction and preference, quoted word for word where the wording matters.
 - About the user: names, facts and ways of working they told you.
@@ -63,6 +67,9 @@ export class AgentEngine {
   // By the chat they work for: one at a time each.
   private helpers = new Map<string, Helper>();
   private closing = false;
+  private making: { controller: AbortController; done: Promise<unknown> } | null = null;
+  // How much had been done in a chat when he last thought it too early to make something.
+  private tooEarly = new Map<string, number>();
   private background = new Map<string, BackgroundCommands>();
   private store: SessionStore;
   private transport: Transport;
@@ -141,7 +148,7 @@ export class AgentEngine {
     const { owner } = run, isHelper = owner !== sessionId;
     const tell = async (kind: News['kind']) => { this.onNews?.({ sessionId: owner, title: (await this.store.get(owner)).title, kind }); };
     const activity = (name: string) => { run.doing = name; return record({ type: 'activity', text: name }); };
-    let mode = options.mode;
+    let mode = options.mode, paused = false;
     const say = (message: Omit<Waiting, 'id'>) => {
       if (message.from) return record({ type: 'message', data: { role: 'user', content: message.text, from: message.from } satisfies Message });
       mode = message.mode || mode;
@@ -206,6 +213,11 @@ export class AgentEngine {
       if (text === null) { run.open = going; await deliver(); }
       for (let iteration = 0; going && (maxSteps <= 0 || iteration < maxSteps); iteration++) {
         if (signal.aborted) break;
+        // The price of a step is only known afterwards, so this looks before each one.
+        if (isLow(await this.store.budget())) {
+          if (isHelper || options.interactive === false) throw new Error('The budget jar is nearly empty, so this stopped here. It can go on when the user fills the jar.');
+          paused = true; break;
+        }
         const settings = await this.store.settings(); maxSteps = settings.maxSteps;
         // With each new message, not each step.
         if (iteration === 0 && !model.chatOnly) {
@@ -312,9 +324,10 @@ export class AgentEngine {
       run.open = false;
       if (signal.aborted) await stopped();
       await deliver();
-      await record({ type: 'done' });
+      await record({ type: 'done', ...(paused ? { text: 'budget' } : {}) });
       await activity('idle');
-      if (!signal.aborted && !isHelper && !this.helpers.has(sessionId)) await tell('finished');
+      if (!signal.aborted && !isHelper && !this.helpers.has(sessionId)) await tell(paused ? 'paused' : 'finished');
+      if (going && !paused && !signal.aborted && !isHelper && options.interactive !== false && mode !== 'plan') void this.makeThing(sessionId).catch(() => {});
       if (signal.aborted) {
         for (const approval of run.approvals.values()) approval.settle(false);
         run.approvals.clear();
@@ -328,6 +341,32 @@ export class AgentEngine {
       await activity('idle');
       if (error.name !== 'AbortError' && !isHelper) await tell('failed');
     }
+  }
+  /** Makes something for his room to remember this project by, once there is something to remember. `asked` is the user wanting one now. */
+  makeThing(sessionId: string, asked = false): Promise<Thing | null> {
+    if (this.making || this.closing) return asked ? Promise.reject(new Error('Pip is already making something.')) : Promise.resolve(null);
+    const controller = new AbortController(), done = this.think(sessionId, asked, AbortSignal.any([controller.signal, AbortSignal.timeout(300_000)])).finally(() => { this.making = null; });
+    this.making = { controller, done: done.catch(() => {}) };
+    return done;
+  }
+  private async think(sessionId: string, asked: boolean, signal: AbortSignal) {
+    const session = await this.store.get(sessionId), things = await this.store.things(), project = await projectOf(session);
+    const done = session.events.filter(event => event.type === 'tool' && ['write_file', 'edit_file', 'run_command'].includes((event.data as any).tool)).length, low = isLow(await this.store.budget());
+    if (asked) {
+      if (things.some(thing => thing.state === 'offered')) throw new Error('Pip is holding something up already. Keep it or bin it first.');
+      if (low) throw new Error('The budget jar is nearly empty. Fill it first.');
+      if (!session.messages.some(message => message.role === 'assistant' && message.content)) throw new Error('Make something together in this chat first.');
+    // One for each project, and no more than one a day.
+    } else if (low || done < 5 || done < (this.tooEarly.get(sessionId) || 0) + 8 && this.tooEarly.has(sessionId) || !(await this.store.settings()).things
+      || things.some(thing => thing.state === 'offered' || thing.project === project || Date.now() - Date.parse(thing.createdAt) < 86_400_000)) return null;
+    this.tooEarly.set(sessionId, done);
+    let cost: Cost | undefined;
+    const reply = await this.transport(thingRequest(session, things.filter(thing => thing.state === 'kept'), asked), [], signal, event => { if (event.type === 'cost') cost = event; }, (await this.store.model()).id);
+    if (cost) await this.store.addCost(sessionId, cost);
+    const made = readThing(reply.content); if (!made) return null;
+    const thing: Thing = { id: randomUUID(), project, session: sessionId, from: project === sessionId ? session.title : session.root.split(/[\\/]/).at(-1)!, createdAt: new Date().toISOString(), state: 'offered', pinned: false, ...made };
+    await this.store.changeThings(things => { things.push(thing); });
+    return thing;
   }
   /** Whether something the user already did settles this, so there is no need to ask. */
   private async covered(sessionId: string, { approval, args, path, mcp }: PreparedTool, owner: string) {
@@ -423,8 +462,8 @@ export class AgentEngine {
   }
   async stopAll() {
     const runs = [...this.runs], helpers = [...this.helpers.values()];
-    this.closing = true;
-    try { await Promise.all([...runs.map(async ([, run]) => { await this.stop(run.owner); await run.busy; }), ...helpers.map(helper => helper.done)]); }
+    this.closing = true; this.making?.controller.abort();
+    try { await Promise.all([this.making?.done, ...runs.map(async ([, run]) => { await this.stop(run.owner); await run.busy; }), ...helpers.map(helper => helper.done)]); }
     finally { this.closing = false; }
     const ended = await Promise.all([...this.background.values()].map(commands => commands.stopAll()));
     return runs.length + ended.reduce((sum, count) => sum + count, 0) + await this.mcp.stopAll();

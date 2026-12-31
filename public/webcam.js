@@ -3,6 +3,11 @@
   const W = 256, H = 160, PAWS_UP = 13;
   // The whole picture, and where their cells go in it. Pip moves over when Squeak comes.
   const SCENE = { width: 432, height: 270, pip: { x: 88, y: 110 }, over: { x: 18, y: 110 }, squeak: { x: 236, y: 170 } };
+  // Beside the wall in the sheet: the arm he points with, and his paws up close.
+  const ARM = [W + SCENE.width, H * 4, 110, 90], HOLD = [[W + SCENE.width, H * 4 + 90, 72, 80], [W + SCENE.width + 72, H * 4 + 90, 72, 80]];
+  // Where things go in the room: the middle, and the top of a string (`hang` long) or the shelf they stand on.
+  const PLACES = { rail: { x: 100, y: 19, hang: 16 }, lights: { x: 294, y: 40, hang: 8 }, wall: { x: 258, y: 72, hang: 12 }, top: { x: 408, y: 74 }, shelf: { x: 392, y: 137 }, lamp: { x: 361, y: 200 } };
+  const JAR = { width: 44, height: 54 }, jarAtRest = { x: 389, y: 268, size: 1 };
   const cell = { room: 0, body: 1, head: 2, leftEar: 3, rightEar: 4, tiltLeft: 5, tiltRight: 6, eyes: 7, lids: 8, paws: 9, book: 10, mug: 11, asleep: 12, wave: 13, wave2: 14, cheer: 15, sorry: 16 };
   const whole = { asleep: ['asleep'], wave: ['wave', 'wave2'], passed: ['cheer'], failed: ['sorry'] };
   const load = name => { const sheet = new Image(); sheet.src = name; return sheet; }, sheet = load('webcam.png');
@@ -46,6 +51,47 @@
     }
   }
 
+  // How wide the jar is at each height, as half of it: a rim, a neck, then round shoulders.
+  const jarHalf = v => v < 4 ? 17 : v < 7 ? 15 : v < 12 ? 15 + Math.sqrt(1 - ((12 - v) / 5) ** 2) * 7 : v > 51 ? 22 - (v - 51) : 22;
+  const word = [['4e99e99e', 0], ['4009999700', 0], ['411799970', 0], ['400799971e', 0], ['40069f870', 0], ['3227222300', 0]];
+  /** His budget jar, with `fill` from 0 to 1 of gold coins. `x` is its middle and `y` its foot. */
+  function drawJar(ctx, { x, y, size }, fill) {
+    const box = (colour, u, v, w, h) => { const left = Math.round(x + u * size), top = Math.round(y + (v - JAR.height) * size); ctx.fillStyle = colour; ctx.fillRect(left, top, Math.max(1, Math.round(x + (u + w) * size) - left), Math.max(1, Math.round(y + (v + h - JAR.height) * size) - top)); };
+    const step = 1 / size, rows = draw => { for (let v = 0; v < JAR.height; v += step) draw(v, jarHalf(v)); };
+    rows((v, half) => { box('#2b1a1e', -half, v, half * 2, step); if (v < JAR.height - 1) box(v < 2 ? '#3a4650' : '#4d5f69', 1 - half, v, half * 2 - 2, step); });
+    // Rows of five and four coins, from the bottom.
+    const many = fill > 0 ? Math.max(1, Math.round(fill * 74)) : 0;
+    for (let i = 0; i < many; i++) {
+      const pair = i % 9, row = Math.floor(i / 9) * 2 + (pair > 4 ? 1 : 0), along = pair > 4 ? pair - 5 : pair, v = 49 - row * 2.75;
+      const wide = pair > 4 ? 4 : 5, room = jarHalf(v) - 2, u = Math.max(-room, Math.min(room - 9, (along - wide / 2) * 8.4 - .3 + (i * 7 % 5 - 2) * .4));
+      box('#8a5a1c', u, v, 9, 3); box('#8a5a1c', u + 1, v - 1, 7, 5); box(i % 3 ? '#e9b949' : '#f2c95c', u + 1, v, 7, 2); box('#fbe59a', u + 2, v - .4, 3, .8);
+    }
+    rows((v, half) => { if (v > 4 && v < 50) { box('rgba(214,236,242,.14)', 1 - half, v, half * 2 - 2, step); box('rgba(240,252,255,.5)', 3 - half, v, v > 14 && v < 20 ? 0.01 : 2, step); } });
+    box('#a9bcc2', -16, 1, 32, 1); box('#7d9299', -16, 3, 32, 1);
+    // A strip of tape, a little torn at each end.
+    box('#b79f6d', -18, 25, 36, 14); box('#eddcb0', -18, 25, 36, 13); box('#f8edcd', -17, 25, 34, 1);
+    for (let i = 0; i < 6; i++) { box('#d8c593', -19 + i % 2, 25 + i * 2.2, 1, 2); box('#d8c593', 18 - i % 2, 25 + i * 2.2, 1, 2); }
+    let u = -14; for (const [[wide, ...marks]] of word) { marks.forEach((row, v) => { for (let i = 0; i < wide; i++) if (parseInt(row, 32) >> (wide - 1 - i) & 1) box('#4a2f22', u + i, 28 + v, 1, 1); }); u += Number(wide) + 1; }
+  }
+  // He shows the label up close, then moves the jar back and points inside, then carries on for a while.
+  const SHOW = { lift: 700, near: 4000, back: 4800, point: 15_000, again: 40_000 };
+  function jarAct(ms, still) {
+    if (still) return { stage: 'point', part: 1 };
+    const at = ms % SHOW.again;
+    return at < SHOW.lift ? { stage: 'near', part: at / SHOW.lift } : at < SHOW.near ? { stage: 'near', part: 1 } : at < SHOW.back ? { stage: 'back', part: (at - SHOW.near) / (SHOW.back - SHOW.near) } : at < SHOW.point ? { stage: 'point', part: 1 } : null;
+  }
+  const between2 = (a, b, part) => { const eased = part * part * (3 - 2 * part); return { x: a.x + (b.x - a.x) * eased, y: a.y + (b.y - a.y) * eased, size: a.size + (b.size - a.size) * eased }; };
+  /** The square a thing takes up in the room. `places` is this room's. */
+  function thingBox({ place, picture }, places = PLACES) {
+    const { x, y, hang } = places[place];
+    return { x: Math.round(x - picture.width / 2), y: hang === undefined ? y - picture.height : y + hang, width: picture.width, height: picture.height };
+  }
+  function drawThing(ctx, thing, places = PLACES) {
+    const at = thingBox(thing, places), { x, y, hang } = places[thing.place];
+    if (hang !== undefined) { ctx.fillStyle = '#2b1a1e'; ctx.fillRect(x, y, 1, hang + 1); }
+    ctx.drawImage(thing.picture, at.x, at.y);
+  }
+
   /** One cat. Each has his own glances, blinks and paws. `size` is how large he is beside Pip, and `H` the height of his cells. */
   function makeCat(sheet, size, H, collar) {
     const W = Math.round(256 * size), scaled = n => Math.round(n * size), up = scaled(PAWS_UP);
@@ -58,6 +104,9 @@
         const line = t % 1700;
         return { x: Math.round(line < 1500 ? line / 1500 * 6 - 3 : 3 - (line - 1500) / 200 * 6), y: 3, tilt: 0 };
       }
+      // Up at the camera, and down into the jar.
+      if (pose === 'jar') return t % 4200 < 2300 ? { x: 5, y: 3, tilt: 0 } : { x: 0, y: -1, tilt: 1 };
+      if (pose === 'show') return { x: 0, y: t % 5000 < 1200 ? 4 : -1, tilt: 0 };
       if (t > gaze.until) {
         const busy = pose === 'work';
         // At work he often reads along a line on his screen instead of only glancing at a spot.
@@ -76,7 +125,7 @@
       if (t > twitchAt + 260) { twitchAt = t + between(3500, 11000); ear = Math.random() < .5 ? 'leftEar' : 'rightEar'; }
       return t > twitchAt && (t - twitchAt) % 170 < 100;
     }
-    return (ctx, t, { pose, since, tag }) => {
+    return (ctx, t, { pose, since, tag, act }) => {
       const part = (name, x = 0, y = 0, left = 0, width = W) => ctx.drawImage(sheet, cell[name] % 4 * W + left, Math.floor(cell[name] / 4) * H, width, H, x + left, y, width, H);
       // Each side of the face on its own, for tilts and paws.
       const sides = (name, x, left, right) => { part(name, x, left, 0, W / 2); part(name, x, right, W / 2, W / 2); };
@@ -97,6 +146,7 @@
         const sip = pose === 'tea' && (t - since) % 9000 > 6500 && (t - since) % 9000 < 8300 ? 5 : 0;
         const headX = Math.round(x / 3), headY = breath + (busy && t < paw.end && paw.lift > 4 ? 1 : 0);
         part('body'); drawCollar(ctx, size, collar, headX, headY, 74, 182); if (!busy) drawTag(ctx, size, headX, headY, tag);
+        if (act?.stage === 'point') ctx.drawImage(sheet, ...ARM, 174 + headX, 31 + Math.round(Math.max(0, Math.sin(t / 260)) * 8), ARM[2], ARM[3]);
         part(tilt ? tilt > 0 ? 'tiltRight' : 'tiltLeft' : twitching(t) ? ear : 'head', headX, headY);
         // His eyes sit about 30 pixels either side of his nose, so a tilt raises one and lowers the other.
         const shut = blinking(t) || sip, name = shut ? 'lids' : 'eyes', eyesX = headX + tilt * 2 + (shut ? 0 : x), eyesY = headY + (shut ? 0 : y);
@@ -120,22 +170,49 @@
   /** Where Pip's cell is: in the middle, or moved over for Squeak. */
   const pipAt = squeak => ({ x: Math.round(SCENE.pip.x + (SCENE.over.x - SCENE.pip.x) * (squeak?.rise || 0)), y: SCENE.pip.y });
   /** Squeak's `rise` goes from 0, below the edge, to 1, in his place. */
-  function draw(ctx, t, { pose, since, night, tag, squeak }) {
+  function draw(ctx, t, { pose, since, night, tag, squeak, jar, things = [], offer, still }) {
     const { width, height } = SCENE;
     ctx.fillStyle = night ? '#263443' : '#8fabb0'; ctx.fillRect(0, 0, width, height);
     if (!sheet.complete || !sheet.naturalWidth) return;
     ctx.fillStyle = night ? '#73909988' : '#dfe9e2aa';
     for (let i = 0; i < 26; i++) ctx.fillRect(i * 37 % 175, (i * 53 + t * .045) % 140, 1, 4);
     ctx.drawImage(sheet, W, H * 4, width, height, 0, 0, width, height);
+    // Something new on the wall takes the place of the fish.
+    if (things.some(({ place }) => place === 'wall')) ctx.drawImage(sheet, W + 218, H * 4 + 140, 82, 68, 218, 71, 82, 68);
+    const lit = thing => night && thing.glow;
+    for (const thing of things) if (!lit(thing)) drawThing(ctx, thing);
     ctx.fillStyle = night ? '#14122a40' : '#ffe2ad16'; ctx.fillRect(0, 0, width, height);
+
+    for (const thing of things) if (lit(thing)) {
+      const { x, y, width: wide, height: tall } = thingBox(thing), [cx, cy] = [x + wide / 2, y + tall / 2], shine = ctx.createRadialGradient(cx, cy, 6, cx, cy, 46);
+      shine.addColorStop(0, `${thing.glow}88`); shine.addColorStop(1, `${thing.glow}00`); ctx.fillStyle = shine; ctx.fillRect(cx - 46, cy - 46, 92, 92); drawThing(ctx, thing);
+    }
 
     const at = ({ x, y }, cat, state) => { ctx.save(); ctx.translate(x, y); cat(ctx, t, state); ctx.restore(); };
     if (squeak) at({ x: SCENE.squeak.x, y: SCENE.squeak.y + Math.round((1 - squeak.rise) ** 2 * 100) }, drawSqueak, squeak);
-    at(pipAt(squeak), drawPip, { pose, since, tag });
+    const pip = pipAt(squeak), middle = pip.x + W / 2, act = pose === 'jar' && jar ? jarAct(t - since, still) : null;
+    at(pip, drawPip, { pose: pose === 'jar' && !act ? 'watch' : pose, since, tag: pose === 'show' ? '' : tag, act });
+    // His paws are twice as large when they are close, like whatever is between them.
+    const hold = (left, right, y) => { ctx.drawImage(sheet, ...HOLD[0], Math.round(left) - 52, Math.round(y), 72, 80); ctx.drawImage(sheet, ...HOLD[1], Math.round(right) - 20, Math.round(y), 72, 80); };
+    if (jar) {
+      const near = { x: middle, y: height + 4, size: 2.7 }, back = { x: middle + 103, y: height - 2, size: 1.2 };
+      const place = !act ? jarAtRest : act.stage === 'point' ? back : act.stage === 'back' ? between2(near, back, act.part) : between2(jarAtRest, near, act.part);
+      drawJar(ctx, place, jar.fill);
+      if (act?.stage === 'near' && act.part > .8) hold(place.x - 57, place.x + 57, 192);
+    }
+    if (pose === 'show' && offer) {
+      const wide = offer.picture.width * 2, tall = offer.picture.height * 2, top = height - 8 - tall + (still ? 0 : Math.round(Math.sin(t / 500) * 1.4));
+      ctx.drawImage(offer.picture, Math.round(middle - wide / 2), top, wide, tall); hold(middle - wide / 2 - 14, middle + wide / 2 + 14, height - 50);
+    }
     // The light of the screen, which flickers a little.
     const light = ctx.createRadialGradient(width / 2, height + 30, 10, width / 2, height + 30, width * .6), strength = (night ? .2 : .09) + Math.sin(t / 700) * .015;
     light.addColorStop(0, `rgba(150,200,235,${strength})`); light.addColorStop(1, 'rgba(150,200,235,0)');
     ctx.fillStyle = light; ctx.fillRect(0, 0, width, height);
   }
-  window.pipWebcam = { draw, pipAt, tagName, textWidth, TAG_ROOM, SCENE };
+  /** What is at a point in the picture, apart from Pip: 'jar', or one of the things. */
+  function whatIsAt(x, y, things, jar) {
+    if (jar && Math.abs(x - jarAtRest.x) < JAR.width / 2 && y > jarAtRest.y - JAR.height) return 'jar';
+    return things.find(thing => { const at = thingBox(thing); return x >= at.x && x < at.x + at.width && y >= at.y && y < at.y + at.height; });
+  }
+  window.pipWebcam = { draw, drawThing, whatIsAt, pipAt, tagName, textWidth, TAG_ROOM, SCENE, PLACES };
 })();

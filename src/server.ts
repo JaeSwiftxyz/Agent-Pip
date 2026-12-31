@@ -6,15 +6,17 @@ import { dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addSkill, isLink, lookUp, removeSkill } from './add-skill.ts';
 import { contextOf } from './context.ts';
-import { AgentEngine } from './engine.ts';
+import { AgentEngine, projectOf } from './engine.ts';
 import { itemName, marketplace } from './marketplace.ts';
+import { isLow, jarFill } from './jar.ts';
 import { isServerJson, readKeys, readServers } from './mcp.ts';
 import { loadInstructions } from './instructions.ts';
 import { findSkills, skillText } from './skills.ts';
 import { SessionStore } from './store.ts';
+import { changeThing, keepThing } from './things.ts';
 import { findFiles } from './tools.ts';
 import type { Model, Session } from './types.ts';
-import { listModels } from './venice.ts';
+import { listModels, readCredit } from './venice.ts';
 
 const publicDirectory = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
@@ -47,7 +49,7 @@ function chooseFolderOnMac(message: string): Promise<string | null> {
   }));
 }
 
-export async function createServer(options: { store?: SessionStore; engine?: AgentEngine; port?: number; host?: string; ownComputer?: boolean; root?: string | null; chooseFolder?: (message: string) => Promise<string | null>; saveKey?: (key: string) => Promise<void>; savePc?: (details: any) => Promise<void>; models?: () => Promise<Model[]>; marketplace?: () => ReturnType<typeof marketplace> } = {}) {
+export async function createServer(options: { store?: SessionStore; engine?: AgentEngine; port?: number; host?: string; ownComputer?: boolean; root?: string | null; chooseFolder?: (message: string) => Promise<string | null>; saveKey?: (key: string) => Promise<void>; savePc?: (details: any) => Promise<void>; models?: () => Promise<Model[]>; credit?: (key: string) => Promise<number>; marketplace?: () => ReturnType<typeof marketplace> } = {}) {
   const store = options.store || new SessionStore();
   const engine = options.engine || new AgentEngine(store);
   engine.ownComputer = Boolean(options.ownComputer);
@@ -56,6 +58,22 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
     const { tokens, canCompact } = contextOf(session);
     const [rules, allowed] = await Promise.all([loadInstructions(session.root, store.directory), store.allowedCommands(session.root)]);
     return { ...session, busy: engine.isBusy(session.id), version: engine.version(session.id), helper: engine.helper(session.id), tokens, canCompact, instructions: rules.map(rule => rule.path), allowed };
+  };
+  let credit: { now: number; full: number } | null = null, checked = { at: 0, key: '' }, checking: Promise<void> | null = null;
+  /** The balance, asked for again once it is `age` old. If Venice does not answer, the last one stands. */
+  const creditNow = async (age: number) => {
+    const key = process.env.VENICE_API_KEY; if (!key) return null;
+    if (key !== checked.key) { credit = null; checked = { at: 0, key }; }
+    if (Date.now() - checked.at >= age) checking ||= (async () => {
+      checked.at = Date.now();
+      try { const now = await (options.credit || readCredit)(key); credit = { now, full: await store.noteCredit(key, now) }; } catch {} finally { checking = null; }
+    })();
+    await checking; return credit;
+  };
+  /** The jar and the things in his room, for the page. */
+  const room = async (age = 60_000) => {
+    const [budget, things, credit] = await Promise.all([store.budget(), store.things(), creditNow(age)]);
+    return { jar: budget || credit ? { fill: jarFill(budget, credit), low: budget ? isLow(budget) : credit!.now < 0.05, budget, credit } : null, things: things.filter(thing => thing.state !== 'binned') };
   };
   const readImages = (images: unknown, model: Model) => {
     if (images === undefined) return [];
@@ -152,6 +170,21 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         // Starting can take a while, so the page asks how it is going.
         void engine.mcp.ready(new AbortController().signal).catch(() => {});
         return json(response, 200, await engine.mcp.list());
+      }
+      // After a reply the page wants the new balance soon, but every open page asks, so not more often than this.
+      if (url.pathname === '/api/room' && request.method === 'GET') return json(response, 200, await room(url.searchParams.has('fresh') ? 5000 : undefined));
+      if (url.pathname === '/api/budget' && request.method === 'POST') { const { action, amount } = await body(request); await store.changeBudget(action, amount); return json(response, 200, await room()); }
+      if (url.pathname === '/api/things' && request.method === 'POST') {
+        const data = await body(request);
+        if (data.action === 'make') {
+          if (!/^[0-9a-f-]{36}$/.test(data.session)) return json(response, 400, { error: 'That is not a session.' });
+          await engine.makeThing(data.session, true); return json(response, 200, await room());
+        }
+        const lastWorked = new Map<string, string>();
+        // Newest first, so the first chat of a project says when it was last worked on.
+        if (data.action === 'keep') for (const session of await store.list()) { const project = await projectOf(session); if (!lastWorked.has(project)) lastWorked.set(project, session.updatedAt); }
+        await store.changeThings(things => data.action === 'keep' ? keepThing(things, data.id, lastWorked) : changeThing(things, data.id, data));
+        return json(response, 200, await room());
       }
       if (url.pathname === '/api/states' && request.method === 'GET') return json(response, 200, engine.states());
       if (url.pathname === '/api/sessions' && request.method === 'GET') return json(response, 200, (await store.list(url.searchParams.get('query') || '')).map(({ messages, events, ...about }) => about));

@@ -28,6 +28,14 @@ export async function checkKey(key: string, fetchImpl: typeof fetch = fetch) {
   if (!response.ok) throw new Error(`Venice could not check the key just now (${response.status}).`);
 }
 
+/** What is left to spend on this key, in US dollars: bought credit, bundled credit and Diem, each worth a dollar. */
+export async function readCredit(key: string, fetchImpl: typeof fetch = fetch): Promise<number> {
+  const response = await fetchImpl('https://api.venice.ai/api/v1/api_keys/rate_limits', { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(20_000) });
+  if (!response.ok) throw new Error(`Venice could not give the balance just now (${response.status}).`);
+  const { USD = 0, DIEM = 0, BUNDLED_CREDITS = 0 } = (await response.json()).data.balances;
+  return Math.max(0, USD) + Math.max(0, DIEM) + Math.max(0, BUNDLED_CREDITS);
+}
+
 function veniceKey() {
   const key = process.env.VENICE_API_KEY;
   if (!key) throw new Error('Set VENICE_API_KEY in the environment before starting Agent Pip.');

@@ -3,7 +3,9 @@ import { homedir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
+import { changeBudget, noteCredit, type Budget, type CreditHistory } from './jar.ts';
 import type { McpServer } from './mcp.ts';
+import type { Thing } from './things.ts';
 import type { Cost, Model, Session, SessionEvent } from './types.ts';
 import { DEFAULT_MODEL, HELPER_MODEL } from './venice.ts';
 import { cleanSettings, DEFAULT_SETTINGS, type Settings } from './settings.ts';
@@ -25,6 +27,7 @@ export class SessionStore {
   private savingSettings: Promise<unknown> = Promise.resolve();
   private savingSkills: Promise<void> = Promise.resolve();
   private savingMcp: Promise<void> = Promise.resolve();
+  private savingRoom: Promise<unknown> = Promise.resolve();
   constructor(directory = dataDirectory()) {
     this.directory = directory;
   }
@@ -144,6 +147,28 @@ export class SessionStore {
     this.savingMcp = change.catch(() => {});
     return change;
   }
+  private async readRoom<T>(name: string, empty: T): Promise<T> {
+    try { return JSON.parse(await readFile(join(this.directory, name), 'utf8')); }
+    catch (error) { if (error.code === 'ENOENT') return empty; throw error instanceof SyntaxError ? new Error(`${join(this.directory, name)} has a mistake in it. Correct it, or delete it to start again.`) : error; }
+  }
+  /** `edit` returns what to keep. Changes are made one at a time. */
+  private changeRoom<T>(name: string, empty: T, edit: (known: T) => T): Promise<T> {
+    const change = this.savingRoom.then(async () => {
+      const known = await this.readRoom(name, empty), before = JSON.stringify(known), next = edit(known), text = JSON.stringify(next);
+      if (text !== before) { await mkdir(this.directory, { recursive: true, mode: 0o700 }); await this.write(join(this.directory, name), text); }
+      return next;
+    });
+    this.savingRoom = change.catch(() => {});
+    return change;
+  }
+  /** What the user put in Pip's jar, for every chat together, or null for no limit. */
+  budget() { return this.readRoom<Budget | null>('budget.json', null); }
+  changeBudget(action: unknown, amount?: unknown) { return this.changeRoom<Budget | null>('budget.json', null, budget => changeBudget(budget, action, amount)); }
+  /** Notes the credit there is now. Returns the highest it has been in the last 30 days. */
+  async noteCredit(key: string, now: number) { return Math.max(...Object.values((await this.changeRoom<CreditHistory | null>('credit.json', null, history => noteCredit(history, key, now)))!.highest)); }
+  /** What Pip made for his room, oldest first. */
+  things() { return this.readRoom<Thing[]>('things.json', []); }
+  changeThings(edit: (things: Thing[]) => void) { return this.changeRoom<Thing[]>('things.json', [], things => { edit(things); return things; }); }
   readBackup(name: string) { return readFile(join(this.directory, 'backups', name), 'utf8'); }
   async snapshot(id: string): Promise<Session> {
     await this.queues.get(id);
@@ -189,7 +214,11 @@ export class SessionStore {
   }
   rename(id: string, title: string) { return this.change(id, session => { session.title = title; }); }
   setAutoEdits(id: string, on: boolean) { return this.change(id, session => { session.autoEdits = on; }); }
-  addCost(id: string, { usd, diem }: Cost) { return this.change(id, session => { session.cost = { usd: (session.cost?.usd || 0) + usd, diem: (session.cost?.diem || 0) + diem }; }); }
+  /** Adds to what a chat has cost, and takes it out of the jar. */
+  async addCost(id: string, { usd, diem }: Cost) {
+    await this.changeRoom<Budget | null>('budget.json', null, budget => budget && { ...budget, left: budget.left - usd - diem });
+    return this.change(id, session => { session.cost = { usd: (session.cost?.usd || 0) + usd, diem: (session.cost?.diem || 0) + diem }; });
+  }
   async remove(id: string) {
     for (const helper of (await this.all()).filter(session => session.parent === id)) await this.remove(helper.id);
     await this.queues.get(id); await unlink(this.file(id));
