@@ -76,6 +76,8 @@
         <li><a href="#models">Models and cost</a></li>
         <li><a href="#running">Things that keep running</a></li>
         <li><a href="#squeak">Squeak, his helper</a></li>
+        <li><a href="#budget">His budget jar</a></li>
+        <li><a href="#things">Things he makes</a></li>
         <li><a href="#settings">Settings</a></li>
       </ul></li>
     <li><a href="#advanced">Advanced</a>
@@ -366,7 +368,7 @@
         <li><strong>Anonymised</strong> models belong to other companies. They aren’t told who you are, but they see what Pip sends and may keep it.</li>
         <li><strong>Chat only</strong> models can’t use his tools, so they can’t see your files.</li>
       </ul>
-      <p>The price above the chat is what Venice has charged for that session. To spend less, pick a cheaper model for simple jobs, start fresh chats, and hand big reading jobs to <a href="#squeak">Squeak</a>.</p>
+      <p>The price above the chat is what Venice has charged for that session. To spend less, pick a cheaper model for simple jobs, start fresh chats, hand big reading jobs to <a href="#squeak">Squeak</a>, and give Pip a <a href="#budget">budget</a>.</p>
     </div>
     <figure>
       <a href="media/models.webp"><img src="media/models.webp" width="1120" height="1256" loading="lazy" alt="The list of models, each marked private or anonymised, with whether it sees images and what it costs."></a>
@@ -397,7 +399,41 @@
       </div>
     </div>
     <figure>
-      <video src="media/squeak.mp4" poster="media/squeak.webp" width="1360" height="1020" muted loop playsinline controls preload="none" aria-label="Pip gives a job to Squeak, a blue-grey cat, who appears beside him, cheers when the checks pass, and leaves. Pip then says what he found."></video>
+      <video src="media/squeak.mp4" poster="media/squeak.webp" width="1360" height="1020" muted loop playsinline controls preload="none" aria-label="Pip gives a job to Squeak, a small blue-grey cat, who appears beside him, cheers when the checks pass, and leaves. Pip then says what he found."></video>
+    </figure>
+  </section>
+
+  <section class="step wide" id="budget">
+    <div class="say">
+      <div class="more">
+        <h3>His budget jar</h3>
+        <p>The jar beside Pip shows what there is to spend. At first it follows your Venice credit: the coins go down as it’s used, and up when you add more.</p>
+        <p>To set a limit, click the jar and type an amount. When it’s nearly empty, Pip stops, shows you the jar and waits. Top it up in the chat and he carries on.</p>
+      </div>
+      <div class="more">
+        <p>Everything he and Squeak spend, in every chat, comes out of the same jar. It lasts until you top it up.</p>
+        <p>Venice gives the price after each step, so he can go slightly over. For a limit that can’t be passed, set one on the key in your Venice settings as well.</p>
+      </div>
+    </div>
+    <figure>
+      <video src="media/jar.mp4" poster="media/jar.webp" width="1360" height="1020" muted loop playsinline controls preload="none" aria-label="Pip pauses and holds a jar labelled Budget up to the camera, then moves it back and points inside with his paw. Money is added, coins fill the jar and he carries on."></video>
+    </figure>
+  </section>
+
+  <section class="step wide" id="things">
+    <div class="say">
+      <div class="more">
+        <h3>Things he makes</h3>
+        <p>When you finish a project, Pip makes something small to remember it by, like a loaf for a bakery website. He holds it up. Keep it and it goes in his room, or bin it.</p>
+        <p>He does this once for each project, and at most once a day. Each one is a small extra request to his model, usually a few cents or less.</p>
+      </div>
+      <div class="more">
+        <p>There’s room for six. After that, a new one replaces the thing whose project you’ve left alone longest, and the old one goes in his box.</p>
+        <p>Click anything in his room to move it, pin it so it stays, or throw it away. <strong>Pip’s things</strong> in the sidebar shows the box, makes one when you ask, and has the switch to stop him doing it by himself.</p>
+      </div>
+    </div>
+    <figure>
+      <video src="media/things.mp4" poster="media/things.webp" width="1360" height="1020" muted loop playsinline controls preload="none" aria-label="Asked for something to remember a bakery website by, Pip holds up a small loaf. It is kept, and appears on his bookshelf."></video>
     </figure>
   </section>
 
@@ -543,6 +579,7 @@ npm run dist</code></pre></div>
         <tr><td>His data folder on a Mac</td><td><code>~/Library/Application Support/agent-pip</code></td></tr>
         <tr><td>His data folder on Linux</td><td><code>~/.local/share/agent-pip</code></td></tr>
         <tr><td>Chats, images and undo copies</td><td><code>sessions</code>, <code>images</code> and <code>backups</code> in that folder</td></tr>
+        <tr><td>His budget and the things he made</td><td><code>budget.json</code> and <code>things.json</code> in that folder</td></tr>
         <tr><td>Your Venice key</td><td>The same folder. Encrypted on a Mac, a plain file only you can read on Linux</td></tr>
         <tr><td>MCP servers and their keys</td><td><code>mcp.json</code> in that folder, not encrypted</td></tr>
       </tbody>
@@ -742,7 +779,7 @@ sudo nginx -t &amp;&amp; sudo systemctl reload nginx</code></pre></div>
   <div>
     <h2>Off you go, then</h2>
     <p>Agent Pip is made by <a href="https://jaeswift.xyz/">JaeSwift</a> and free under the MIT licence. The code, downloads and issues are on <a href="https://github.com/JaeSwiftxyz/Agent-Pip">GitHub</a>.</p>
-    <p>The recordings show the real app following a script, so the prices in them are made up and your replies will be worded differently. Written for version 0.14.4.</p>
+    <p>The recordings show the real app following a script, so the prices in them are made up and your replies will be worded differently. Written for version 0.15.0.</p>
   </div>
   <span class="pip tea" aria-hidden="true"></span>
 </footer>

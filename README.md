@@ -71,7 +71,7 @@ When you are on Pip's PC, **Focus view** at the top makes the picture bigger and
 
 Type `@` to point Pip at a file or folder in the project. The session list shows which sessions are **Working…** and which are **Waiting for you**. The price above the chat is what Venice reports charging for that session, including web access. A reply you stop part-way is not counted, because Venice only gives the price at the end.
 
-<img src="docs/approval.png" width="760" alt="Pip waves from his webcam while the chat shows one added line in menu.js, with buttons to allow the edit, allow all edits or deny it.">
+<img src="docs/approval.png" width="760" alt="Pip waves from his webcam while the chat shows one added line in index.html, with buttons to allow the edit, allow all edits or deny it.">
 
 On Pip's PC, drag the line between the picture and the chat to resize them, and double-click it to reset.
 
@@ -85,11 +85,31 @@ That happens at 400,000 tokens, or sooner if the model holds less: when 15% of i
 
 Pip can hand a whole job to Squeak, a second cat with a chat of his own. Exploring a big project or running a long series of commands fills Squeak's chat instead of yours, and only his report comes back, which keeps your chat quicker and cheaper. Pip carries on meanwhile, and tells you the outcome when the report arrives.
 
-<img src="docs/pip-and-squeak.gif" width="760" alt="Asked to get Squeak to look through a bakery website, Pip hands the job over. Squeak, a blue-grey cat, pops up beside him, waves for permission to run the tests, cheers when they pass, and leaves. Pip then tells the user what he found.">
+<img src="docs/pip-and-squeak.gif" width="760" alt="Asked to get Squeak to look through a bakery website, Pip hands the job over. Squeak, a small blue-grey cat, pops up beside him, runs its tests, cheers when they pass, and leaves. Pip then tells the user what he found.">
 
 While Squeak works he sits beside Pip on the webcam, and a line above the message box says what he is doing; click it to read his chat, which stays out of the sidebar. He follows the same rules as Pip: in Plan he only reads, and on your computer his commands and edits ask you first. His edits are listed under **Changes**, his cost is added to the chat's, and **Stop** stops them both. He does one job at a time, cannot have helpers of his own, and leaves the screen and browser on Pip's PC to Pip.
 
 He uses DeepSeek V4.1 Flash 1214 Unrestricted, a cheap private model, unless you choose another under **Settings → Squeak's model**. There you can also give him the same model as Pip, or have no helper. The command line does not use him.
+
+## The budget jar
+
+The jar beside Pip on the webcam shows what there is to spend. Without a budget it follows your Venice credit: full at your highest balance of the last 30 days, emptier as the credit goes, and fuller again whenever it goes up, however that happens. He checks about once a minute and after each reply, which is free.
+
+<img src="docs/budget-jar.gif" width="760" alt="Pip pauses because his budget is nearly used up. He holds a jar labelled Budget up to the camera, moves it back and points inside with his paw. The user adds money, coins fill the jar and Pip carries on.">
+
+To give him a limit, click the jar or **Budget** in the sidebar and type an amount in US dollars. Everything Pip and Squeak spend, in every chat, comes out of it. A small budget is a few coins at the bottom, and $50 or more fills the jar. With a tenth left, he finishes the step he is on, stops, and shows you the jar. **Add and continue** tops it up; **Carry on anyway** lets him go until it is empty. It lasts until you top it up, and does not refill by itself.
+
+Venice gives the price after each step, so he can go slightly over, and a reply you stop part-way is not counted. For a limit that cannot be passed, set one on the key in your Venice settings. The command line uses the same budget and stops with an error. Your computer and Pip's PC each have their own.
+
+## Things Pip makes
+
+When a project is finished, or a clear part of it, Pip makes something for his room to remember it by: a loaf for a bakery site, a glowing Solana logo for a Solana app. He holds it up, and you keep it or bin it.
+
+<img src="docs/pips-things.gif" width="760" alt="Pip is asked to make something for a bakery website. He holds up a small pixel-art loaf, the user keeps it, and it appears on his bookshelf.">
+
+There are six places: the curtain rail, the fairy lights, the wall, two shelves and beside the lamp. A new thing takes an empty one. When the room is full, it replaces the thing whose project you left alone longest, and that one goes in his box. Click anything in the room, or **Pip's things** in the sidebar, to move it, pin it so it is never replaced, or throw it away. Everything you kept and took down is in the box.
+
+He makes one thing for each project and at most one a day, after Build replies that changed files or ran commands. Your model is sent the chat's title, your last few requests, his last reply and the names of files he changed, and it draws the picture. With Arlen that cost between 0.3 and 8.4 cents when tried. Switch it off, or ask for one now, under **Pip's things**. Eight well-known logos are drawn already: Solana, Bitcoin, Ethereum, JavaScript, TypeScript, Python, React and Docker. They belong to their owners.
 
 ## Plan and Build
 
@@ -193,7 +213,7 @@ Sessions are JSON in `~/Library/Application Support/agent-pip` on a Mac or `~/.l
 
 ## Art and tests
 
-Pip is a sprite sheet, `public/pip.png`: sleeping, walking, jumping, hammering, typing, reading, drinking tea, waving, cheering and looking sheepish. He waves when he needs your approval, and cheers or looks sheepish when a command that looks like a test run passes or fails. The room is light from 7am to 7pm until you press **Daylight** or **Evening**. `docs/art/make-sprites.py` builds it from two of the pictures in `docs/art/concepts` (needs Python with Pillow and numpy; running the app does not). The room is drawn in code. On your computer he sleeps on the rug until you give him something to do, then goes to his computer and is seen through its webcam until you next open the app. On his own PC it is the same in every view, and beside his desktop he starts there. The webcam picture is `public/webcam.png`, built by `docs/art/make-webcam.py` (which also needs scipy) and moved by `public/webcam.js`. Squeak, `public/squeak.png`, is the same kitten made smaller and recoloured by that script.
+Pip is a sprite sheet, `public/pip.png`: sleeping, walking, jumping, hammering, typing, reading, drinking tea, waving, cheering and looking sheepish. He waves when he needs your approval, and cheers or looks sheepish when a command that looks like a test run passes or fails. The room is light from 7am to 7pm until you press **Daylight** or **Evening**. `docs/art/make-sprites.py` builds it from two of the pictures in `docs/art/concepts` (needs Python with Pillow and numpy; running the app does not). The room is drawn in code. On your computer he sleeps on the rug until you give him something to do, then goes to his computer and is seen through its webcam until you next open the app. On his own PC it is the same in every view, and beside his desktop he starts there. The webcam picture is `public/webcam.png`, built by `docs/art/make-webcam.py` (which also needs scipy) and moved by `public/webcam.js`. The jar is drawn in code, and the logos in `src/logos.ts` are built by `docs/art/make-logos.py`. Squeak, `public/squeak.png`, is the same kitten made smaller and recoloured by that script.
 
 ```sh
 npm test

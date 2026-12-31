@@ -724,7 +724,7 @@
       const button = element('button', `tab-button${session.id === current?.id ? ' active' : ''}`); button.type = 'button'; button.textContent = session.title; button.title = session.title;
       button.addEventListener('click', () => openSession(session.id)); return button;
     }));
-    for (const [label, onClick] of [['+ New', openPicker], ['Search', () => { const field = $('#session-search'); field.hidden = !field.hidden; if (field.hidden) { field.value = ''; refreshSessions().catch(report); } else field.focus(); }], ['Home', () => scrollTo({ top: 0, behavior: 'smooth' })], ['Marketplace', () => $('#marketplace').click()], ['Skills', () => $('#skills').click()], ['Hooks', () => $('#hooks').click()], ['MCP', () => $('#mcp').click()], ['Settings', () => $('#settings').click()], ['Normal view', () => setFocus(false)]]) {
+    for (const [label, onClick] of [['+ New', openPicker], ['Search', () => { const field = $('#session-search'); field.hidden = !field.hidden; if (field.hidden) { field.value = ''; refreshSessions().catch(report); } else field.focus(); }], ['Home', () => scrollTo({ top: 0, behavior: 'smooth' })], ['Budget', openBudget], ['Pip’s things', () => openThings()], ['Marketplace', () => $('#marketplace').click()], ['Skills', () => $('#skills').click()], ['Hooks', () => $('#hooks').click()], ['MCP', () => $('#mcp').click()], ['Settings', () => $('#settings').click()], ['Normal view', () => setFocus(false)]]) {
       const button = element('button', 'tab-action', label); button.type = 'button'; button.addEventListener('click', onClick); strip.before(button);
     }
   }
