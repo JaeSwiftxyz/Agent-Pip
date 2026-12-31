@@ -147,7 +147,7 @@ Pip can start a dev server, watcher or long build in the background. It needs yo
 
 ## Models and images
 
-Click the model's name below the message box to choose another Venice model. The list shows which are private and which are anonymised, meaning another company receives what Pip sends. **Chat only** models cannot use Pip's tools, so they cannot see your project. Venice may refuse models your account has no access to. The choice is used by every session and by the command line, and is kept in `model.json` beside the sessions.
+Click the model's name below the message box to choose another Venice model. The list shows which are private and which are anonymised, meaning another company receives what Pip sends. **Chat only** models cannot use Pip's tools, so they cannot see your project. Venice may refuse models your account has no access to. The choice is used by every session and by the command line, and is kept in `model.json` beside the sessions. On his webcam, the tag on Pip's collar shows a short name for it, such as OPUS 5.6.
 
 Paste, drop or add images to show them to Pip. They are shrunk, stored in `images` beside the sessions and sent to Venice again with each step, up to the number the model accepts.
 

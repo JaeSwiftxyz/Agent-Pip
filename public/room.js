@@ -5,7 +5,7 @@
   ctx.imageSmoothingEnabled = false;
   const $ = s => document.querySelector(s);
   const byClock = () => { const hour = new Date().getHours(); return hour >= 7 && hour < 19 ? 'day' : 'night'; };
-  let action = 'idle', asking = false, webcam = false, ownDesktop = false, deskBound = false, since = 0, pastime = 'watch', pastimeUntil = 0, boopUntil = 0, boopWave = false, boopText = '', time, toastTimer;
+  let model = '', action = 'idle', asking = false, webcam = false, ownDesktop = false, deskBound = false, since = 0, pastime = 'watch', pastimeUntil = 0, boopUntil = 0, boopWave = false, boopText = '', time, toastTimer;
   const actor = {x:261, y:266, facing:1, travel:0, path:[], arrived:true, since:0, jump:null};
   const C = {wall:'#3b3037',wall2:'#41343a',floor:'#493832',floorLine:'#5a4034',wood:'#76513d',woodHi:'#93694a',woodDark:'#51382f',ink:'#27242e',cream:'#efd0a0',fox:'#cc8059',foxHi:'#e7a06b',foxDark:'#94523f',cream2:'#f2dbb2',green:'#72895c',greenHi:'#9dae72',blue:'#73909a',red:'#b76d60',gold:'#d9ab64'};
   const p = (x,y,w,h,c) => {ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h)};
@@ -124,8 +124,11 @@
     [canvas.width,canvas.height]=webcam?[256,160]:[720,300];ctx.imageSmoothingEnabled=false;
     canvas.parentElement.classList.toggle('webcam',webcam);
     $('#scene-name').textContent=webcam?'Pip’s webcam':'Pip’s workshop';
-    canvas.setAttribute('aria-label',webcam?'Pip, a ginger pixel-art kitten, face on at his computer, as his webcam sees him.':'A cosy pixel-art workshop. Pip, a small cat companion, moves between the bookshelf, workbench and terminal.');
+    describe();
     speak();
+  }
+  function describe(){
+    canvas.setAttribute('aria-label',webcam?`Pip, a ginger pixel-art kitten, face on at his computer, as his webcam sees him.${model&&` The tag on his collar says ${model}.`}`:'A cosy pixel-art workshop. Pip, a small cat companion, moves between the bookshelf, workbench and terminal.');
   }
   let previousFrame=0,animations=true,stillDrawn=false;
   function draw(t){
@@ -150,7 +153,7 @@
       }
       // His paws are empty while he works. He is pleased or sorry for a moment, then carries on.
       const doing=action==='idle'?pastime:['passed','failed'].includes(action)&&t-since<4000?action:'work';
-      window.pipWebcam.draw(ctx,t,{pose:boopUntil>t?boopWave?'wave':'passed':asking?'wave':doing,since,night:time==='night'});
+      window.pipWebcam.draw(ctx,t,{pose:boopUntil>t?boopWave?'wave':'passed':asking?'wave':doing,since,night:time==='night',tag:model});
       const speech=$('#speech'),scale=canvas.offsetWidth/canvas.width;
       speech.style.left=`${Math.round(canvas.offsetLeft+128*scale)}px`;speech.style.top=`${Math.round(canvas.offsetTop+(doing==='asleep'&&!asking?46:28)*scale)}px`;
       return requestAnimationFrame(draw);
@@ -197,6 +200,7 @@
       if(ownDesktop||webcam)walkTo(action);else if(deskBound||action!=='idle')goToDesk();else walkTo(action);
       speak();
     },
+    setModel(name){model=window.pipWebcam.tagName(name);describe();stillDrawn=false;},
     setAsking(on){if(asking!==on){asking=on;speak();}},
     toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').classList.add('show');toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),2500)}
   };

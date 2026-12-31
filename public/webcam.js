@@ -8,6 +8,44 @@
   const gaze = { x: 0, y: 0, along: 0, tilt: 0, from: 0, until: 0 };
   let blinkAt = 2000, twitchAt = 4000, ear = 'leftEar', paw = { side: 0, start: 0, end: 0, lift: 0 };
 
+  // The letters on his tag: how wide each is, then its seven rows from the top as base 32 digits.
+  const letters = { A: '46999f99', B: '4e99e99e', C: '46988896', D: '4e99999e', E: '4f88e88f', F: '4f88e888', G: '4698b996', H: '4999f999', I: '37222227', J: '41111196', K: '499aca99', L: '4888888f', M: '5hrllhhh', N: '49ddbb99', O: '46999996', P: '4e99e888', Q: '469999b7', R: '4e99ea99', S: '4788611e', T: '37222222', U: '49999996', V: '5hhhhaa4', W: '5hhhllrh', X: '49966699', Y: '35552222', Z: '4f11248f', 0: '46999996', 1: '32622227', 2: '4691248f', 3: '4e11611e', 4: '426aaf22', 5: '4f88e11e', 6: '4688e996', 7: '4f112244', 8: '46996996', 9: '46997116', '.': '10000001', ' ': '20000000' };
+  const TAG_ROOM = 40, textWidth = text => [...text].reduce((width, letter) => width + Number(letters[letter][0]) + 1, -1);
+  /** The short name for his tag, without the maker or the variant: Claude Opus 5.6 Fast is OPUS 5.6. The version stays if there is room. */
+  function tagName(model) {
+    // An id has dashes for the dots: claude-opus-5-6.
+    const words = model.toUpperCase().replace(/(\d)-(\d)(?![\w.])/g, '$1.$2').split(/[\s-]+/).map(word => word.replace(/[^A-Z0-9.]/g, '')).filter(Boolean);
+    if (words.length > 1 && ['CLAUDE', 'GOOGLE', 'OPENAI', 'NVIDIA', 'AMAZON', 'OBLITERATUS'].includes(words[0])) words.shift();
+    let [name = '', version = ''] = words;
+    if (/\d/.test(version) && textWidth(`${name} ${version}`) <= TAG_ROOM) return `${name} ${version}`;
+    while (textWidth(name) > TAG_ROOM) name = name.slice(0, -1);
+    return name;
+  }
+  /** Follows his chin and goes up behind it at each side. His head is drawn over it, except in the poses that are one picture (`hides` says what is in front there). */
+  function drawCollar(ctx, dx, dy, from, to, hides) {
+    for (let x = from; x <= to; x++) {
+      const across = (x - 128) / 52, chin = Math.round(140 - across ** 2 * 9), top = Math.round(140 - across ** 2 * 9 - across ** 6 * 7);
+      ['#2b7479', '#2b7479', '#2b7479', '#3f9a9a', '#3f9a9a', '#17393f'].forEach((colour, row) => {
+        if (hides && (top + row < chin || hides(x, top + row))) return;
+        ctx.fillStyle = colour; ctx.fillRect(x + dx, top + row + dy, 1, 1);
+      });
+    }
+  }
+  function drawTag(ctx, dx, dy, name) {
+    if (!name) return;
+    const width = textWidth(name) + 6, left = 128 - Math.floor(width / 2) + dx, top = 146 + dy;
+    const box = (colour, x, y, w, h) => { ctx.fillStyle = colour; ctx.fillRect(x, y, w, h); };
+    box('#4a2a17', 126 + dx, top - 3, 5, 4); box('#f2d27c', 127 + dx, top - 2, 3, 3);
+    box('#4a2a17', left + 1, top, width - 2, 12); box('#4a2a17', left, top + 1, width, 10);
+    box('#e6b84f', left + 1, top + 1, width - 2, 10); box('#f9e09a', left + 2, top + 1, width - 4, 1); box('#b9852f', left + 2, top + 10, width - 4, 1);
+    let x = left + 3; ctx.fillStyle = '#3a1d10';
+    for (const letter of name) {
+      const [size, ...rows] = letters[letter];
+      rows.forEach((row, y) => { for (let i = 0; i < size; i++) if (parseInt(row, 32) >> (size - 1 - i) & 1) ctx.fillRect(x + i, top + 2 + y, 1, 1); });
+      x += Number(size) + 1;
+    }
+  }
+
   /** Where he looks, in pixels from straight ahead. The camera is above his screen, so mostly a little down. */
   function look(t, pose) {
     if (pose === 'read') {
@@ -34,7 +72,7 @@
     return t > twitchAt && (t - twitchAt) % 170 < 100;
   }
 
-  function draw(ctx, t, { pose, since, night }) {
+  function draw(ctx, t, { pose, since, night, tag }) {
     const part = (name, x = 0, y = 0, left = 0, width = W) => ctx.drawImage(sheet, cell[name] % 4 * W + left, Math.floor(cell[name] / 4) * H, width, H, x + left, y, width, H);
     // Each side of the face on its own, for tilts and paws.
     const sides = (name, x, left, right) => { part(name, x, left, 0, W / 2); part(name, x, right, W / 2, W / 2); };
@@ -48,7 +86,11 @@
     const breath = t % 3600 < 1700 ? 0 : 1, poses = whole[pose];
     if (poses) {
       const waving = pose === 'wave' && t % 3400 < 1500 && Math.floor(t / 190) % 2, bounce = pose === 'passed' && t - since < 3000 ? Math.floor(t / 170) % 2 * 3 : breath;
-      part(poses[waving ? 1 : 0], 0, pose === 'wave' ? 0 : bounce);
+      const y = pose === 'wave' ? 0 : bounce;
+      part(poses[waving ? 1 : 0], 0, y);
+      // His raised arm is in front of it when he waves, and both paws when he is sorry.
+      if (pose !== 'asleep') drawCollar(ctx, 0, y, 76, pose === 'wave' ? 162 : 180, (x, row) => pose === 'failed' && row > 135.5 + Math.max(0, Math.abs(x - 128.5) - 27) * .6);
+      if (pose === 'wave' || pose === 'passed') drawTag(ctx, 0, y, tag);
       if (pose === 'asleep') {
         ctx.font = '9px monospace';
         for (let i = 0; i < 3; i++) { const rise = (t / 45 + i * 22) % 66; ctx.fillStyle = `rgba(244,229,200,${(1 - rise / 66) * .9})`; ctx.fillText('z', Math.round(205 + rise / 4 + Math.sin(rise / 9) * 3), Math.round(78 - rise)); }
@@ -57,7 +99,7 @@
       const { x, y, tilt } = look(t, pose), busy = pose === 'work';
       const sip = pose === 'tea' && (t - since) % 9000 > 6500 && (t - since) % 9000 < 8300 ? 5 : 0;
       const headX = Math.round(x / 3), headY = breath + (busy && t < paw.end && paw.lift > 4 ? 1 : 0);
-      part('body');
+      part('body'); drawCollar(ctx, headX, headY, 74, 182); drawTag(ctx, headX, headY, tag);
       part(tilt ? tilt > 0 ? 'tiltRight' : 'tiltLeft' : twitching(t) ? ear : 'head', headX, headY);
       // His eyes sit about 30 pixels either side of his nose, so a tilt raises one and lowers the other.
       const shut = blinking(t) || sip, name = shut ? 'lids' : 'eyes', eyesX = headX + tilt * 2 + (shut ? 0 : x), eyesY = headY + (shut ? 0 : y);
@@ -78,5 +120,5 @@
     light.addColorStop(0, `rgba(150,200,235,${strength})`); light.addColorStop(1, 'rgba(150,200,235,0)');
     ctx.fillStyle = light; ctx.fillRect(0, 0, W, H);
   }
-  window.pipWebcam = { draw };
+  window.pipWebcam = { draw, tagName, textWidth, TAG_ROOM };
 })();

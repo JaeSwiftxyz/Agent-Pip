@@ -668,6 +668,7 @@
     if (config.settings) { settings = { ...settings, ...config.settings }; applySettings(); }
     defaultRoot = config.root; $('#choose-folder').hidden = !config.canChooseFolder; $('#change-key').hidden = !config.canSaveKey; $('#provider').disabled = false;
     $('#this-computer').setAttribute('aria-pressed', String(!config.ownComputer)); $('#pips-pc').setAttribute('aria-pressed', String(config.ownComputer));
+    window.pipRoom.setModel(config.model.name);
     $('#provider-status').textContent = config.configured ? config.model.name : 'Venice key needed';
     $('#footer-note').textContent = `${config.model.name} through Venice · your key is only ever sent to Venice.`;
   }
