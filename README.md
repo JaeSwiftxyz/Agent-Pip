@@ -11,6 +11,8 @@ Above, sped up, he is on [a computer of his own](#give-pip-his-own-computer). On
 
 ![Pip, a ginger pixel cat, asleep on the rug in his workshop on a rainy evening](docs/workshop.png)
 
+**New here? [Follow the guide with pictures](https://jaeswift.xyz/agentpip/)**, from installing him to giving him his own computer.
+
 ## Download
 
 Get the latest app from [Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases).
@@ -46,7 +48,7 @@ The key stays in the Node server, not in browser code. A missing key is reported
 
 Pip can have a Linux desktop of his own on a server you rent or own. You open one web page, chat to him and watch him work: he sees his screen, clicks, types, browses and installs software. **[Set up Pip’s PC](pc/README.md)** goes through it step by step.
 
-There is no shared or public one. Pip's PC only exists if you set it up, on your server, with your password and your Venice key.
+There is no shared or public one. Pip's PC only exists if you set it up, on your server, with your password and your Venice key. You can also [run it on your own computer](pc/README.md#on-your-own-computer) with Docker.
 
 > [!CAUTION]
 > **On his own computer Pip never asks before doing anything.** Only give him a server, or at least a container, that has nothing on it you would mind losing.

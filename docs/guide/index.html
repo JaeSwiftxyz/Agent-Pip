@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Pip: the full guide | JaeSwift</title>
+<meta name="description" content="How to set up and use Agent Pip, a coding agent who is a ginger pixel cat. From your first install to giving him a computer of his own, with pictures.">
+<link rel="canonical" href="https://jaeswift.xyz/agentpip/">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Agent Pip: the full guide">
+<meta property="og:description" content="Set him up, give him his first job, and one day a computer of his own. With pictures, for complete beginners and up.">
+<meta property="og:url" content="https://jaeswift.xyz/agentpip/">
+<meta property="og:image" content="https://jaeswift.xyz/agentpip/media/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#181923">
+<link rel="icon" href="media/icon.png">
+<link rel="preload" href="fonts/bricolage-vf.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="guide.js" type="module"></script>
+</head>
+<body>
+<a class="skip" href="#guide">Skip to the guide</a>
+<header class="bar">
+  <a class="name" href="#top">Agent Pip</a>
+  <div class="track" aria-hidden="true"><span class="pip sleep"></span></div>
+  <a class="extra" href="https://github.com/JaeSwiftxyz/Agent-Pip">GitHub</a>
+  <a class="extra" href="https://jaeswift.xyz/">JaeSwift</a>
+  <a class="button" href="#install">Install</a>
+</header>
+
+<div class="hero" id="top">
+  <h1>Meet Pip, and put him to work</h1>
+  <div class="hero-in">
+    <div>
+      <p>Agent Pip is a coding agent: you say what you want in ordinary words, and he writes the files, runs the commands and checks the result. He is also a ginger cat.</p>
+      <p>This guide goes from never having done this before to giving him a computer of his own. He’s free and open source. You pay Venice, the service he thinks with, for what you use.</p>
+      <div class="actions"><a class="button" href="#start">Start from the beginning</a><a href="https://github.com/JaeSwiftxyz/Agent-Pip/releases">All downloads</a></div>
+    </div>
+    <figure>
+      <video src="media/first-job.mp4" poster="media/first-job.webp" width="1360" height="1020" muted loop playsinline controls preload="metadata" aria-label="Pip is asked for a bakery website. He wakes up, writes two files, asks before saving each one, and says what he made."></video>
+    </figure>
+  </div>
+</div>
+
+<nav class="levels" aria-label="Choose your level">
+  <a class="one" href="#start"><span class="pip wave" aria-hidden="true"></span><strong>New to this</strong><span>Install him and finish a first job</span></a>
+  <a class="two" href="#everyday"><span class="pip build" aria-hidden="true"></span><strong>Everyday use</strong><span>Plans, models, costs and his helper</span></a>
+  <a class="three" href="#advanced"><span class="pip type" aria-hidden="true"></span><strong>Advanced</strong><span>Skills, hooks, MCP and the terminal</span></a>
+  <a class="four" href="#his-pc"><span class="pip cheer" aria-hidden="true"></span><strong>Pip’s own PC</strong><span>On your computer or on a server</span></a>
+</nav>
+
+<div class="page" id="guide">
+<details class="toc" open>
+  <summary>On this page</summary>
+  <ul>
+    <li><a href="#before">Before you start</a></li>
+    <li><a href="#start">New to this</a>
+      <ul>
+        <li><a href="#key">Get a Venice key</a></li>
+        <li><a href="#install">Install Pip</a></li>
+        <li><a href="#first-open">Open him and add the key</a></li>
+        <li><a href="#folder">Give him a folder</a></li>
+        <li><a href="#first-job">Your first job</a></li>
+        <li><a href="#yes-no">Saying yes or no</a></li>
+        <li><a href="#undo">See changes and undo</a></li>
+        <li><a href="#asks">Things to ask</a></li>
+        <li><a href="#words">Words you’ll meet</a></li>
+      </ul></li>
+    <li><a href="#everyday">Everyday use</a>
+      <ul>
+        <li><a href="#plan">Plan and Build</a></li>
+        <li><a href="#chat">Getting more from the chat</a></li>
+        <li><a href="#sessions">Sessions</a></li>
+        <li><a href="#models">Models and cost</a></li>
+        <li><a href="#running">Things that keep running</a></li>
+        <li><a href="#squeak">Squeak, his helper</a></li>
+        <li><a href="#settings">Settings</a></li>
+      </ul></li>
+    <li><a href="#advanced">Advanced</a>
+      <ul>
+        <li><a href="#rules">Rules and permissions</a></li>
+        <li><a href="#skills">Skills</a></li>
+        <li><a href="#mcp">MCP servers</a></li>
+        <li><a href="#market">Marketplace and memory</a></li>
+        <li><a href="#hooks">Hooks</a></li>
+        <li><a href="#long">Long chats</a></li>
+        <li><a href="#terminal">Browser and terminal</a></li>
+        <li><a href="#data">Where things are kept</a></li>
+      </ul></li>
+    <li><a href="#his-pc">Pip’s own PC</a>
+      <ul>
+        <li><a href="#pc-setup">Set it up</a></li>
+        <li><a href="#pc-use">Use it</a></li>
+        <li><a href="#pc-care">Look after it</a></li>
+      </ul></li>
+    <li><a href="#help">When something’s wrong</a></li>
+  </ul>
+</details>
+
+<main>
+  <h2 class="plain-h" id="before">Before you start</h2>
+  <div class="step">
+    <div class="say">
+      <h3>What you need</h3>
+      <ul>
+        <li><strong>A Mac or a Linux computer.</strong> The Mac app needs Apple silicon (M1 or newer) and macOS 13 or later. The Linux app is for ordinary 64-bit Intel and AMD computers. There is no Windows app yet.</li>
+        <li><strong>A Venice account with some credit.</strong> <a href="https://venice.ai">Venice</a> runs the AI models Pip thinks with, and charges for each reply. You see the running price above every chat.</li>
+        <li><strong>A folder for him to work in.</strong> An empty one is best to begin with.</li>
+      </ul>
+      <p>You don’t need to know how to code.</p>
+    </div>
+    <div class="warn">
+      <h3>He’s an early alpha</h3>
+      <p>Pip is new and still changing, so expect rough edges. He can edit files and run commands on your computer.</p>
+      <p>Use him on folders you have a copy of, and read what he asks before you allow it. Keep passwords and private documents out of any folder you give him, because whatever he reads is sent to Venice.</p>
+    </div>
+  </div>
+
+  <header class="level one" id="start"><div><h2>New to this</h2><p>By the end of this part, Pip is installed and has made you a web page.</p></div><span class="pip wave" aria-hidden="true"></span></header>
+
+  <section class="step" id="key">
+    <div class="say">
+      <h3>Get a Venice key</h3>
+      <p>A key is a long password that lets Pip use your Venice account.</p>
+      <ol>
+        <li>Sign in at <a href="https://venice.ai">venice.ai</a>, or make an account.</li>
+        <li>Open <a href="https://venice.ai/settings/api">your API settings</a> and add some credit. Some paid Venice plans include a monthly amount.</li>
+        <li>Choose <strong>Generate New API Key</strong>. Call it “Pip” and pick <strong>Inference Only</strong>.</li>
+        <li>Under <strong>Epoch Consumption Limits</strong>, set the most he may spend in a day.</li>
+        <li>Choose <strong>Generate</strong> and copy the key straight away. Venice shows it only once.</li>
+      </ol>
+    </div>
+    <div class="note">
+      <h4>Set the daily limit</h4>
+      <p>It’s optional, but it means a mistake can’t run up a big bill. Start small. You can raise it later.</p>
+      <h4>Keep the key to yourself</h4>
+      <p>Anyone who has it can spend your credit. Don’t paste it into a chat, an email or a screenshot. If it gets out, delete it in Venice and make a new one.</p>
+    </div>
+  </section>
+
+  <section class="pick one" id="install">
+    <h3>Install Pip</h3>
+    <fieldset>
+      <legend>Which computer do you have?</legend>
+      <label><input type="radio" name="system" value="mac" checked>Mac</label>
+      <label><input type="radio" name="system" value="linux">Linux</label>
+      <label><input type="radio" name="system" value="windows">Windows</label>
+    </fieldset>
+    <div class="choice mac">
+      <div class="step">
+        <div class="say">
+          <ol>
+            <li>Open the <a href="https://github.com/JaeSwiftxyz/Agent-Pip/releases">downloads page</a>. Under the newest version, open <strong>Assets</strong> and click the file ending in <code>.dmg</code>.</li>
+            <li>Open the downloaded file and drag <strong>Agent Pip</strong> into <strong>Applications</strong>.</li>
+            <li>Open Agent Pip from Applications. Your Mac will refuse the first time. That’s expected.</li>
+            <li>Open <strong>System Settings</strong>, then <strong>Privacy &amp; Security</strong>. Scroll down and choose <strong>Open Anyway</strong>.</li>
+          </ol>
+        </div>
+        <div class="note">
+          <h4>Why does my Mac refuse?</h4>
+          <p>Apple charges developers a yearly fee to vouch for their apps, and Pip isn’t signed up. The code is <a href="https://github.com/JaeSwiftxyz/Agent-Pip">public</a>, so anyone can read it. Only download him from the page linked here.</p>
+          <h4>Is my Mac new enough?</h4>
+          <p>Open the Apple menu and choose <strong>About This Mac</strong>. The chip should say Apple M1 or higher.</p>
+        </div>
+      </div>
+    </div>
+    <div class="choice linux">
+      <div class="step">
+        <div class="say">
+          <ol>
+            <li>Open the <a href="https://github.com/JaeSwiftxyz/Agent-Pip/releases">downloads page</a>. Under the newest version, open <strong>Assets</strong> and click the file ending in <code>.AppImage</code>.</li>
+            <li>Open a terminal in your downloads folder and run the two lines below.</li>
+          </ol>
+          <div class="code"><pre><code>chmod +x Agent-Pip-*.AppImage
+./Agent-Pip-*.AppImage</code></pre></div>
+        </div>
+        <div class="note">
+          <h4>If it won’t start</h4>
+          <p>Ubuntu may need a small extra package, <code>libfuse2</code>. On newer versions it’s called <code>libfuse2t64</code>. Install it with <code>sudo apt install</code> and its name.</p>
+          <h4>Less tested than the Mac app</h4>
+          <p>It has been opened on Ubuntu 26.04, but not used for real work yet. Your key is kept in a plain file only your user can read, instead of being encrypted.</p>
+        </div>
+      </div>
+    </div>
+    <div class="choice windows">
+      <div class="step">
+        <div class="say">
+          <h4>There’s no Windows app yet</h4>
+          <p>What you can try is <a href="#pc-setup">Pip’s own PC</a>, which runs him inside Docker and opens in your browser. It should work on Windows, but nobody has tested it there.</p>
+          <p>He works differently on his own PC: he never asks before doing something. Read <a href="#his-pc">that part</a> first.</p>
+        </div>
+        <div class="note">
+          <h4>Got a Mac or Linux computer too?</h4>
+          <p>Use that one for your first go. The rest of this part shows the app.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="step" id="first-open">
+    <div class="say">
+      <h3>Open him and add the key</h3>
+      <p>The first time he opens, Pip asks for your Venice key. Paste it in and choose <strong>Save key</strong>.</p>
+      <p>He checks it with Venice before saving it. On a Mac it is encrypted with your keychain. To change it later, use <strong>Settings</strong>, then <strong>Venice key…</strong></p>
+      <p>Your Mac may ask whether Agent Pip can use your keychain. That’s him unlocking his own key.</p>
+    </div>
+    <figure>
+      <a href="media/key-dialog.webp"><img src="media/key-dialog.webp" width="1120" height="372" loading="lazy" alt="The Your Venice key box, with a field for the API key and a Save key button."></a>
+      <figcaption>It appears by itself the first time.</figcaption>
+    </figure>
+  </section>
+
+  <section class="step" id="folder">
+    <div class="say">
+      <h3>Give him a folder</h3>
+      <p>Pip only works inside the folder you choose. Make a new, empty one first, for example <code>bakery</code> in your Documents.</p>
+      <ol>
+        <li>Choose <strong>New session</strong> on the left.</li>
+        <li>Choose <strong>Choose folder…</strong> and pick it.</li>
+      </ol>
+      <p>He can read anything in there without asking, so don’t give him your whole home folder.</p>
+    </div>
+    <figure>
+      <a href="media/project-dialog.webp"><img src="media/project-dialog.webp" width="1120" height="488" loading="lazy" alt="The Where should Pip work? box, with a Choose folder button and a field for typing a path."></a>
+      <figcaption>If you know the folder’s full path, you can type it instead.</figcaption>
+    </figure>
+  </section>
+
+  <section class="step wide" id="first-job">
+    <div class="say">
+      <div class="more">
+        <h3>Your first job</h3>
+        <p>Click the box at the bottom, say what you want and press <strong>Enter</strong>. Try this one:</p>
+        <ul class="asks" style="grid-template-columns:1fr;padding:0"><li><button type="button">Make a one-page website for my bakery, Rainy Day Bakery</button></li></ul>
+      </div>
+      <div class="more">
+        <p>Pip wakes up and goes to his computer. Above the message box you can see what he’s doing. When he needs a yes from you, he waves.</p>
+        <p>When he’s done, open the folder and double-click <code>index.html</code>. The page opens in your browser.</p>
+        <p>Then just carry on talking: “make the red darker”, “add our opening hours”.</p>
+      </div>
+    </div>
+    <figure>
+      <a href="media/bakery.webp"><img src="media/bakery.webp" width="1360" height="871" loading="lazy" alt="The finished page: Rainy Day Bakery in large letters on dark pink, with a menu, prices and an address."></a>
+      <figcaption>The page from the recording at the top. Yours will look different, because he makes each one afresh.</figcaption>
+    </figure>
+  </section>
+
+  <section class="step" id="yes-no">
+    <div class="say">
+      <h3>Saying yes or no</h3>
+      <p>Before Pip changes a file or runs a command, he shows you what he wants to do. Lines in green with a <code>+</code> are added. Lines with a <code>-</code> are taken out.</p>
+      <ul>
+        <li><strong>Allow</strong> says yes to this one.</li>
+        <li><strong>Allow all edits</strong> stops him asking about files in this chat. He still asks about commands.</li>
+        <li><strong>Deny</strong> says no. Tell him why and he’ll try another way.</li>
+      </ul>
+      <p>If you don’t understand something, deny it and ask: “what does that command do?” That’s a perfectly good answer.</p>
+    </div>
+    <figure>
+      <a href="media/approve.webp"><img src="media/approve.webp" width="900" height="340" loading="lazy" alt="Pip asks to add one green line, hot chocolate at £3.20, with Allow, Allow all edits and Deny buttons."></a>
+      <figcaption>He wants to add one line to the menu.</figcaption>
+    </figure>
+  </section>
+
+  <section class="step" id="undo">
+    <div class="say">
+      <h3>See changes and undo</h3>
+      <p><strong>Changes</strong>, above the chat, lists every edit Pip has made in this session. <strong>Undo</strong> takes back the latest edit to a file.</p>
+      <p>Two things it can’t do: it doesn’t cover files changed by a command you allowed, and it won’t undo a file that has changed since. That’s why a copy of anything important matters.</p>
+    </div>
+    <figure>
+      <a href="media/changes.webp"><img src="media/changes.webp" width="1120" height="422" loading="lazy" alt="The Changes list, showing the lines Pip added to index.html."></a>
+      <figcaption>Every edit, oldest first.</figcaption>
+    </figure>
+  </section>
+
+  <section class="block" id="asks">
+    <h3>Things to ask</h3>
+    <p class="lead">Say what you want to end up with, who it’s for, and anything he must not touch. Click one to copy it.</p>
+    <ul class="asks">
+      <li><button type="button">Look through this folder and tell me in plain words what each file is for. Don’t change anything.</button></li>
+      <li><button type="button">Make a page that works out how to split a bill between friends, with a tip.</button></li>
+      <li><button type="button">Rename the photos in this folder by the date they were taken. Show me the list before you do it.</button></li>
+      <li><button type="button">Turn sales.csv into a page with a chart of each month.</button></li>
+      <li><button type="button">Something is broken: the button does nothing when I click it. Find out why before you fix it.</button></li>
+      <li><button type="button">I’m new to this. Explain what you just did as if I had never written code.</button></li>
+    </ul>
+  </section>
+
+  <section class="block" id="words">
+    <h3>Words you’ll meet</h3>
+    <dl class="words">
+      <div><dt>Agent</dt><dd>An AI that does things as well as talking: it opens files, runs programs and checks its own work.</dd></div>
+      <div><dt>Model</dt><dd>The brain behind the replies. There are many, with different prices. Pip starts with one called Arlen.</dd></div>
+      <div><dt>Session</dt><dd>One conversation about one folder. Pip’s list calls them workshops.</dd></div>
+      <div><dt>Token</dt><dd>A piece of a word. Models count and charge in tokens. A million is roughly 750,000 words.</dd></div>
+      <div><dt>Command</dt><dd>An instruction typed to a computer instead of clicked. It can do anything you can, so read before you allow.</dd></div>
+      <div><dt>Terminal</dt><dd>The window where commands are typed. On a Mac it’s an app called Terminal.</dd></div>
+      <div><dt>API key</dt><dd>A password for a program instead of a person.</dd></div>
+      <div><dt>Repository</dt><dd>A project folder that remembers every past version, usually with a tool called Git.</dd></div>
+    </dl>
+  </section>
+
+  <header class="level two" id="everyday"><div><h2>Everyday use</h2><p>You’ve done a job or two. These are the things that make him quicker, cheaper and easier to steer.</p></div><span class="pip build" aria-hidden="true"></span></header>
+
+  <section class="step" id="plan">
+    <div class="say">
+      <h3>Plan and Build</h3>
+      <p>Two buttons above the chat set how much he may do.</p>
+      <ul>
+        <li><strong>Plan</strong> is for thinking. He reads your files and the web and suggests what to do, but can’t edit or run anything.</li>
+        <li><strong>Build</strong> is for doing, with your approval.</li>
+      </ul>
+      <p>For anything bigger than a small fix, start in Plan. Ask what he’d do, change what you don’t like, then switch to Build and say “go ahead”.</p>
+      <p>Once you trust how a job is going, <strong>Auto-accept edits</strong> lets him edit files in that session without asking. Commands still ask.</p>
+    </div>
+    <figure>
+      <a href="media/plan.webp"><img src="media/plan.webp" width="1240" height="560" loading="lazy" alt="In Plan, Pip lists three improvements in a table and says he hasn’t changed anything."></a>
+      <figcaption>In Plan, you get suggestions and nothing is touched.</figcaption>
+    </figure>
+  </section>
+
+  <section class="step" id="chat">
+    <div class="say">
+      <h3>Getting more from the chat</h3>
+      <ul>
+        <li><strong>Point at a file.</strong> Type <code>@</code> and pick a file or folder, so he doesn’t have to go looking.</li>
+        <li><strong>Show him a picture.</strong> Paste, drop or choose <strong>Add image</strong>. A screenshot of the problem often beats describing it.</li>
+        <li><strong>Interrupt him.</strong> Send a message while he works and it waits as Pending until his next step. <strong>Take back</strong> returns it to you.</li>
+        <li><strong>Stop him.</strong> <strong>Stop</strong> ends the reply and the command he was running.</li>
+        <li><strong>Send him to the web.</strong> He can search and read public pages. Each search or page costs $0.01 on top of the model. He asks before opening an address that didn’t come from you or a search.</li>
+      </ul>
+    </div>
+    <div>
+      <figure>
+        <a href="media/at-files.webp"><img src="media/at-files.webp" width="970" height="626" loading="lazy" alt="Typing @ in the message box opens a list of the project’s files."></a>
+        <figcaption>Type @ to choose a file.</figcaption>
+      </figure>
+      <figure>
+        <a href="media/steer.webp"><img src="media/steer.webp" width="1360" height="561" loading="lazy" alt="A message marked Pending, with a Take back button beside it."></a>
+        <figcaption>He’ll read this at his next step.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="step" id="sessions">
+    <div class="say">
+      <h3>Sessions</h3>
+      <p>The list on the left holds your past chats, and each stays with its folder. It also shows which are <strong>Working…</strong> and which are <strong>Waiting for you</strong>, so you can have several going at once.</p>
+      <p>Start a new session for each new job. A long chat costs more, because all of it is sent again with every step.</p>
+      <p>The <strong>⋯</strong> beside a name lets you rename or delete it. Deleting a chat leaves your files alone.</p>
+    </div>
+    <figure>
+      <a href="media/session.webp"><img src="media/session.webp" width="1120" height="392" loading="lazy" alt="The Session box, with a field for the name, a Rename button and a Delete session button."></a>
+    </figure>
+  </section>
+
+  <section class="step" id="models">
+    <div class="say">
+      <h3>Models and cost</h3>
+      <p>Click the model’s name under the message box to change it. Each one shows its price for a million tokens, going in and coming out. Pip’s collar shows which one he’s using.</p>
+      <ul>
+        <li><strong>Private</strong> models don’t keep what you send.</li>
+        <li><strong>Anonymised</strong> models belong to other companies. They aren’t told who you are, but they see what Pip sends and may keep it.</li>
+        <li><strong>Chat only</strong> models can’t use his tools, so they can’t see your files.</li>
+      </ul>
+      <p>The price above the chat is what Venice has charged for that session. To spend less, pick a cheaper model for simple jobs, start fresh chats, and hand big reading jobs to <a href="#squeak">Squeak</a>.</p>
+    </div>
+    <figure>
+      <a href="media/models.webp"><img src="media/models.webp" width="1120" height="1256" loading="lazy" alt="The list of models, each marked private or anonymised, with whether it sees images and what it costs."></a>
+      <figcaption>Type “private” in the search box to see only those. Prices change, so check the list in the app.</figcaption>
+    </figure>
+  </section>
+
+  <section class="step" id="running">
+    <div class="say">
+      <h3>Things that keep running</h3>
+      <p>Some commands don’t finish, such as one that shows a preview of your site. Pip starts those in the background, with your yes, and carries on.</p>
+      <p><strong>Running</strong>, above the chat, shows what each one prints, a link if there’s a page to open, and <strong>Stop</strong>. They all stop when you quit the app.</p>
+    </div>
+    <figure>
+      <a href="media/running.webp"><img src="media/running.webp" width="1066" height="608" loading="lazy" alt="The Running in the background box, with npm start running, a Stop button and an Open in browser link."></a>
+    </figure>
+  </section>
+
+  <section class="step wide" id="squeak">
+    <div class="say">
+      <div class="more">
+        <h3>Squeak, his helper</h3>
+        <p>Squeak is a second cat with a chat of his own. Pip gives him the jobs that mean a lot of reading or a long run of commands, and only his report comes back. Your chat stays short, which keeps it quick and cheap.</p>
+      </div>
+      <div class="more">
+        <p>Pip decides when to call him, or you can ask: “get Squeak to look through this”. Squeak follows the same rules, so he asks you too. Click the blue line above the message box to read his chat.</p>
+        <p>He uses a cheap private model. Change it, or have no helper, under <strong>Settings</strong>, then <strong>Squeak’s model…</strong></p>
+      </div>
+    </div>
+    <figure>
+      <video src="media/squeak.mp4" poster="media/squeak.webp" width="1360" height="1020" muted loop playsinline controls preload="none" aria-label="Pip gives a job to Squeak, a blue-grey cat, who appears beside him, cheers when the checks pass, and leaves. Pip then says what he found."></video>
+    </figure>
+  </section>
+
+  <section class="step" id="settings">
+    <div class="say">
+      <h3>Settings</h3>
+      <p>Open it at the bottom left, or press <code>Cmd</code> and <code>,</code> (<code>Ctrl</code> and <code>,</code> on Linux). These are the ones worth a look:</p>
+      <ul>
+        <li><strong>Personal instructions</strong> go with every message. Tell him how you like things: “explain in plain words”, “never use Python”.</li>
+        <li><strong>New chats start in</strong> Plan, if you’d like him to think first every time.</li>
+        <li><strong>Chat text size</strong> goes up to Large.</li>
+        <li><strong>Thinking shown</strong> opens his thoughts by default, or hides them.</li>
+        <li><strong>Send with Enter</strong> can be turned off if you write long messages.</li>
+        <li><strong>Notifications</strong> tell you when he needs you or has finished. There’s a soft sound too.</li>
+      </ul>
+    </div>
+    <figure>
+      <a href="media/settings.webp"><img src="media/settings.webp" width="1360" height="1211" loading="lazy" alt="Settings, with personal instructions filled in and two command rules: allow npm test, deny git push."></a>
+    </figure>
+  </section>
+
+  <header class="level three" id="advanced"><div><h2>Advanced</h2><p>For people who already use a terminal, or would like to. Teach him your rules, give him new tools and automate the dull parts.</p></div><span class="pip type" aria-hidden="true"></span></header>
+
+  <section class="step" id="rules">
+    <div class="say">
+      <h3>Rules and permissions</h3>
+      <p><strong>AGENTS.md</strong> is a file of instructions in your project. Pip reads the one in the project folder and any above it in the same repository. For rules that apply everywhere, put one in <a href="#data">his data folder</a>.</p>
+      <p><strong>Always allow</strong> on a command lets that exact command run in that project without asking. <strong>Always allowed</strong>, above the chat, lists them.</p>
+      <p><strong>Command rules</strong> in Settings match patterns and can allow, ask or deny. The last rule that matches wins.</p>
+      <p>Be careful with <code>npm test</code> and the like. What it does depends on files Pip can edit, so with auto-accepted edits he could run code he wrote without asking.</p>
+    </div>
+    <div class="more">
+      <div class="code"><pre><code># AGENTS.md
+- Use British spelling in anything a customer sees.
+- Run `npm test` after every change.
+- Never edit files in `legacy/`.
+- Ask before adding a dependency.</code></pre></div>
+      <figure>
+        <a href="media/allowed.webp"><img src="media/allowed.webp" width="1120" height="344" loading="lazy" alt="The Always allowed here box, listing npm test with a Remove button."></a>
+      </figure>
+    </div>
+  </section>
+
+  <section class="step" id="skills">
+    <div class="say">
+      <h3>Skills</h3>
+      <p>A skill is a folder with a <code>SKILL.md</code> file: written instructions for one kind of work, in the same format OpenCode and Claude Code use.</p>
+      <p>Open <strong>Skills</strong> and switch on the ones you want. He sees their names and loads one when a job calls for it. <strong>Use now</strong> asks for it yourself.</p>
+      <p><strong>Add skill…</strong> takes a folder or a public GitHub link, shows you what’s in it and copies the ones you choose. He also finds skills you already keep in <code>.agents/skills</code>, <code>.opencode/skills</code> or <code>.claude/skills</code>.</p>
+      <p>He follows what a skill says, so read it first if you didn’t write it.</p>
+    </div>
+    <figure><a href="media/skills.webp"><img src="media/skills.webp" width="1200" height="1163" loading="lazy" alt="The Skills list, with one skill from the project and two personal ones. Two are switched on."></a></figure>
+  </section>
+
+  <section class="step" id="mcp">
+    <div class="say">
+      <h3>MCP servers</h3>
+      <p>An MCP server is a program that gives Pip new tools, such as a database or an issue tracker. Open <strong>MCP</strong>, then <strong>Add server…</strong>, and paste its command or the JSON from its instructions.</p>
+      <p>Then choose for each tool:</p>
+      <ul>
+        <li><strong>Ask</strong>: he checks with you every time. Every tool starts here.</li>
+        <li><strong>Allow</strong>: he uses it freely in Build.</li>
+        <li><strong>Allow, Plan too</strong>: in Plan as well. Best for tools that only read.</li>
+        <li><strong>Off</strong>: he doesn’t have it.</li>
+      </ul>
+      <p>Each tool makes every message a little longer, so switch off what you don’t use. A server can do anything you can, whatever its tools are set to, and keys you give it are stored unencrypted. Only add ones you trust.</p>
+    </div>
+    <figure><a href="media/mcp.webp"><img src="media/mcp.webp" width="1200" height="930" loading="lazy" alt="The MCP servers list, with a recipes server whose three tools are set to Allow Plan too, Ask and Off."></a></figure>
+  </section>
+
+  <section class="step" id="market">
+    <div class="say">
+      <h3>Marketplace and memory</h3>
+      <p>The <strong>Marketplace</strong> is a short, hand-picked list of skills and MCP servers, each held to the version that was picked. It covers web design, debugging, testing, PDFs, Word documents, spreadsheets, a browser and up-to-date library documentation. Most servers need <a href="https://nodejs.org">Node.js</a>.</p>
+      <h4>Give him a memory</h4>
+      <p>Pip forgets everything between chats unless you add <strong>Memory</strong>:</p>
+      <ol>
+        <li>Add it from the Marketplace.</li>
+        <li>Open <strong>MCP</strong> and set <strong>All tools</strong> to the choice ending in <strong>Plan too</strong>.</li>
+        <li>Say “add to memory” when something is worth keeping.</li>
+      </ol>
+      <p>It’s an ordinary file, <code>agent-pip-memory.jsonl</code>, in your home folder.</p>
+    </div>
+    <figure><a href="media/marketplace.webp"><img src="media/marketplace.webp" width="1200" height="1269" loading="lazy" alt="The Marketplace, listing skills such as Frontend design and Systematic debugging, each with its maker and an Add button."></a></figure>
+  </section>
+
+  <section class="step" id="hooks">
+    <div class="say">
+      <h3>Hooks</h3>
+      <p>A hook is a command of yours that runs by itself: when a session starts, before or after a tool, or before a long chat is compacted. Pip sees what it prints. If one that runs before a tool fails, the tool doesn’t run.</p>
+      <div class="code"><pre><code># After edits: tidy the file
+npx prettier --write "$PIP_FILE"</code></pre></div>
+      <div class="code"><pre><code># Before edits: keep him out of .env files
+case "$PIP_FILE" in *.env) echo "Hands off"; exit 1;; esac</code></pre></div>
+      <p>You also get <code>PIP_EVENT</code>, <code>PIP_PROJECT</code>, <code>PIP_TOOL</code> and <code>PIP_COMMAND</code>, and the full details as JSON on standard input. A hook has a minute to finish, and runs without asking.</p>
+      <p>A hook before edits doesn’t see files changed by a command, so it isn’t a lock.</p>
+    </div>
+    <figure><a href="media/hooks.webp"><img src="media/hooks.webp" width="1200" height="933" loading="lazy" alt="The Hooks list, with one that tidies files after edits and one that keeps Pip out of .env files."></a></figure>
+  </section>
+
+  <section class="step" id="long">
+    <div class="say">
+      <h3>Long chats</h3>
+      <p>The whole chat is sent with every step, so a long one gets slow and dear. Before that happens Pip <strong>compacts</strong> it: the model gets a detailed summary of the older part and the latest part word for word. You still see everything.</p>
+      <p>He does it at 400,000 tokens, or sooner if the model holds less. <strong>Compact</strong> above the chat does it now, and Settings changes when it happens.</p>
+    </div>
+    <div class="note">
+      <h4>A summary can miss a detail</h4>
+      <p>Put rules that must last in <code>AGENTS.md</code> or Personal instructions, and start a new chat for a new job.</p>
+    </div>
+  </section>
+
+  <section class="step" id="terminal">
+    <div class="say">
+      <h3>Browser and terminal</h3>
+      <p>Pip also runs without the app. You need <a href="https://nodejs.org">Node.js</a> 24.24 or newer and nothing else. This starts him in your browser, at the address it prints:</p>
+      <div class="code"><pre><code>git clone https://github.com/JaeSwiftxyz/Agent-Pip.git
+cd Agent-Pip
+export VENICE_API_KEY='your-key'
+npm start</code></pre></div>
+      <p>Your key may be kept in your terminal’s history if you type it like that.</p>
+    </div>
+    <div class="say">
+      <h4>One job from the command line</h4>
+      <div class="code"><pre><code>./bin/agent-pip run "Explain this project"
+./bin/agent-pip run --root ~/site "List the files"
+./bin/agent-pip run --session ID "Carry on"</code></pre></div>
+      <p>Edits and commands are refused here unless you add <code>--approve-writes</code> or <code>--approve-commands</code>. Replies go to stdout and everything else to stderr, so you can pipe them.</p>
+      <h4>Build the app yourself</h4>
+      <div class="code"><pre><code>npm ci --ignore-scripts
+node node_modules/electron/install.js
+npm run dist</code></pre></div>
+      <p>For Linux, end with <code>npm run dist -- --linux</code>.</p>
+    </div>
+  </section>
+
+  <section class="block" id="data">
+    <h3>Where things are kept</h3>
+    <p class="lead">Nothing goes to a server of ours, because there isn’t one. Your chats are files on your computer, and what Pip reads and writes goes to Venice so the model can answer.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>What</th><th>Where</th></tr></thead>
+      <tbody>
+        <tr><td>His data folder on a Mac</td><td><code>~/Library/Application Support/agent-pip</code></td></tr>
+        <tr><td>His data folder on Linux</td><td><code>~/.local/share/agent-pip</code></td></tr>
+        <tr><td>Chats, images and undo copies</td><td><code>sessions</code>, <code>images</code> and <code>backups</code> in that folder</td></tr>
+        <tr><td>Your Venice key</td><td>The same folder. Encrypted on a Mac, a plain file only you can read on Linux</td></tr>
+        <tr><td>MCP servers and their keys</td><td><code>mcp.json</code> in that folder, not encrypted</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <header class="level four" id="his-pc"><div><h2>Pip’s own PC</h2><p>A Linux desktop that belongs to him. You chat on one side and watch him click, type, browse and install things on the other.</p></div><span class="pip cheer" aria-hidden="true"></span></header>
+
+  <section class="step wide">
+    <figure>
+      <video src="media/pc-work.mp4" poster="media/pc-work.webp" width="1360" height="875" muted loop playsinline controls preload="none" aria-label="On his own PC, Pip makes a bakery website and opens it in the browser on his desktop, without asking for approval."></video>
+      <figcaption>Asked for a web page, he writes it and opens it on his own screen.</figcaption>
+    </figure>
+  </section>
+
+  <div class="warn">
+    <h3>Here he never asks first</h3>
+    <p>On his own PC, Pip can run any command, delete any file and use the web without your approval. A web page he reads could try to trick him. Docker keeps him apart from the rest of the machine, but it isn’t a perfect wall, and he can reach whatever that machine’s network can reach.</p>
+    <p>Give him a Venice key of his own with a daily limit. Never sign in to your own accounts on his desktop.</p>
+  </div>
+
+  <section class="pick four" id="pc-setup">
+    <h3>Set it up</h3>
+    <div class="scroll"><table>
+      <thead><tr><th></th><th>On your own computer</th><th>On a server</th></tr></thead>
+      <tbody>
+        <tr><td>Good for</td><td>Trying it out, for no extra cost</td><td>Having him there all the time, from anywhere</td></tr>
+        <tr><td>You need</td><td>Docker Desktop, 20 GB of free disk and 4 GB of memory to spare</td><td>A Linux server with about 12 GB of memory, 20 GB of disk and a web address</td></tr>
+        <tr><td>Opens in</td><td>Your browser, on that computer only</td><td>Any browser, or the Agent Pip app</td></tr>
+        <tr><td>Keeps going</td><td>While your computer is awake</td><td>Day and night</td></tr>
+        <tr><td>How hard</td><td>A few commands to copy</td><td>Easier if you’ve used a server before</td></tr>
+      </tbody>
+    </table></div>
+    <fieldset>
+      <legend>Where should his PC live?</legend>
+      <label><input type="radio" name="place" value="home" checked>My computer</label>
+      <label><input type="radio" name="place" value="server">A server</label>
+    </fieldset>
+
+    <div class="choice home">
+      <div class="step">
+        <div class="say">
+          <h4>Install Docker Desktop</h4>
+          <p>Docker runs a computer inside your computer. Install <a href="https://docs.docker.com/desktop/">Docker Desktop</a>, open it and wait until it says it’s running.</p>
+          <p>In its settings, under <strong>Resources</strong>, check it may use at least 4 GB of memory.</p>
+        </div>
+        <div class="note">
+          <h4>What has been tested</h4>
+          <p>This was tried on a Mac with Apple silicon, using Colima (a free stand-in for Docker Desktop) with 4 GB of memory. Docker Desktop, Windows and Linux should work the same way, but haven’t been tried.</p>
+          <h4>On your home network</h4>
+          <p>He can reach other devices in your house, such as a printer or a storage box.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="say">
+          <h4>Get the files</h4>
+          <p>Open a terminal and run these two lines. If your Mac offers to install developer tools, say yes and run them again.</p>
+          <p>No Git? On <a href="https://github.com/JaeSwiftxyz/Agent-Pip">the GitHub page</a> choose <strong>Code</strong>, then <strong>Download ZIP</strong>. Unzip it and use <code>cd</code> to go into the folder.</p>
+        </div>
+        <div class="code"><pre><code>git clone https://github.com/JaeSwiftxyz/Agent-Pip.git
+cd Agent-Pip</code></pre></div>
+      </div>
+      <div class="step">
+        <div class="say">
+          <h4>Add his Venice key</h4>
+          <p>This opens a small text editor. Paste the key on the first line, then press <code>Ctrl+O</code>, <code>Enter</code> and <code>Ctrl+X</code> to save and leave.</p>
+          <p>On Windows, use <code>notepad pc\venice-key.txt</code> instead.</p>
+        </div>
+        <div class="code"><pre><code>nano pc/venice-key.txt</code></pre></div>
+      </div>
+      <div class="step">
+        <div class="say">
+          <h4>Start his computer</h4>
+          <p>The first time, it downloads a few gigabytes. Wait half a minute after it finishes, then open <a href="http://localhost:7400">localhost:7400</a> in your browser.</p>
+          <p>There’s no password, because only your own computer can open that address. The Agent Pip app can’t connect to it, so use the browser.</p>
+        </div>
+        <div class="code"><pre><code>docker compose -f pc/docker-compose.yml -f pc/docker-compose.local.yml up -d --build</code></pre></div>
+      </div>
+    </div>
+
+    <div class="choice server">
+      <div class="step">
+        <div class="say">
+          <h4>Rent a server and point an address at it</h4>
+          <p>Any company that rents Linux servers will do. Best is one used for nothing else. These commands are for Ubuntu or Debian, and were tried on Ubuntu 24.04.</p>
+          <p>Where you manage your domain, add an <strong>A record</strong> for something like <code>pip.example.com</code>, with the server’s IP address.</p>
+        </div>
+        <div class="note">
+          <h4>Check before you go on</h4>
+          <p>The address must already lead to your server, and ports 80 and 443 must be open. Most problems later come from one of these.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="say">
+          <h4>Install what it runs on</h4>
+          <p>Connect to the server with <code>ssh</code>. Install Docker by following <a href="https://docs.docker.com/engine/install/">its own guide</a>, including the Compose plugin, then run these.</p>
+        </div>
+        <div class="code"><pre><code>sudo apt-get update
+sudo apt-get install -y git nginx apache2-utils certbot python3-certbot-nginx</code></pre></div>
+      </div>
+      <div class="step">
+        <div class="say">
+          <h4>Get Pip and add his key</h4>
+          <p>The last line opens an editor. Paste the key on the first line, then press <code>Ctrl+O</code>, <code>Enter</code> and <code>Ctrl+X</code>.</p>
+        </div>
+        <div class="code"><pre><code>git clone https://github.com/JaeSwiftxyz/Agent-Pip.git
+cd Agent-Pip
+sudo install -m 600 /dev/null pc/venice-key.txt
+sudo nano pc/venice-key.txt</code></pre></div>
+      </div>
+      <div class="step">
+        <div class="say">
+          <h4>Start his computer</h4>
+          <p>The first time, it downloads a few gigabytes. Wait half a minute, then run the last line. The answer should include <code>"configured":true</code>. Nobody outside the server can reach him yet.</p>
+        </div>
+        <div class="code"><pre><code>sudo docker compose -f pc/docker-compose.yml up -d --build
+
+curl http://127.0.0.1:7421/api/config</code></pre></div>
+      </div>
+      <div class="step">
+        <div class="say">
+          <h4>Add a password and HTTPS</h4>
+          <p>The first line asks you to choose a password. Make it long: it’s all that stands between the internet and Pip’s computer. The username is <code>pip</code>.</p>
+          <p>Change <code>pip.example.com</code> to your address in the second and third lines.</p>
+        </div>
+        <div class="code"><pre><code>sudo htpasswd -c /etc/nginx/.htpasswd-pip pip
+sudo certbot certonly --nginx -d pip.example.com
+ADDRESS=pip.example.com
+sed "s/pip.example.com/$ADDRESS/g" pc/nginx.conf | sudo tee /etc/nginx/conf.d/pip-pc.conf > /dev/null
+sudo nginx -t &amp;&amp; sudo systemctl reload nginx</code></pre></div>
+      </div>
+      <div class="step">
+        <div class="say">
+          <h4>Sign in</h4>
+          <p>Open <code>https://</code> and your address in a browser, on your phone too if you like.</p>
+          <p>In the app, press <strong>Pip’s PC</strong> at the top of the window and enter the same details. The app opens there from then on. <strong>This Mac</strong> switches back.</p>
+        </div>
+        <figure><a href="media/pc-dialog.webp"><img src="media/pc-dialog.webp" width="1120" height="636" loading="lazy" alt="The Pip’s PC box in the app, with fields for the address, username and password."></a></figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="step" id="pc-use">
+    <div class="say">
+      <h3>Use it</h3>
+      <p>Choose <strong>New session</strong> and give him a folder. <code>/config</code> is his home folder and is fine for everything. Then ask for something you’d enjoy watching.</p>
+      <ul>
+        <li><strong>Pip</strong>, <strong>Both</strong> and <strong>Desktop</strong>, under the picture, choose what you see.</li>
+        <li><strong>Full screen</strong> lets you use his desktop yourself, with your own mouse and keyboard.</li>
+        <li><strong>Focus view</strong> makes the picture bigger and moves the chat to the right.</li>
+        <li>Drag the lines between the parts to resize them. Double-click one to reset it.</li>
+      </ul>
+      <p>His chats and files are separate from the ones on your computer. Working with windows on his screen costs more than plain chat, because he sends Venice a fresh picture each time. Web pages are cheaper: he reads those as text.</p>
+    </div>
+    <figure>
+      <a href="media/pc-focus.webp"><img src="media/pc-focus.webp" width="1360" height="875" loading="lazy" alt="Focus view: Pip’s webcam and his desktop fill the window, with the chat in a column on the right."></a>
+      <figcaption>Focus view, with the chat on the right.</figcaption>
+    </figure>
+  </section>
+
+  <section class="block" id="pc-care">
+    <h3>Look after it</h3>
+    <p class="lead">Run these in the <code>Agent-Pip</code> folder. They’re written for a server. On your own computer, leave out <code>sudo</code> and put <code>-f pc/docker-compose.local.yml</code> after <code>-f pc/docker-compose.yml</code>.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>To</th><th>Run</th></tr></thead>
+      <tbody>
+        <tr><td>Update Pip</td><td><code>git pull &amp;&amp; sudo docker compose -f pc/docker-compose.yml up -d --build</code></td></tr>
+        <tr><td>See what went wrong</td><td><code>sudo docker logs --tail 50 pip-pc</code></td></tr>
+        <tr><td>Turn him off</td><td><code>sudo docker compose -f pc/docker-compose.yml stop</code></td></tr>
+        <tr><td>Turn him on</td><td><code>sudo docker compose -f pc/docker-compose.yml start</code></td></tr>
+        <tr><td>Delete him and all his files and chats</td><td><code>sudo docker compose -f pc/docker-compose.yml down -v</code></td></tr>
+      </tbody>
+    </table></div>
+    <p class="lead">Updating keeps his files and your chats. Programs he installed need installing again.</p>
+  </section>
+
+  <section class="block" id="help">
+    <h2 class="plain-h" style="margin-top:0">When something’s wrong</h2>
+    <div class="help">
+      <details open><summary>My Mac says it can’t open Agent Pip</summary><div><p>Try to open it once, then go to <strong>System Settings</strong>, <strong>Privacy &amp; Security</strong>, and choose <strong>Open Anyway</strong> near the bottom. The button only appears after you’ve tried.</p></div></details>
+      <details><summary>Venice did not accept that key</summary><div><p>Copy it again with Venice’s copy button, with no spaces or quotation marks around it. Venice shows a key only once, so if you’ve lost it, delete it and make a new one.</p></div></details>
+      <details><summary>Venice returned 402</summary><div><p>Either your account is out of credit, or the key has reached its daily limit. Both are on <a href="https://venice.ai/settings/api">your API settings page</a>. A key made with dollar spending turned off also does this, even when you have credit.</p></div></details>
+      <details><summary>Pip says a model can’t see images, or can only chat</summary><div><p>Not every model can do everything. Click the model’s name under the message box and pick one that says “sees images” and isn’t marked “chat only”.</p></div></details>
+      <details><summary>He’s going round in circles</summary><div><p>Press <strong>Stop</strong>. Start a new session, say what you want in one clear message, and add what he got wrong last time. A stronger model helps with hard problems.</p></div></details>
+      <details><summary>He changed something I wanted to keep</summary><div><p>Open <strong>Changes</strong> and choose <strong>Undo</strong> on that file. If a command changed it, Undo can’t help, so use your own copy.</p></div></details>
+      <details><summary>Pip’s PC shows 502 Bad Gateway</summary><div><p>His computer is still starting, or has stopped. Wait a minute, then look at <code>sudo docker logs --tail 50 pip-pc</code>.</p></div></details>
+      <details><summary>Pip’s PC says Venice key needed</summary><div><p>The key file is empty. Put the key in <code>pc/venice-key.txt</code>, then run <code>sudo docker restart pip-pc</code>.</p><p>If <code>venice-key.txt</code> is a folder, Docker made it because the file was missing. Run the delete command from <a href="#pc-care">the table above</a> <strong>without</strong> <code>-v</code>, which keeps his files. Then delete the folder, add the key again and start him.</p></div></details>
+      <details><summary>Pip’s PC shows 403</summary><div><p>On a server, the address in <code>/etc/nginx/conf.d/pip-pc.conf</code> must be exactly the one in your browser. On your own computer, use <code>localhost:7400</code> and no other name.</p></div></details>
+      <details><summary>certbot fails</summary><div><p>Your address doesn’t lead to the server yet, or port 80 is closed. A new address can take a while to start working.</p></div></details>
+      <details><summary>It’s none of these</summary><div><p><a href="https://github.com/JaeSwiftxyz/Agent-Pip/issues">Open an issue on GitHub</a>. Say what you did, what you expected and what happened, and which computer you have. Leave out your key.</p></div></details>
+    </div>
+  </section>
+</main>
+</div>
+
+<footer>
+  <div>
+    <h2>Off you go, then</h2>
+    <p>Agent Pip is made by <a href="https://jaeswift.xyz/">JaeSwift</a> and free under the MIT licence. The code, downloads and issues are on <a href="https://github.com/JaeSwiftxyz/Agent-Pip">GitHub</a>.</p>
+    <p>The recordings show the real app following a script, so the prices in them are made up and your replies will be worded differently. Written for version 0.14.3.</p>
+  </div>
+  <span class="pip tea" aria-hidden="true"></span>
+</footer>
+</body>
+</html>

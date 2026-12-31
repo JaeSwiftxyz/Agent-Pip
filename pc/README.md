@@ -2,6 +2,8 @@
 
 This gives Pip a Linux desktop of his own on a server, with the chat and his screen on one web page behind a password.
 
+To try it without a server, see [On your own computer](#on-your-own-computer). There is also [a guide with pictures](https://jaeswift.xyz/agentpip/).
+
 > [!CAUTION]
 > **Pip never asks for approval here.** He can run any command, change or delete any file, install software and use the web on that desktop, and a web page or file he reads could try to trick him. The desktop is a Docker container, which keeps him out of the rest of the server but is not a perfect wall, and he can reach anything the server's network lets him reach. Best is a server used for nothing else. Never sign in to your own accounts on his desktop.
 >
@@ -93,6 +95,28 @@ His files and your chats are kept when you update or restart. Programs he instal
 Pip works web pages directly, without screenshots. If he says the browser cannot be controlled, close every Chromium window and ask again.
 
 Using other windows on the screen costs more than plain chat, because every step sends Venice new screenshots. They are not shown in the chat, but are kept with it. The price so far is shown above the chat.
+
+## On your own computer
+
+Pip's PC can also run in Docker on the computer you are sitting at. It has been tried on a Mac with Apple silicon, using Colima with 4 GB of memory; Docker Desktop, Windows and Linux should work but have not been tried. Everything in the caution at the top still holds, and he can also reach other devices on your home network.
+
+Install [Docker Desktop](https://docs.docker.com/desktop/) and open it. Then get the files, and put your Venice key on the first line of a new file, `pc/venice-key.txt`:
+
+```sh
+git clone https://github.com/JaeSwiftxyz/Agent-Pip.git
+cd Agent-Pip
+nano pc/venice-key.txt
+```
+
+Start his computer:
+
+```sh
+docker compose -f pc/docker-compose.yml -f pc/docker-compose.local.yml up -d --build
+```
+
+Give it half a minute, then open <http://localhost:7400>. Only your own computer can open that address, so there is no password. Use a browser for it: the desktop app only connects to a Pip's PC with an `https://` address.
+
+The table above works here too. Leave out `sudo`, and put `-f pc/docker-compose.local.yml` after `-f pc/docker-compose.yml` in each command that has it.
 
 ## If something is wrong
 
