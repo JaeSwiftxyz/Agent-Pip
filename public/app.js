@@ -617,8 +617,8 @@
   $('#session-search').addEventListener('input', () => refreshSessions().catch(report));
   let layout = { stage: null, share: 0.5, focusChat: 0 };
   function focusChatWidth() {
-    const free = document.querySelector('.workspace').clientWidth;
-    return Math.round(Math.min(Math.max(layout.focusChat || (innerWidth <= 760 ? 280 : 380), 230, Math.max(230, Math.min(free * 0.5, 600))), Math.max(230, Math.min(free * 0.5, 600))));
+    const widest = Math.max(230, Math.min(document.querySelector('.workspace').clientWidth * 0.5, 600));
+    return Math.round(window.pipLayout.clamp(layout.focusChat || widest, 230, widest));
   }
   function applyFocusWidth() { document.body.style.setProperty('--focus-chat-w', `${focusChatWidth()}px`); applyLayout(); }
   function renderTabs(sessions) {
@@ -644,15 +644,15 @@
     renderTabs(currentSessions || []); applyFocusWidth(); if (current) refreshSessions().catch(report);
   }
   let currentSessions = [];
-  dragSeparator($('#split-focus'), (dx, _dy) => { layout.focusChat = focusChatWidth() - dx; saveLayout(); applyFocusWidth(); });
+  dragSeparator($('#split-focus'), focusChatWidth, (start, dx) => { layout.focusChat = start - dx; saveLayout(); applyFocusWidth(); });
   $('#split-focus').addEventListener('dblclick', () => { layout.focusChat = 0; saveLayout(); applyFocusWidth(); });
   $('#split-focus').addEventListener('keydown', event => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home') return;
-    event.preventDefault(); layout.focusChat = event.key === 'Home' ? 0 : focusChatWidth() + (event.key === 'ArrowRight' ? 16 : -16); saveLayout(); applyFocusWidth();
+    event.preventDefault(); layout.focusChat = event.key === 'Home' ? 0 : focusChatWidth() + (event.key === 'ArrowLeft' ? 16 : -16); saveLayout(); applyFocusWidth();
   });
   $('#focus-view').addEventListener('click', () => setFocus(!focusOn));
   layout = { stage: null, share: 0.5, focusChat: 0 };
-  try { const saved = JSON.parse(localStorage.getItem('pip-layout') || '{}'); if (Number.isFinite(saved.share)) layout.share = window.pipLayout.clamp(saved.share, 0.3, 0.7); if (Number.isFinite(saved.stage)) layout.stage = saved.stage; } catch {}
+  try { const saved = JSON.parse(localStorage.getItem('pip-layout') || '{}'); if (Number.isFinite(saved.share)) layout.share = window.pipLayout.clamp(saved.share, 0.3, 0.7); if (Number.isFinite(saved.stage)) layout.stage = saved.stage; if (Number.isFinite(saved.focusChat)) layout.focusChat = saved.focusChat; } catch {}
   function saveLayout() { try { localStorage.setItem('pip-layout', JSON.stringify(layout)); } catch {} }
   /** How tall the picture above the chat may be, so both panes fit across and the chat keeps room to talk in. */
   function stageBounds() {
@@ -671,18 +671,20 @@
   }
   function applyLayout() {
     if (!document.body.classList.contains('own')) return;
+    // The line that sets the height is hidden in Focus view, so there the picture fills its side.
     const ws = document.querySelector('.workspace'), bounds = stageBounds();
-    const height = window.pipLayout.dragStage(layout.stage ?? bounds.max, 0, bounds), panes = window.pipLayout.paneHeights(layout.share);
+    const height = window.pipLayout.dragStage((focusOn ? null : layout.stage) ?? bounds.max, 0, bounds), panes = window.pipLayout.paneHeights(layout.share);
     ws.style.setProperty('--stage-h', `${height}px`);
     ws.style.setProperty('--web-h', String(panes.web));
     ws.style.setProperty('--desk-h', String(panes.desk));
   }
-  function dragSeparator(handle, onMove) {
+  /** `size` gives the size when the drag starts. Moves count from there, so the line stays under the mouse. */
+  function dragSeparator(handle, size, onMove) {
     handle.addEventListener('pointerdown', event => {
       if (event.pointerType === 'mouse' && event.button !== 0) return;
       event.preventDefault(); handle.focus(); try { handle.setPointerCapture(event.pointerId); } catch {} handle.classList.add('dragging');
-      const startX = event.clientX, startY = event.clientY;
-      const move = next => onMove(next.clientX - startX, next.clientY - startY);
+      const start = size(), startX = event.clientX, startY = event.clientY;
+      const move = next => onMove(start, next.clientX - startX, next.clientY - startY);
       const done = next => {
         handle.classList.remove('dragging');
         handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', done); handle.removeEventListener('pointercancel', done);
@@ -692,8 +694,8 @@
     });
   }
   const currentStage = () => { const raw = parseFloat(getComputedStyle(document.querySelector('.workspace')).getPropertyValue('--stage-h')); return Number.isFinite(raw) && raw > 0 ? raw : stageBounds().max; };
-  dragSeparator($('#split-stage'), (_dx, dy) => { layout.stage = window.pipLayout.dragStage(currentStage(), dy, stageBounds()); saveLayout(); applyLayout(); });
-  dragSeparator($('#split-panes'), (dx, _dy) => { layout.share = window.pipLayout.dragShare(layout.share, dx, currentStage()); saveLayout(); applyLayout(); });
+  dragSeparator($('#split-stage'), currentStage, (start, _dx, dy) => { layout.stage = window.pipLayout.dragStage(start, dy, stageBounds()); saveLayout(); applyLayout(); });
+  dragSeparator($('#split-panes'), () => layout.share, (start, dx) => { layout.share = window.pipLayout.dragShare(start, dx, currentStage()); saveLayout(); applyLayout(); });
   $('#split-stage').addEventListener('dblclick', () => { layout.stage = null; saveLayout(); applyLayout(); });
   $('#split-panes').addEventListener('dblclick', () => { layout.share = 0.5; saveLayout(); applyLayout(); });
   $('#split-stage').addEventListener('keydown', event => {

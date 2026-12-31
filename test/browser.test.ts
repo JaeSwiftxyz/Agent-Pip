@@ -140,3 +140,12 @@ test('the drag lines resize the picture, the chat and the two panes within bound
   assert.match(html, /id="split-stage"[^>]*role="separator"/); assert.match(html, /id="split-panes"[^>]*role="separator"/);
   assert.ok(app.includes("dragSeparator($('#split-stage')") && app.includes("dragSeparator($('#split-panes')"));
 });
+
+test('a dragged line stays under the mouse, however many moves the drag is made of', async () => {
+  const app = await read('app.js'), source = app.slice(app.indexOf('  function dragSeparator('), app.indexOf('  const currentStage ='));
+  const listeners: Record<string, Function> = {}, handle = { addEventListener: (name: string, then: Function) => { listeners[name] = then; }, removeEventListener() {}, setPointerCapture() {}, releasePointerCapture() {}, focus() {}, classList: { add() {}, remove() {} } };
+  let size = 300; new Function(`${source}; return dragSeparator`)()(handle, () => size, (start: number, _dx: number, dy: number) => { size = start + dy; });
+  const at = (clientY: number) => ({ clientX: 0, clientY, button: 0, pointerType: 'mouse', pointerId: 1, preventDefault() {} });
+  listeners.pointerdown(at(500)); for (let y = 501; y <= 560; y++) { listeners.pointermove(at(y)); assert.equal(size, 300 + y - 500); }
+  listeners.pointerup(at(560)); listeners.pointerdown(at(560)); listeners.pointermove(at(550)); assert.equal(size, 350);
+});
