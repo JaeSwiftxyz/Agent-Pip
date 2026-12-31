@@ -661,19 +661,19 @@
     const shape = both ? 3.2 : ws.dataset.view === 'pip' && !$('.room-wrap').classList.contains('webcam') ? 2.4 : 1.6;
     if (focusOn) {
       const available = ws.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - (both ? 14 : 0);
-      return { min: 100, max: Math.max(100, Math.floor(available / shape)) };
+      const max = Math.max(100, Math.floor(available / shape)); return { min: 100, max, usual: max };
     }
-    const width = ws.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - (both ? 14 : 0);
-    const maxByWidth = Math.floor(width / shape);
+    const fits = width => Math.floor((width - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - (both ? 14 : 0)) / shape);
     const extras = ['.room-bottom', '.activity', '.conversation-head', '.composer'].reduce((sum, selector) => sum + (document.querySelector(selector)?.offsetHeight || 0), 0);
-    const maxByHeight = Math.floor(ws.clientHeight - extras - 220);
-    return { min: 100, max: Math.max(100, Math.min(maxByWidth, maxByHeight)) };
+    const leaving = (chat, width) => Math.max(100, Math.min(fits(width), Math.floor(ws.clientHeight - extras - chat)));
+    // At first the picture is as wide as the chat, which keeps 220 pixels. Dragged further down, it may use the empty space at the sides.
+    return { min: 100, max: leaving(100, ws.parentElement.clientWidth - $('.session-rail').offsetWidth), usual: leaving(220, ws.clientWidth) };
   }
   function applyLayout() {
     if (!document.body.classList.contains('own')) return;
     // The line that sets the height is hidden in Focus view, so there the picture fills its side.
     const ws = document.querySelector('.workspace'), bounds = stageBounds();
-    const height = window.pipLayout.dragStage((focusOn ? null : layout.stage) ?? bounds.max, 0, bounds), panes = window.pipLayout.paneHeights(layout.share);
+    const height = window.pipLayout.dragStage((focusOn ? null : layout.stage) ?? bounds.usual, 0, bounds), panes = window.pipLayout.paneHeights(layout.share);
     ws.style.setProperty('--stage-h', `${height}px`);
     ws.style.setProperty('--web-h', String(panes.web));
     ws.style.setProperty('--desk-h', String(panes.desk));
