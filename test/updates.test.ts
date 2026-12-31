@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { compareVersions, lookForUpdate } from '../src/updates.ts';
 import { createServer } from '../src/server.ts';
+import packageJson from '../package.json' with { type: 'json' };
 
 const release = (tag: string, extra: object = {}) => ({ tag_name: tag, html_url: `https://github.com/JaeSwiftxyz/Agent-Pip/releases/tag/${tag}`, body: `Notes for ${tag}`, prerelease: false, draft: false, ...extra });
 const reply = (items: unknown) => (async () => new Response(JSON.stringify(items), { status: 200 })) as typeof fetch;
@@ -38,7 +39,7 @@ test('the update endpoint reports the current version and an offer', async () =>
   const app = await createServer({ port: 0, root: null, updates: async () => ({ version: '0.15.1', url: 'https://github.com/JaeSwiftxyz/Agent-Pip/releases/tag/v0.15.1', notes: 'A fix.', prerelease: true }) });
   try {
     const response = await fetch(`http://127.0.0.1:${app.port}/api/update`), data = await response.json();
-    assert.equal(response.status, 200); assert.equal(data.current, '0.15.0'); assert.equal(data.update.version, '0.15.1');
+    assert.equal(response.status, 200); assert.equal(data.current, packageJson.version); assert.equal(data.update.version, '0.15.1');
     assert.equal((await fetch(`http://127.0.0.1:${app.port}/api/nope`)).status, 404);
   } finally { await app.close(); }
 });
