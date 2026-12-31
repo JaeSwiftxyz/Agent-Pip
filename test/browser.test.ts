@@ -109,6 +109,11 @@ test('the focus tab strip is hidden again in normal view', async () => {
   assert.match(normal, /display\s*:\s*none/);
 });
 
+test('on Pip’s PC, choosing Pip hides the desktop and shows the whole workshop', async () => {
+  const styles = await read('styles.css'), shown = styles.indexOf('.own #desktop{display:block'), hidden = styles.indexOf('.own [data-view=pip] #desktop{display:none}');
+  assert.ok(shown >= 0 && hidden > shown); assert.match(styles, /\.own \[data-view=pip\] \.room-wrap\{[^}]*aspect-ratio:12\/5/);
+});
+
 test('the drag lines resize the picture, the chat and the two panes within bounds', async () => {
   const window: any = {}; new Function('window', await read('layout.js'))(window);
   const { dragStage, dragShare, paneHeights, clamp } = window.pipLayout;

@@ -568,7 +568,7 @@
     const free = document.querySelector('.workspace').clientWidth;
     return Math.round(Math.min(Math.max(layout.focusChat || (innerWidth <= 760 ? 280 : 380), 230, Math.max(230, Math.min(free * 0.5, 600))), Math.max(230, Math.min(free * 0.5, 600))));
   }
-  function applyFocusWidth() { document.body.style.setProperty('--focus-chat-w', `${focusChatWidth()}px`); }
+  function applyFocusWidth() { document.body.style.setProperty('--focus-chat-w', `${focusChatWidth()}px`); applyLayout(); }
   function renderTabs(sessions) {
     const tabs = $('.rail-tabs'); if (!focusOn || !tabs) return;
     // The search box lives here in Focus view, and the rest of the page needs it, so only the buttons are redrawn.
@@ -589,7 +589,7 @@
     if (!on) $('.session-rail .rail-nav').append($('#session-search'));
     document.querySelector('#focus-view').setAttribute('aria-pressed', String(on));
     localStorage.setItem('pip-focus', on ? '1' : '0');
-    renderTabs(currentSessions || []); applyFocusWidth(); applyLayout(); if (current) refreshSessions().catch(report);
+    renderTabs(currentSessions || []); applyFocusWidth(); if (current) refreshSessions().catch(report);
   }
   let currentSessions = [];
   dragSeparator($('#split-focus'), (dx, _dy) => { layout.focusChat = focusChatWidth() - dx; saveLayout(); applyFocusWidth(); });
@@ -605,13 +605,14 @@
   /** How tall the picture above the chat may be, so both panes fit across and the chat keeps room to talk in. */
   function stageBounds() {
     const ws = document.querySelector('.workspace'), css = getComputedStyle(ws), both = ws.dataset.view === 'both';
+    // Width over height: the two panes together, the workshop, or his desktop.
+    const shape = { both: 3.2, pip: 2.4 }[ws.dataset.view] || 1.6;
     if (focusOn) {
-      const both = document.querySelector('.workspace').dataset.view === 'both';
-      const available = document.querySelector('.workspace').clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - (both ? 14 : 0);
-      return { min: 100, max: Math.max(100, Math.floor(available / (both ? 3.2 : 1.6))) };
+      const available = ws.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - (both ? 14 : 0);
+      return { min: 100, max: Math.max(100, Math.floor(available / shape)) };
     }
     const width = ws.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - (both ? 14 : 0);
-    const maxByWidth = Math.floor(width / (both ? 3.2 : 1.6));
+    const maxByWidth = Math.floor(width / shape);
     const extras = ['.room-bottom', '.activity', '.conversation-head', '.composer'].reduce((sum, selector) => sum + (document.querySelector(selector)?.offsetHeight || 0), 0);
     const maxByHeight = Math.floor(ws.clientHeight - extras - 220);
     return { min: 100, max: Math.max(100, Math.min(maxByWidth, maxByHeight)) };
@@ -651,7 +652,7 @@
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home') return;
     event.preventDefault(); layout.share = event.key === 'Home' ? 0.5 : window.pipLayout.clamp(layout.share + (event.key === 'ArrowLeft' ? 0.02 : -0.02), 0.3, 0.7); saveLayout(); applyLayout();
   });
-  addEventListener('resize', () => { applyLayout(); if (focusOn) applyFocusWidth(); });
+  addEventListener('resize', applyFocusWidth);
   function showView(view) {
     $('.workspace').dataset.view = view; localStorage.setItem('pip-view', view);
     document.querySelectorAll('[data-show]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.show === view)));
