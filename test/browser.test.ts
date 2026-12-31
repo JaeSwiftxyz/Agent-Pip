@@ -99,8 +99,12 @@ test('on your own computer Pip sleeps until there is work, walks to his computer
   const reloaded = await room(storage); reloaded.window.pipRoom.setAction('idle'); assert.equal(reloaded.node('#scene-name').textContent, 'Pip’s webcam');
   // With animations off he cannot walk, so the picture changes at once.
   const still = await room(); still.window.pipRoom.setAnimations(false); still.window.pipRoom.setAction('tea'); assert.equal(still.node('#scene-name').textContent, 'Pip’s webcam');
-  // On Pip's PC the buttons decide.
-  const own = await room(); own.window.pipRoom.setView('pip'); own.window.pipRoom.setAction('tea'); walk(own.frame); assert.equal(own.timers.length, 0); assert.equal(own.node('#room').width, 720);
+  // On his own PC he sleeps in the Pip view too, but once he has been at his computer no view sends him back.
+  const own = await room(), width = () => own.node('#room').width, views = () => ['desktop', 'pip', 'both', 'pip'].map(view => { own.window.pipRoom.setView(view); return width(); });
+  own.window.pipRoom.setView('pip'); own.window.pipRoom.setAction('idle'); assert.equal(width(), 720);
+  own.window.pipRoom.setAction('tea'); walk(own.frame); own.timers[0](); assert.equal(width(), 256);
+  own.window.pipRoom.setAction('idle'); assert.deepEqual(views(), [256, 256, 256, 256]);
+  const beside = await room(); beside.window.pipRoom.setView('both'); beside.window.pipRoom.setView('pip'); assert.equal(beside.node('#room').width, 256);
 });
 
 test('streamed text eases towards its target and never jumps past or behind backwards', async () => {
@@ -119,9 +123,9 @@ test('the focus tab strip is hidden again in normal view', async () => {
   assert.match(normal, /display\s*:\s*none/);
 });
 
-test('on Pip’s PC, choosing Pip hides the desktop and shows the whole workshop', async () => {
+test('on Pip’s PC, choosing Pip hides the desktop and leaves room for the workshop until he is at his computer', async () => {
   const styles = await read('styles.css'), shown = styles.indexOf('.own #desktop{display:block'), hidden = styles.indexOf('.own [data-view=pip] #desktop{display:none}');
-  assert.ok(shown >= 0 && hidden > shown); assert.match(styles, /\.own \[data-view=pip\] \.room-wrap\{[^}]*aspect-ratio:12\/5/);
+  assert.ok(shown >= 0 && hidden > shown); assert.match(styles, /\.own \[data-view=pip\] \.room-wrap:not\(\.webcam\)\{[^}]*aspect-ratio:12\/5/);
 });
 
 test('the drag lines resize the picture, the chat and the two panes within bounds', async () => {

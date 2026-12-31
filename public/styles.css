@@ -24,7 +24,7 @@
     .own .app{max-width:none}.own .workspace{max-width:calc(max(100dvh,600px)*1.28 + 52px)}.own .room-caption{display:none}
     .own .stage{align-items:center;justify-content:center;gap:0;height:var(--stage-h,300px);min-height:0}
     .own .room-wrap{display:block;height:100%;width:auto;aspect-ratio:8/5;flex:none}.own #desktop{display:block;height:100%;width:auto;aspect-ratio:8/5;flex:none}
-    .own [data-view=pip] .room-wrap{aspect-ratio:12/5}.own [data-view=pip] #desktop{display:none}.own [data-view=desktop] .room-wrap{display:none}
+    .own [data-view=pip] .room-wrap:not(.webcam){aspect-ratio:12/5}.own [data-view=pip] #desktop{display:none}.own [data-view=desktop] .room-wrap{display:none}
     .own [data-view=both] .room-wrap{display:block;height:calc(var(--stage-h,300px) * var(--web-h,1));width:auto}.own [data-view=both] #desktop{display:block;height:calc(var(--stage-h,300px) * var(--desk-h,1));width:auto}
     .own .conversation{border-top:0}
     .own [data-view=both] .weather{display:none}

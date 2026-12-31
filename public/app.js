@@ -657,8 +657,8 @@
   /** How tall the picture above the chat may be, so both panes fit across and the chat keeps room to talk in. */
   function stageBounds() {
     const ws = document.querySelector('.workspace'), css = getComputedStyle(ws), both = ws.dataset.view === 'both';
-    // Width over height: the two panes together, the workshop, or his desktop.
-    const shape = { both: 3.2, pip: 2.4 }[ws.dataset.view] || 1.6;
+    // Width over height: the two panes together, the workshop, or one of the panes.
+    const shape = both ? 3.2 : ws.dataset.view === 'pip' && !$('.room-wrap').classList.contains('webcam') ? 2.4 : 1.6;
     if (focusOn) {
       const available = ws.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - (both ? 14 : 0);
       return { min: 100, max: Math.max(100, Math.floor(available / shape)) };
@@ -704,7 +704,7 @@
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home') return;
     event.preventDefault(); layout.share = event.key === 'Home' ? 0.5 : window.pipLayout.clamp(layout.share + (event.key === 'ArrowLeft' ? 0.02 : -0.02), 0.3, 0.7); saveLayout(); applyLayout();
   });
-  addEventListener('resize', applyFocusWidth);
+  addEventListener('resize', applyFocusWidth); window.pipRoom.onPicture = applyLayout;
   function showView(view) {
     $('.workspace').dataset.view = view; localStorage.setItem('pip-view', view);
     document.querySelectorAll('[data-show]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.show === view)));

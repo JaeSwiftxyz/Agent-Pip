@@ -5,7 +5,7 @@
   ctx.imageSmoothingEnabled = false;
   const $ = s => document.querySelector(s);
   const byClock = () => { const hour = new Date().getHours(); return hour >= 7 && hour < 19 ? 'day' : 'night'; };
-  let model = '', action = 'idle', asking = false, webcam = false, squeak = null, ownDesktop = false, deskBound = false, since = 0, pastime = 'watch', pastimeUntil = 0, boopUntil = 0, boopWave = false, boopText = '', time, toastTimer;
+  let model = '', action = 'idle', asking = false, webcam = false, squeak = null, deskBound = false, since = 0, pastime = 'watch', pastimeUntil = 0, boopUntil = 0, boopWave = false, boopText = '', time, toastTimer;
   const actor = {x:261, y:266, facing:1, travel:0, path:[], arrived:true, since:0, jump:null};
   const C = {wall:'#3b3037',wall2:'#41343a',floor:'#493832',floorLine:'#5a4034',wood:'#76513d',woodHi:'#93694a',woodDark:'#51382f',ink:'#27242e',cream:'#efd0a0',fox:'#cc8059',foxHi:'#e7a06b',foxDark:'#94523f',cream2:'#f2dbb2',green:'#72895c',greenHi:'#9dae72',blue:'#73909a',red:'#b76d60',gold:'#d9ab64'};
   const p = (x,y,w,h,c) => {ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h)};
@@ -113,15 +113,16 @@
     $('#scene-state').textContent=asking?'waiting for your answer':state.label;
   }
   function arrive(){actor.arrived=true;actor.since=performance.now();speak();if(deskBound&&!webcam)setTimeout(()=>showWebcam(true),700)}
-  // Where he has no desktop to show, his first piece of work wakes him and he goes to his computer. From then on he is seen through its webcam.
+  // His first piece of work wakes him and he goes to his computer. From then on, in every view, he is seen through its webcam.
+  function settleAtDesk(){deskBound=true;sessionStorage.setItem('pip-at-desk','1');}
   function goToDesk(){
     if(deskBound)return;
-    deskBound=true;sessionStorage.setItem('pip-at-desk','1');
+    settleAtDesk();
     if(animations)walkTo('test');else showWebcam(true);
   }
   function showWebcam(on){
     webcam=on;settle();sizePicture();
-    canvas.parentElement.classList.toggle('webcam',webcam);
+    canvas.parentElement.classList.toggle('webcam',webcam);window.pipRoom?.onPicture?.();
     $('#scene-name').textContent=webcam?'Pip’s webcam':'Pip’s workshop';
     describe();
     speak();
@@ -198,11 +199,11 @@
   // He always starts by watching his screen, so nothing is in his paws the moment he finishes.
   function settle(){since=performance.now();pastime='watch';pastimeUntil=since+15_000+Math.random()*20_000;}
   window.pipRoom={
-    // Beside his desktop he is seen through its webcam. On his own he gets the whole workshop.
-    setView(view){ownDesktop=true;showWebcam(view==='both');},
+    // Beside his desktop he is at his computer already.
+    setView(view){if(view==='both')settleAtDesk();if(deskBound!==webcam)showWebcam(deskBound);},
     setAction(name){
       action=states[name]?name:'idle';settle();
-      if(ownDesktop||webcam)walkTo(action);else if(deskBound||action!=='idle')goToDesk();else walkTo(action);
+      if(deskBound||action!=='idle')goToDesk();else walkTo(action);
       speak();
     },
     setModel(name){model=window.pipWebcam.tagName(name);describe();stillDrawn=false;},
@@ -211,7 +212,7 @@
       if(!helper){if(squeak&&!squeak.left){squeak.left=performance.now();stillDrawn=false;}return;}
       const was=squeak&&!squeak.left?squeak:null,tag=window.pipWebcam.tagName(helper.model),pose=helper.asking?'wave':['passed','failed'].includes(helper.doing)?helper.doing:'work';
       if(was?.tag===tag&&was.pose===pose)return;
-      if(!ownDesktop&&!webcam)goToDesk();
+      goToDesk();
       const now=performance.now();squeak={tag,pose,came:was?was.came:now,since:now};
       if(was)stillDrawn=false;else sizePicture();
       describe();
