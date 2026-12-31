@@ -152,7 +152,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         return json(response, 200, await engine.mcp.list());
       }
       if (url.pathname === '/api/states' && request.method === 'GET') return json(response, 200, engine.states());
-      if (url.pathname === '/api/sessions' && request.method === 'GET') return json(response, 200, await store.list(url.searchParams.get('query') || ''));
+      if (url.pathname === '/api/sessions' && request.method === 'GET') return json(response, 200, (await store.list(url.searchParams.get('query') || '')).map(({ messages, events, ...about }) => about));
       if (url.pathname === '/api/sessions' && request.method === 'POST') {
         const data = await body(request);
         const root = typeof data.root === 'string' ? await projectRoot(data.root) : defaultRoot;
@@ -167,7 +167,13 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         const id = match[1], action = match[2];
         if (action === 'live' && request.method === 'GET') return json(response, 200, engine.live(id));
         const session = await store.get(id);
-        if (!action && request.method === 'GET') return json(response, 200, await describe(session));
+        if (!action && request.method === 'GET') {
+          const after = url.searchParams.get('after');
+          if (after === null) return json(response, 200, await describe(session));
+          if (!/^\d+$/.test(after)) return json(response, 400, { error: 'After must be a number of events.' });
+          // Long chats run to many megabytes, so the page asks only for what it has not seen.
+          return json(response, 200, { ...await describe(session), messages: undefined, events: session.events.slice(Number(after)) });
+        }
         if (action === 'prompt' && request.method === 'POST') {
           const data = await body(request, 30_000_000);
           const attached = readImages(data.images, await store.model());

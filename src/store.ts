@@ -36,7 +36,7 @@ export class SessionStore {
     finally { await handle.close(); }
     await rename(temporary, path);
   }
-  private save(session: Session) { return this.write(this.file(session.id), JSON.stringify(session, null, 2)); }
+  private save(session: Session) { return this.write(this.file(session.id), JSON.stringify(session)); }
   /** Keeps a file's earlier content so an edit can be undone. Returns the name to read it back with. */
   async saveBackup(text: string): Promise<string> {
     const directory = join(this.directory, 'backups'), name = fingerprint(text);

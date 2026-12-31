@@ -55,6 +55,19 @@ test('creates, lists, searches and restores sessions with bounded JSON validatio
   } finally { await app.close(); }
 });
 
+test('sends the page only what is new in a chat, and a list without the chats themselves', async () => {
+  const { app, base, store, root } = await setup();
+  try {
+    const { id } = await store.create(root), since = async (after: string) => (await fetch(`${base}/api/sessions/${id}?after=${after}`)).json();
+    for (const text of ['tea', 'read', 'idle']) await store.append(id, { type: 'activity', text });
+    assert.deepEqual((await since('0')).events.map(e => e.text), ['tea', 'read', 'idle']); assert.equal((await since('0')).messages, undefined);
+    assert.deepEqual((await since('2')).events.map(e => e.text), ['idle']); assert.deepEqual((await since('3')).events, []);
+    assert.equal((await fetch(`${base}/api/sessions/${id}?after=-1`)).status, 400);
+    const [listed] = await (await fetch(`${base}/api/sessions`)).json();
+    assert.equal(listed.id, id); assert.equal(listed.events, undefined); assert.equal(listed.messages, undefined);
+  } finally { await app.close(); }
+});
+
 test('streams ordered events and honours Last-Event-ID', async () => {
   const { app, base, store, root } = await setup();
   try {

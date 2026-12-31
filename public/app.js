@@ -1,6 +1,6 @@
 (() => {
   const $ = selector => document.querySelector(selector);
-  let current = null, lastEvent = 0, busy = false, rendered = '', defaultRoot = null, live = {}, polling = false, config = null, attached = [], mode = 'build', commands = [], focusOn = false;
+  let current = null, lastEvent = 0, busy = false, rendered = '', defaultRoot = null, live = {}, polling = false, config = null, attached = [], mode = 'build', commands = [], focusOn = false, sending = null;
   const FACTORY_SETTINGS = { sendOnEnter: true, composerHints: true, thinking: 'collapsed', toolCalls: 'collapsed', submitScroll: 'bottom', animations: true, fontSize: 'normal', notifications: true, sound: false, defaultMode: 'build', autoEdits: false, maxSteps: 0, compactionAuto: true, compactionBuffer: 15, instructions: '', permissions: [] };
   let settings = structuredClone(FACTORY_SETTINGS), toggles = new Map(), wasAsking = false;
   const folderName = root => root.split('/').filter(Boolean).at(-1) || root;
@@ -118,13 +118,13 @@
   }
   function imagesView(names) {
     const images = element('div', 'images');
-    images.append(...names.map(name => { const image = element('img'); image.src = `api/images/${name}`; image.alt = 'Attached image'; return image; }));
+    images.append(...names.map(name => { const image = element('img'); image.src = name.startsWith('data:') ? name : `api/images/${name}`; image.alt = 'Attached image'; return image; }));
     return images;
   }
   function pendingView(message) {
     const article = element('article', 'message user pending'), meta = element('div', 'message-meta'), button = element('button', '', 'Take back'); button.type = 'button';
     button.addEventListener('click', () => { button.disabled = true; takeBack(message.id).catch(report); });
-    meta.append(element('strong', '', 'You'), element('span', '', 'Pending · Pip reads this at his next step'), button);
+    meta.append(element('strong', '', 'You'), element('span', '', message.id ? 'Pending · Pip reads this at his next step' : 'Sending…'), ...(message.id ? [button] : []));
     article.append(meta, ...(message.text ? [element('p', '', message.text)] : []), ...(message.images?.length ? [imagesView(message.images)] : []));
     return article;
   }
@@ -233,7 +233,9 @@
     if (!settings.animations || !target) { if (revealFrame) cancelAnimationFrame(revealFrame); revealFrame = 0; revealed = target; paintText(target); }
     else if (!revealFrame) revealFrame = requestAnimationFrame(revealTick);
     liveView.hidden = !busy || !(live.text || live.tool || live.output || (live.reasoning && settings.thinking !== 'hidden'));
-    const pending = live.pending || [], waiting = pending.map(message => message.id).join();
+    const arrived = sending && (current?.id !== sending.session || (sending.sent && !busy) || current.events.slice(sending.after).some(e => e.type === 'message' && e.data.role === 'user') || live.pending?.length > sending.pending);
+    if (arrived) sending = null;
+    const pending = [...(live.pending || []), ...(sending ? [sending] : [])], waiting = pending.map(message => message.id || 'sending').join();
     if (pendingList.shown !== waiting) { pendingList.shown = waiting; pendingList.replaceChildren(...pending.map(pendingView)); }
     $('#working').hidden = !busy;
     if (busy) { const status = statusText(current); $('#working-text').textContent = status; $('#working').title = status; $('#working').classList.toggle('waiting', status === 'Waiting for your answer'); }
@@ -256,7 +258,7 @@
     if (switched) history.replaceState(null, '', `#${session.id}`);
     current = session; busy = session.busy; if (switched || !busy) live = {};
     if (switched || !busy) resetReveal();
-    setMode(switched ? session.messages.findLast(message => message.mode)?.mode || settings.defaultMode : mode);
+    setMode(switched ? session.events.findLast(e => e.type === 'message' && e.data.mode)?.data.mode || settings.defaultMode : mode);
     $('#stop').hidden = !busy;
     renderLive();
     $('#auto-edits').hidden = config.ownComputer; $('#auto-edits').setAttribute('aria-checked', String(Boolean(session.autoEdits)));
@@ -297,15 +299,16 @@
   }
   async function openSession(id) {
     try {
-      const session = await api(`api/sessions/${id}`);
+      const session = await api(`api/sessions/${id}?after=0`);
       lastEvent = session.events.at(-1)?.id || 0; renderSession(session);
       window.pipRoom.setAction(busy ? session.events.findLast(e => e.type === 'activity')?.text || 'tea' : 'idle');
     } catch (error) { report(error); }
   }
   async function loadEvents() {
-    const id = current.id;
+    const id = current.id, known = current.events;
     try {
-      const session = await api(`api/sessions/${id}`);
+      const session = await api(`api/sessions/${id}?after=${known.length}`);
+      session.events = [...known, ...session.events];
       // Polls can finish out of order, or after another session was opened.
       if (current.id !== id || session.events.length < current.events.length) return;
       const fresh = session.events.filter(event => event.id > lastEvent), wasBusy = busy;
@@ -354,7 +357,11 @@
   document.addEventListener('dragover', event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); });
   document.addEventListener('drop', event => { if (event.dataTransfer.files.length) { event.preventDefault(); attach([...event.dataTransfer.files]); } });
   async function sendPrompt(text, images = []) {
-    await api(`api/sessions/${current.id}/prompt`, { method: 'POST', body: JSON.stringify({ text, images, mode }) });
+    sending = { text, images, session: current.id, after: current.events.length, pending: live.pending?.length || 0 }; renderLive();
+    if (settings.submitScroll === 'bottom') $('#messages').scrollTop = $('#messages').scrollHeight;
+    try { await api(`api/sessions/${current.id}/prompt`, { method: 'POST', body: JSON.stringify({ text, images, mode }) }); }
+    catch (error) { sending = null; renderLive(); throw error; }
+    if (sending) sending.sent = true;
     // Pip has the message by now, so a failed refresh must not look like a failed send.
     await loadEvents(); await refreshSessions().catch(report);
   }
@@ -380,7 +387,7 @@
     if (!current) { if (!empty) openPicker(); return; }
     if (empty) return;
     $('#send').disabled = true;
-    try { $('#prompt').value = ''; attached = []; renderAttached(); await sendPrompt(text, images); if (settings.submitScroll === 'bottom') { const list = $('#messages'); list.scrollTop = list.scrollHeight; } }
+    try { $('#prompt').value = ''; attached = []; renderAttached(); await sendPrompt(text, images); }
     catch (error) { if (!$('#prompt').value && !attached.length) { $('#prompt').value = text; attached = images; renderAttached(); } report(error); }
     finally { $('#send').disabled = false; }
   });
