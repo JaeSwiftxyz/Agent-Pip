@@ -5,7 +5,7 @@
   ctx.imageSmoothingEnabled = false;
   const $ = s => document.querySelector(s);
   const byClock = () => { const hour = new Date().getHours(); return hour >= 7 && hour < 19 ? 'day' : 'night'; };
-  let model = '', action = 'idle', asking = false, webcam = false, squeak = null, deskBound = false, since = 0, pastime = 'watch', pastimeUntil = 0, boopUntil = 0, boopWave = false, boopText = '', time, toastTimer;
+  let model = '', action = 'idle', asking = false, webcam = false, squeak = null, pipAt = { x: 0, y: 0 }, deskBound = false, since = 0, pastime = 'watch', pastimeUntil = 0, boopUntil = 0, boopWave = false, boopText = '', time, toastTimer;
   const actor = {x:261, y:266, facing:1, travel:0, path:[], arrived:true, since:0, jump:null};
   const C = {wall:'#3b3037',wall2:'#41343a',floor:'#493832',floorLine:'#5a4034',wood:'#76513d',woodHi:'#93694a',woodDark:'#51382f',ink:'#27242e',cream:'#efd0a0',fox:'#cc8059',foxHi:'#e7a06b',foxDark:'#94523f',cream2:'#f2dbb2',green:'#72895c',greenHi:'#9dae72',blue:'#73909a',red:'#b76d60',gold:'#d9ab64'};
   const p = (x,y,w,h,c) => {ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h)};
@@ -128,8 +128,8 @@
     speak();
   }
   function sizePicture(){
-    const wide=window.pipWebcam.WIDE;stillDrawn=false;
-    [canvas.width,canvas.height]=!webcam?[720,300]:squeak?[wide.width,wide.height]:[256,160];ctx.imageSmoothingEnabled=false;
+    const scene=window.pipWebcam.SCENE;stillDrawn=false;
+    [canvas.width,canvas.height]=webcam?[scene.width,scene.height]:[720,300];ctx.imageSmoothingEnabled=false;
   }
   function describe(){
     canvas.setAttribute('aria-label',webcam?`Pip, a ginger pixel-art kitten, face on at his computer, as his webcam sees him.${model&&` The tag on his collar says ${model}.`}${squeak?` Squeak, his blue-grey helper, sits beside him.${squeak.tag&&` His tag says ${squeak.tag}.`}`:''}`:'A cosy pixel-art workshop. Pip, a small cat companion, moves between the bookshelf, workbench and terminal.');
@@ -157,11 +157,12 @@
       }
       // His paws are empty while he works. He is pleased or sorry for a moment, then carries on.
       const doing=action==='idle'?pastime:['passed','failed'].includes(action)&&t-since<4000?action:'work';
-      if(squeak?.left&&(!animations||t-squeak.left>450)){squeak=null;sizePicture();describe();}
+      if(squeak?.left&&(!animations||t-squeak.left>450)){squeak=null;describe();}
       const rise=!squeak||!animations?1:squeak.left?1-(t-squeak.left)/450:Math.min(1,Math.max(0,(t-squeak.came)/450));
-      window.pipWebcam.draw(ctx,t,{pose:boopUntil>t?boopWave?'wave':'passed':asking?'wave':doing,since,night:time==='night',tag:model,squeak:squeak&&{...squeak,rise:Math.max(0,rise)}});
-      const speech=$('#speech'),scale=canvas.offsetWidth/canvas.width,pip=squeak?window.pipWebcam.WIDE.pip:{x:0,y:0};
-      speech.style.left=`${Math.round(canvas.offsetLeft+(128+pip.x)*scale)}px`;speech.style.top=`${Math.round(canvas.offsetTop+((doing==='asleep'&&!asking?46:28)+pip.y)*scale)}px`;
+      const helping=squeak&&{...squeak,rise:Math.max(0,rise)};pipAt=window.pipWebcam.pipAt(helping);
+      window.pipWebcam.draw(ctx,t,{pose:boopUntil>t?boopWave?'wave':'passed':asking?'wave':doing,since,night:time==='night',tag:model,squeak:helping});
+      const speech=$('#speech'),scale=canvas.offsetWidth/canvas.width;
+      speech.style.left=`${Math.round(canvas.offsetLeft+(128+pipAt.x)*scale)}px`;speech.style.top=`${Math.round(canvas.offsetTop+((doing==='asleep'&&!asking?46:28)+pipAt.y)*scale)}px`;
       return requestAnimationFrame(draw);
     }
     drawRoom(t);
@@ -214,7 +215,7 @@
       if(was?.tag===tag&&was.pose===pose)return;
       goToDesk();
       const now=performance.now();squeak={tag,pose,came:was?was.came:now,since:now};
-      if(was)stillDrawn=false;else sizePicture();
+      stillDrawn=false;
       describe();
     },
     setAsking(on){if(asking!==on){asking=on;speak();}},
@@ -231,7 +232,7 @@
   }
   canvas.addEventListener('click',event=>{
     const sx=canvas.width/canvas.clientWidth,sy=canvas.height/canvas.clientHeight,x=event.offsetX*sx,y=event.offsetY*sy;
-    if(webcam){const pip=squeak?window.pipWebcam.WIDE.pip:{x:0,y:0},dx=(x-pip.x-128)/70,dy=(y-pip.y-78)/62;if(dx*dx+dy*dy<1)boop(event.detail>=2);}
+    if(webcam){const dx=(x-pipAt.x-128)/70,dy=(y-pipAt.y-78)/62;if(dx*dx+dy*dy<1)boop(event.detail>=2);}
     else if(Math.abs(x-actor.x)<40&&y>actor.y-62&&y<actor.y+8)boop(event.detail>=2);
   });
   window.pipRoom.boop=boop;

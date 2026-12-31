@@ -24,7 +24,7 @@ test('the webcam view draws every pose from inside its picture, with nothing cut
   const window: any = {}, Image = class { complete = true; naturalWidth = width; src = ''; };
   new Function('window', 'Image', await read('webcam.js'))(window, Image);
   let drawn: number[][] = [];
-  const ctx = { fillRect() {}, fillText() {}, createRadialGradient: () => ({ addColorStop() {} }), drawImage: (_image: unknown, ...place: number[]) => { drawn.push(place); } };
+  const ctx = { save() {}, restore() {}, translate() {}, fillRect() {}, fillText() {}, createRadialGradient: () => ({ addColorStop() {} }), drawImage: (_image: unknown, ...place: number[]) => { drawn.push(place); } };
   const seen: Record<string, Set<string>> = {};
   for (const pose of ['watch', 'work', 'read', 'tea', 'passed', 'failed', 'wave', 'asleep']) for (let t = 0; t < 60_000; t += 16) {
     drawn = []; window.pipWebcam.draw(ctx, t, { pose, since: 0, night: t % 2 === 0 });
@@ -38,7 +38,7 @@ test('the webcam view draws every pose from inside its picture, with nothing cut
 async function room(storage = new Map<string, string>()) {
   const nodes = new Map<string, any>(), anything: any = new Proxy(function () {}, { get: (_target, key) => key === Symbol.toPrimitive ? () => 0 : anything, set: () => true, apply: () => anything });
   const node = (name: string) => { if (!nodes.has(name)) nodes.set(name, { style: {}, setAttribute() {}, addEventListener() {}, parentElement: { classList: { toggle() {} } }, offsetWidth: 100, offsetLeft: 0, offsetTop: 0, width: 720, height: 300, getContext: () => anything }); return nodes.get(name); };
-  let next: any; const seen: any = { pose: '' }, timers: (() => void)[] = [], window: any = { pipWebcam: { WIDE: { width: 368, height: 230, pip: { x: -36, y: 70 } }, tagName: (name: string) => name.toUpperCase(), draw: (_ctx: unknown, _t: number, state: any) => { seen.pose = state.pose; seen.squeak = state.squeak; } } };
+  let next: any; const seen: any = { pose: '' }, timers: (() => void)[] = [], window: any = { pipWebcam: { SCENE: { width: 432, height: 270 }, pipAt: () => ({ x: 88, y: 110 }), tagName: (name: string) => name.toUpperCase(), draw: (_ctx: unknown, _t: number, state: any) => { seen.pose = state.pose; seen.squeak = state.squeak; } } };
   const page = { querySelector: node, querySelectorAll: () => [] }, session = { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) };
   new Function('window', 'document', 'Image', 'requestAnimationFrame', 'setInterval', 'setTimeout', 'sessionStorage', await read('room.js'))(window, page, class {}, (draw: unknown) => { next = draw; }, () => 0, (then: () => void) => timers.push(then), session);
   return { window, node, seen, timers, storage, frame: (t: number) => next(t) };
@@ -48,10 +48,10 @@ test('Squeak joins Pip on the webcam while he helps, waking him if needed, and l
   const { window, node, frame, seen, timers } = await room(), helper = { model: 'DeepSeek', doing: 'run', asking: false };
   window.pipRoom.setAction('idle'); window.pipRoom.setHelper(helper);
   for (let t = 0; t < 20_000; t += 16) { frame(performance.now() + t); timers.splice(0).forEach(run => run()); }
-  assert.equal(node('#scene-name').textContent, 'Pip’s webcam'); assert.equal(node('#room').width, 368);
+  assert.equal(node('#scene-name').textContent, 'Pip’s webcam'); assert.equal(node('#room').width, 432);
   frame(performance.now() + 1000); assert.equal(seen.squeak.tag, 'DEEPSEEK'); assert.equal(seen.squeak.pose, 'work'); assert.equal(seen.squeak.rise, 1);
   window.pipRoom.setHelper({ ...helper, asking: true }); frame(performance.now() + 1000); assert.equal(seen.squeak.pose, 'wave'); assert.equal(seen.squeak.rise, 1);
-  window.pipRoom.setHelper(null); frame(performance.now() + 200); assert.ok(seen.squeak.rise < 1); frame(performance.now() + 1000); assert.equal(seen.squeak, null); assert.equal(node('#room').width, 256);
+  window.pipRoom.setHelper(null); frame(performance.now() + 200); assert.ok(seen.squeak.rise < 1); frame(performance.now() + 1000); assert.equal(seen.squeak, null); assert.equal(node('#room').width, 432);
 });
 
 test('Pip has somewhere to be for everything the engine says he is doing, in both views', async () => {
@@ -93,7 +93,7 @@ test('on your own computer Pip sleeps until there is work, walks to his computer
   // Finishing before he gets there does not send him back to bed.
   window.pipRoom.setAction('idle'); walk(frame);
   assert.equal(node('#room').width, 720); assert.equal(timers.length, 1); timers[0]();
-  assert.equal(label(), 'Pip’s webcam'); assert.equal(node('#room').width, 256);
+  assert.equal(label(), 'Pip’s webcam'); assert.equal(node('#room').width, 432);
   for (const name of ['build', 'idle']) { window.pipRoom.setAction(name); walk(frame); assert.equal(label(), 'Pip’s webcam'); }
   // A reload keeps him there; opening the app again starts with an empty storage.
   const reloaded = await room(storage); reloaded.window.pipRoom.setAction('idle'); assert.equal(reloaded.node('#scene-name').textContent, 'Pip’s webcam');
@@ -102,9 +102,9 @@ test('on your own computer Pip sleeps until there is work, walks to his computer
   // On his own PC he sleeps in the Pip view too, but once he has been at his computer no view sends him back.
   const own = await room(), width = () => own.node('#room').width, views = () => ['desktop', 'pip', 'both', 'pip'].map(view => { own.window.pipRoom.setView(view); return width(); });
   own.window.pipRoom.setView('pip'); own.window.pipRoom.setAction('idle'); assert.equal(width(), 720);
-  own.window.pipRoom.setAction('tea'); walk(own.frame); own.timers[0](); assert.equal(width(), 256);
-  own.window.pipRoom.setAction('idle'); assert.deepEqual(views(), [256, 256, 256, 256]);
-  const beside = await room(); beside.window.pipRoom.setView('both'); beside.window.pipRoom.setView('pip'); assert.equal(beside.node('#room').width, 256);
+  own.window.pipRoom.setAction('tea'); walk(own.frame); own.timers[0](); assert.equal(width(), 432);
+  own.window.pipRoom.setAction('idle'); assert.deepEqual(views(), [432, 432, 432, 432]);
+  const beside = await room(); beside.window.pipRoom.setView('both'); beside.window.pipRoom.setView('pip'); assert.equal(beside.node('#room').width, 432);
 });
 
 test('streamed text eases towards its target and never jumps past or behind backwards', async () => {

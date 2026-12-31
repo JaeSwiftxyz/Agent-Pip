@@ -1,7 +1,7 @@
-"""Builds public/webcam.png, Pip as his own webcam sees him, from the pictures in docs/art/webcam. Needs Pillow, numpy and scipy; the app itself does not.
+"""Builds public/webcam.png and public/squeak.png, Pip and Squeak as the webcam sees them, from the pictures in docs/art/webcam. Needs Pillow, numpy and scipy; the app itself does not.
 
 Run from agent-pip/: python3 docs/art/make-webcam.py
-The sheet is four cells wide, 256x160 each. Parts keep their place in the picture, so drawing cells on top of each other puts him together.
+Each sheet is four cells wide, 256x160 each for Pip. Parts keep their place in the picture, so drawing cells on top of each other puts him together.
 """
 from pathlib import Path
 
@@ -43,13 +43,14 @@ def only(picture, mask):
     return part
 
 
-def cell(picture, up=0):
-    """The middle colour of each square, so edges stay hard."""
-    out = np.zeros((HEIGHT, WIDTH, 4), np.uint8)
-    reach = SCALE * 0.3
-    for y in range(HEIGHT):
-        for x in range(WIDTH):
-            cx, cy = LEFT + (x + 0.5) * SCALE, TOP + (y + up + 0.5) * SCALE
+def cell(picture, up=0, size=1, rows=HEIGHT):
+    """The middle colour of each square, so edges stay hard. `size` is how large he is beside Pip."""
+    width, step = round(WIDTH * size), SCALE / size
+    out = np.zeros((rows, width, 4), np.uint8)
+    reach = step * 0.3
+    for y in range(rows):
+        for x in range(width):
+            cx, cy = LEFT + (x + 0.5) * step, TOP + (y + up + 0.5) * step
             block = picture[int(cy - reach):int(cy + reach) + 1, int(cx - reach):int(cx + reach) + 1].reshape(-1, 4)
             solid = block[block[:, 3] > 0]
             if len(solid) * 2 > len(block):
@@ -118,32 +119,56 @@ sky = ndimage.binary_dilation((g > r + 60) & (g > b + 60) & (g > 150), iteration
 # Darker than he is, so he stands out.
 room = np.dstack([(room * 0.82).astype(int), np.where(sky, 0, 255)]).astype(np.uint8)
 
-cells = [
-    cell(room), cell(body), cell(head), cell(twitch('left')),
-    cell(twitch('right')), cell(turn(head, 3, NECK)), cell(turn(head, -3, NECK)), cell(only(awake, eyes)),
-    cell(only(blink, shut)), cell(only(awake, paws), PAWS_UP), cell(only(load('reading'), book)), cell(only(load('tea'), mug), PAWS_UP),
-    cell(load('asleep')), cell(load('wave-1')), cell(load('wave-2')), cell(load('cheering')),
-    cell(load('sorry')),
+# Every cell in order, and how many pixels it is moved up by, for Pip's size.
+parts = [
+    (np.zeros_like(awake), 0), (body, 0), (head, 0), (twitch('left'), 0),
+    (twitch('right'), 0), (turn(head, 3, NECK), 0), (turn(head, -3, NECK), 0), (only(awake, eyes), 0),
+    (only(blink, shut), 0), (only(awake, paws), PAWS_UP), (only(load('reading'), book), 0), (only(load('tea'), mug), PAWS_UP),
+    (load('asleep'), 0), (load('wave-1'), 0), (load('wave-2'), 0), (load('cheering'), 0),
+    (load('sorry'), 0),
 ]
-# The same wall from further back, for two cats. It goes in the free space beside the last cell.
-WIDE, AT = (368, 230), (WIDTH, HEIGHT * 4)
-step = room.shape[1] / WIDE[0]
-wide = np.zeros((WIDE[1], WIDE[0], 4), np.uint8)
-for y in range(WIDE[1]):
-    for x in range(WIDE[0]):
+
+
+def sheet_of(size=1, rows=HEIGHT, below=0):
+    width = round(WIDTH * size)
+    sheet = Image.new('RGBA', (width * 4, rows * -(-len(parts) // 4) + below))
+    for index, (part, up) in enumerate(parts):
+        sheet.paste(Image.fromarray(cell(part, round(up * size), size, rows)), (index % 4 * width, index // 4 * rows))
+    return sheet
+
+
+def save(sheet, name, recolour=lambda colours: colours):
+    data = np.asarray(sheet).copy()
+    solid = data[..., 3] > 0
+    data[solid, :3] = recolour(data[solid][:, :3].astype(float))
+    # The palette is chosen from what can be seen, and by range rather than by area, so small touches like the mug's stripe keep their colour.
+    seen = Image.fromarray(data[solid][:, :3].reshape(1, -1, 3))
+    data[solid, :3] = np.asarray(seen.quantize(200, Image.Quantize.MAXCOVERAGE, kmeans=2, dither=Image.Dither.NONE).convert('RGB'))[0]
+    data[~solid] = 0
+    Image.fromarray(data).save(HERE.parents[1] / 'public' / name, optimize=True)
+
+
+def grey(colours):
+    """Blue-grey fur for ginger. Pink, cream and dark lines stay close to what they were."""
+    r, g, b = colours.T
+    light = r * 0.3 + g * 0.59 + b * 0.11
+    much = np.where(g - b > r * 0.1, np.clip(((r - b) / np.maximum(r, 1) - 0.22) / 0.2, 0, 1), np.where(r < 110, 0.7, 0))[:, None]
+    fur = np.stack([light * 0.84 - 2, light * 0.93 + 3, light * 1.02 + 14], 1)
+    return np.clip(colours + (fur - colours) * much, 0, 255).astype(np.uint8)
+
+
+# The whole wall behind them, in the free space beside the last cell.
+SCENE, AT = (432, 270), (WIDTH, HEIGHT * 4)
+step = room.shape[1] / SCENE[0]
+wall = np.zeros((SCENE[1], SCENE[0], 4), np.uint8)
+for y in range(SCENE[1]):
+    for x in range(SCENE[0]):
         block = room[int((y + 0.2) * step):int((y + 0.8) * step) + 1, int((x + 0.2) * step):int((x + 0.8) * step) + 1].reshape(-1, 4)
         solid = block[block[:, 3] > 0]
         if len(solid) * 2 > len(block):
-            wide[y, x] = [*np.median(solid[:, :3], 0), 255]
-
-sheet = Image.new('RGBA', (WIDTH * 4, AT[1] + WIDE[1]))
-sheet.paste(Image.fromarray(wide), AT)
-for index, part in enumerate(cells):
-    sheet.paste(Image.fromarray(part), (index % 4 * WIDTH, index // 4 * HEIGHT))
-data = np.asarray(sheet).copy()
-solid = data[..., 3] > 0
-# The palette is chosen from what can be seen, and by range rather than by area, so small touches like the mug's stripe keep their colour.
-seen = Image.fromarray(data[solid][:, :3].reshape(1, -1, 3))
-data[solid, :3] = np.asarray(seen.quantize(200, Image.Quantize.MAXCOVERAGE, kmeans=2, dither=Image.Dither.NONE).convert('RGB'))[0]
-data[~solid] = 0
-Image.fromarray(data).save(HERE.parents[1] / 'public/webcam.png', optimize=True)
+            wall[y, x] = [*np.median(solid[:, :3], 0), 255]
+pip = sheet_of(below=SCENE[1] - HEIGHT)
+pip.paste(Image.fromarray(wall), AT)
+save(pip, 'webcam.png')
+# Squeak is the same kitten, smaller and in another colour. His cells are a little taller, to leave room for his tag.
+save(sheet_of(0.6, 100), 'squeak.png', grey)
