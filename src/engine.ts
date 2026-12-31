@@ -13,7 +13,7 @@ import { hookNotes, runHooks, type Hook } from './hooks.ts';
 import { activeSkills, loadSkill, type Skill } from './skills.ts';
 import { useBrowser } from './browser.ts';
 import { useScreen } from './screen.ts';
-import { browserTool, executePrepared, inside, knownAddresses, prepareTool, planTools, readText, restoreFile, runsTests, screenTool, skillTool, toolDefinitions, type Permission, type PreparedTool } from './tools.ts';
+import { browserTool, executePrepared, inside, knownAddresses, prepareTool, planTools, readOutput, readText, restoreFile, runsTests, screenTool, shorten, skillTool, toolDefinitions, type Permission, type PreparedTool } from './tools.ts';
 import type { Cost, Message, Mode, Model, Session } from './types.ts';
 
 type Transport = typeof streamVenice;
@@ -243,11 +243,13 @@ export class AgentEngine {
               before: prepared.created ? null : await this.store.saveBackup(prepared.before!),
             } : {};
             const own = this.ownComputer ? { use_screen: useScreen, use_browser: useBrowser }[prepared.name] : undefined;
-            const seen: { content: string; image?: Buffer } | undefined = prepared.name === 'load_skill' ? { content: await loadSkill(skills, prepared.args) } : prepared.mcp ? { content: await this.mcp.call(prepared.mcp, prepared.args, signal) } : await own?.(prepared.args, signal);
+            const seen: { content: string; image?: Buffer } | undefined = prepared.name === 'load_skill' ? { content: await loadSkill(skills, prepared.args) } : prepared.name === 'read_output' ? { content: await readOutput(prepared.args, name => this.store.readBackup(name)) } : prepared.mcp ? { content: await this.mcp.call(prepared.mcp, prepared.args, signal) } : await own?.(prepared.args, signal);
             const result = seen || await executePrepared(prepared, signal, text => { run.live.output = (run.live.output + text).slice(-4000); }, this.commands(sessionId));
             if (['web_search', 'read_page'].includes(prepared.name)) await this.store.addCost(sessionId, WEB_COST);
             const code = testing && /Exit code: (\d+)$/.exec(result.content)?.[1];
-            result.content += hookNotes(await hooked('after-tool', session.root, { ...about, result: result.content }));
+            const printed = result.content;
+            if (['run_command', 'check_command', 'stop_command'].includes(prepared.name)) result.content = await shorten(printed, text => this.store.saveBackup(text));
+            result.content += hookNotes(await hooked('after-tool', session.root, { ...about, result: printed }));
             // A hook may have tidied the file, and Undo only touches a file that is as it was left.
             const left = undo.after ? await readText(prepared.path!).catch(() => null) : null;
             if (left !== null && left !== prepared.content) { undo.after = fingerprint(left); result.content += '\n\nThe file has changed since your edit, probably because of a hook. Read it again before editing it.'; }

@@ -104,7 +104,7 @@
   function callSummary(call) {
     try {
       const args = JSON.parse(call.function.arguments);
-      return call.function.name.startsWith('mcp__') ? JSON.stringify(args, null, 1).replace(/\n\s*/g, ' ') : Array.isArray(args.argv) ? `${commandText(args.argv)}${args.background ? ' (in the background)' : ''}` : args.actions || args.action ? (args.actions || [args]).map(actionText).join(', ') : args.id ? `Command ${args.id}` : [args.query, args.path, args.file, args.name, args.url].filter(Boolean).join(' in ');
+      return call.function.name.startsWith('mcp__') ? JSON.stringify(args, null, 1).replace(/\n\s*/g, ' ') : Array.isArray(args.argv) ? `${commandText(args.argv)}${args.background ? ' (in the background)' : ''}` : args.actions || args.action ? (args.actions || [args]).map(actionText).join(', ') : args.id ? `Command ${args.id}` : [args.query, args.path, args.file, call.function.name === 'read_output' ? args.find || 'the rest of a long output' : args.name, args.url].filter(Boolean).join(' in ');
     } catch { return call.function.arguments; }
   }
   const toolName = name => name.startsWith('mcp__') ? name.slice(5).replace('__', ': ') : name;

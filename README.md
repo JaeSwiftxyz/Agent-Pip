@@ -145,6 +145,8 @@ Send a message during a reply and it waits as **Pending**. Pip reads it at his n
 
 Pip can start a dev server, watcher or long build in the background. It needs your approval like any command, then keeps running while he carries on and after his reply ends, and he can read its output later. **Running** above the chat shows each one's output, a link if it printed a local address, and **Stop**. Quitting Agent Pip or deleting the session stops them.
 
+When a command prints more than 4,000 characters, Pip is given the start and the end and can look up the rest, which keeps long chats quicker and cheaper. The full output is kept in `backups` beside the sessions.
+
 ## Models and images
 
 Click the model's name below the message box to choose another Venice model. The list shows which are private and which are anonymised, meaning another company receives what Pip sends. **Chat only** models cannot use Pip's tools, so they cannot see your project. Venice may refuse models your account has no access to. The choice is used by every session and by the command line, and is kept in `model.json` beside the sessions. On his webcam, the tag on Pip's collar shows a short name for it, such as OPUS 5.6.

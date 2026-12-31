@@ -25,6 +25,7 @@ export const toolDefinitions = [
   definition('edit_file', 'Replace one passage in an existing text file after the user approves the diff. old_text must match the file exactly, including whitespace, and appear only once; include surrounding lines to make it unique. Prefer this over write_file for existing files.', schema({ path: { type: 'string' }, old_text: { type: 'string' }, new_text: { type: 'string' } }, ['path', 'old_text', 'new_text'])),
   definition('write_file', 'Create a text file, or replace all of its content, after the user approves the diff.', schema({ path: { type: 'string' }, content: { type: 'string' } }, ['path', 'content'])),
   definition('run_command', 'Run an approved command as an argv array, without a shell. Set background to true for servers, watchers and anything else that does not end by itself, or that takes minutes: it returns a number after a few seconds and the command keeps running, even after your reply.', schema({ argv: { type: 'array', items: { type: 'string' } }, timeoutMs: { type: 'number' }, background: { type: 'boolean' } }, ['argv'])),
+  definition('read_output', 'Look in the full output of a command, when its result was cut short. With find it gives the lines containing that text; otherwise it gives the part starting at from.', schema({ name: { type: 'string', description: 'The name given where the output was cut.' }, find: { type: 'string' }, from: { type: 'number', description: 'The character to start at.' } }, ['name'])),
   definition('check_command', 'Read what a background command has printed since you last checked, and whether it is still running.', schema({ id: { type: 'number' }, seconds: { type: 'number', description: 'Wait this long first, up to 60, or until the command ends.' } }, ['id'])),
   definition('stop_command', 'Stop a background command you started.', schema({ id: { type: 'number' } }, ['id'])),
   definition('web_search', 'Search the web. Returns up to five results with their addresses and matching text.', schema({ query: { type: 'string', description: 'At most 400 characters.' } }, ['query'])),
@@ -55,7 +56,25 @@ export const screenTool = definition('use_screen', 'See and use your own screen.
 }, ['actions']));
 /** Only offered when the user has switched a skill on. */
 export const skillTool = definition('load_skill', 'Load one of the skills the user switched on: instructions for a particular kind of work. Without file it gives the instructions, the skill\'s folder and a list of its other files. With file it gives that one text file. To run a script that comes with a skill, use run_command with its full path.', schema({ name: { type: 'string' }, file: { type: 'string', description: 'A path from the list of the skill\'s files.' } }, ['name']));
-export const planTools = toolDefinitions.filter(tool => ['read_file', 'list_files', 'search_text', 'web_search', 'read_page', 'check_command'].includes(tool.function.name));
+export const planTools = toolDefinitions.filter(tool => ['read_file', 'list_files', 'search_text', 'web_search', 'read_page', 'read_output', 'check_command'].includes(tool.function.name));
+
+const SHOWN = [1_500, 2_500];
+/** The start and end of long output, since everything a command prints is sent again with each step. */
+export async function shorten(output: string, save: (text: string) => Promise<string>) {
+  const [start, end] = SHOWN;
+  if (output.length <= start + end) return output;
+  return `${output.slice(0, start)}\n[… ${(output.length - start - end).toLocaleString('en-GB')} characters left out. read_output finds them under the name ${await save(output)} …]\n${output.slice(-end)}`.toWellFormed();
+}
+export async function readOutput({ name, find, from }: { name?: unknown; find?: unknown; from?: unknown }, read: (name: string) => Promise<string>) {
+  const text = /^[0-9a-f]{64}$/.test(String(name)) ? await read(String(name)).catch(() => null) : null, part = 10_000;
+  if (text === null) throw new Error('There is no saved output with that name.');
+  if (typeof find === 'string' && find) {
+    const found = text.split('\n').flatMap((line, index) => line.includes(find) ? [`${index + 1}: ${line.slice(0, 500)}`] : []);
+    return `${found.slice(0, 100).join('\n') || 'No line has that text.'}${found.length > 100 ? `\n[${found.length - 100} more lines have it.]` : ''}`.toWellFormed();
+  }
+  const start = Math.max(0, Math.floor(Number(from) || 0)), next = start + part;
+  return `${text.slice(start, next) || 'The output ends before that.'}${next < text.length ? `\n[Goes on from ${next}, of ${text.length} characters.]` : ''}`.toWellFormed();
+}
 
 /** Whether a command runs a project's tests, so Pip can react to the outcome. A guess that only changes what he does in his room. */
 export function runsTests(argv: string[]) {

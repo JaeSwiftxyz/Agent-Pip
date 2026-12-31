@@ -51,6 +51,24 @@ test('runs a tool only after approval and returns its result to the model', asyn
   assert.ok(saved.events.some(e => e.type === 'activity' && e.text === 'idle'));
 });
 
+test('long command output is shortened for the model, which can look up the rest', async () => {
+  const lines = "for (let i = 1; i <= 3000; i++) console.log('line ' + i + (i === 1500 ? ' needle 🐈' : ''))", results: string[] = []; let turn = 0, name = '';
+  const transport = async (messages: any[]) => {
+    if (messages.at(-1).role === 'tool') results.push(messages.at(-1).content);
+    name ||= /name ([0-9a-f]{64})/.exec(results[0] || '')?.[1] || '';
+    return [
+      { content: '', tool_calls: [call('run_command', { argv: [process.execPath, '-e', lines] })] }, { content: '', tool_calls: [call('read_output', { name, find: 'needle' })] },
+      { content: '', tool_calls: [call('read_output', { name, from: 10_000 })] }, { content: '', tool_calls: [call('read_output', { name: '../../settings.json' })] },
+      { content: '', tool_calls: [call('run_command', { argv: [process.execPath, '-e', 'console.log("short")'] })] }, { content: 'Done.' },
+    ][turn++];
+  };
+  const { store, session, engine } = await setup(transport);
+  await engine.prompt(session.id, 'Go', { approveCommands: true });
+  assert.ok(results[0].length < 4_500, String(results[0].length)); assert.match(results[0], /^line 1\n/); assert.match(results[0], /line 3000\nExit code: 0$/); assert.doesNotMatch(results[0], /needle/);
+  assert.equal(results[1], '1500: line 1500 needle 🐈'); assert.ok(results[2].startsWith((await store.readBackup(name)).slice(10_000, 10_100))); assert.match(results[2], /from 20000, of/);
+  assert.match(results[3], /no saved output/); assert.equal(results[4], 'short\nExit code: 0');
+});
+
 test('denied writes do not touch the file', async () => {
   let turn = 0;
   const transport = async () => ++turn === 1 ? { content: '', tool_calls: [call('write_file', { path: 'note.txt', content: 'never\n' })] } : { content: 'Stopped.' };
@@ -369,7 +387,7 @@ test('plan mode cannot edit or run anything, even a command that is always allow
   const { store, session, engine, root } = await setup(transport);
   await store.allowCommand(session.root, ['/usr/bin/touch', 'made.txt']);
   await engine.prompt(session.id, 'Plan it', { mode: 'plan', approveWrites: true, approveCommands: true });
-  assert.deepEqual(sent[0].tools, ['read_file', 'list_files', 'search_text', 'check_command', 'web_search', 'read_page']);
+  assert.deepEqual(sent[0].tools, ['read_file', 'list_files', 'search_text', 'read_output', 'check_command', 'web_search', 'read_page']);
   assert.match(sent[0].messages[0].content, /Mode: Plan/); assert.equal('mode' in sent[0].messages[1], false);
   const saved = await store.get(session.id);
   assert.equal(saved.messages[0].mode, 'plan');
