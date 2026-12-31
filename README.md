@@ -69,7 +69,9 @@ When you are on Pip's PC, **Focus view** at the top makes the picture bigger and
 
 Type `@` to point Pip at a file or folder in the project. The session list shows which sessions are **Working…** and which are **Waiting for you**. The price above the chat is what Venice reports charging for that session, including web access. A reply you stop part-way is not counted, because Venice only gives the price at the end.
 
-Drag the line between the picture and the chat to resize them, and double-click it to reset.
+<img src="docs/approval.png" width="760" alt="Pip waves from his webcam while the chat shows one added line in menu.js, with buttons to allow the edit, allow all edits or deny it.">
+
+On Pip's PC, drag the line between the picture and the chat to resize them, and double-click it to reset.
 
 ## Long chats
 
@@ -80,6 +82,8 @@ That happens at 400,000 tokens, or sooner if the model holds less: when 15% of i
 ## Squeak, his helper
 
 Pip can hand a whole job to Squeak, a second cat with a chat of his own. Exploring a big project or running a long series of commands fills Squeak's chat instead of yours, and only his report comes back, which keeps your chat quicker and cheaper. Pip carries on meanwhile, and tells you the outcome when the report arrives.
+
+<img src="docs/pip-and-squeak.gif" width="760" alt="Asked to get Squeak to look through a bakery website, Pip hands the job over. Squeak, a blue-grey cat, pops up beside him, waves for permission to run the tests, cheers when they pass, and leaves. Pip then tells the user what he found.">
 
 While Squeak works he sits beside Pip on the webcam, and a line above the message box says what he is doing; click it to read his chat, which stays out of the sidebar. He follows the same rules as Pip: in Plan he only reads, and on your computer his commands and edits ask you first. His edits are listed under **Changes**, his cost is added to the chat's, and **Stop** stops them both. He does one job at a time, cannot have helpers of his own, and leaves the screen and browser on Pip's PC to Pip.
 
@@ -95,6 +99,8 @@ In **Plan**, Pip can read, list and search, in the project and on the web, but c
 
 A skill is a folder with a `SKILL.md`: instructions for one kind of work, in the format OpenCode and Claude Code use. **Skills** in the sidebar lists the ones on the computer Pip is using. They all start switched off. Pip sees the name and description of each one you switch on, and loads the rest when a job calls for it. **Use now** starts your message with a request for one.
 
+<img src="docs/skills.png" width="560" alt="The Skills list, with one skill from the project and two personal ones. Two are switched on.">
+
 **Add skill** takes a folder or a link to a public GitHub repository, shows you what is in it, and copies the ones you choose into Pip's data folder. A GitHub link is held to the commit you were shown. **Remove** deletes that copy. To update one, remove it and add it again.
 
 He looks in `.agents/skills`, `.opencode/skills` and `.claude/skills` in the project, then in `skills` in his data folder, `~/.agents/skills`, `~/.config/opencode/skills` and `~/.claude/skills`.
@@ -107,6 +113,8 @@ Skills written for tools Pip doesn't have may only partly work.
 ## Hooks
 
 A hook is a command of yours that runs by itself: when a session starts, before or after a tool, or before a long conversation is compacted. **Hooks** in the sidebar lists them. It runs in the project's folder through the shell, for up to a minute, without your Venice key. Pip sees what it prints. If one that runs *before* a tool fails, the tool doesn't run.
+
+<img src="docs/hooks.png" width="560" alt="The Hooks list, with one that tidies files after edits and one that keeps Pip out of .env files.">
 
 ```sh
 npx prettier --write "$PIP_FILE"                    # after edits
@@ -122,6 +130,8 @@ case "$PIP_FILE" in *.env) echo "Hands off"; exit 1;; esac   # before edits
 
 An MCP server is a program that gives Pip extra tools, such as a database or an issue tracker. **MCP** in the sidebar lists yours. Add one by its command, or by pasting the JSON block its instructions give for other apps. It runs on the computer Pip is using, starts when he needs it and stops when you quit.
 
+<img src="docs/mcp.png" width="560" alt="The MCP servers list, with a running recipes server and a choice of Ask, Allow, Allow Plan too or Off for each of its tools.">
+
 Set each tool to **Ask**, **Allow**, **Allow, Plan too** or **Off**, or use **All tools** to set a whole server at once. He asks before every use until you choose **Allow**, and asks again if the server changes what the tool says it does. In Plan he has only the tools set to **Plan too**, which suits a memory server; Plan can't promise that nothing changes if you choose it for others. On his own computer he never asks, but **Off** still holds. Every tool that is on makes each message a little longer, so switch off the ones you don't need.
 
 > [!CAUTION]
@@ -132,6 +142,8 @@ Servers on other computers, and MCP resources and prompts, are not supported yet
 ## Marketplace
 
 **Marketplace** in the sidebar is a short, hand-picked list of skills and MCP servers made by other people. Each item comes from its maker's own repository or package, held to the version that was picked, so a later change by its maker doesn't reach you. The list itself is [`public/marketplace.json`](public/marketplace.json) here, so it can grow without a new version of Pip; without a connection he shows the copy he came with.
+
+<img src="docs/marketplace.png" width="560" alt="The Marketplace, listing skills such as Frontend design and Systematic debugging, each with its maker and an Add button.">
 
 It started with skills for web design, debugging, testing, checking work, PDFs, Word documents, spreadsheets and building MCP servers, and three servers: Memory, Context7 for up-to-date library documentation, and a Playwright browser.
 
@@ -158,6 +170,8 @@ When a command prints more than 4,000 characters, Pip is given the start and the
 ## Models and images
 
 Click the model's name below the message box to choose another Venice model. The list shows which are private and which are anonymised, meaning another company receives what Pip sends. **Chat only** models cannot use Pip's tools, so they cannot see your project. Venice may refuse models your account has no access to. The choice is used by every session and by the command line, and is kept in `model.json` beside the sessions. On his webcam, the tag on Pip's collar shows a short name for it, such as OPUS 5.6.
+
+<img src="docs/models.png" width="500" alt="The model list, showing whether each model is private or anonymised, whether it sees images, its size and its price.">
 
 Paste, drop or add images to show them to Pip. They are shrunk, stored in `images` beside the sessions and sent to Venice again with each step, up to the number the model accepts.
 
