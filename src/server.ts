@@ -55,7 +55,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
   const describe = async (session: Session) => {
     const { tokens, canCompact } = contextOf(session);
     const [rules, allowed] = await Promise.all([loadInstructions(session.root, store.directory), store.allowedCommands(session.root)]);
-    return { ...session, busy: engine.isBusy(session.id), tokens, canCompact, instructions: rules.map(rule => rule.path), allowed };
+    return { ...session, busy: engine.isBusy(session.id), version: engine.version(session.id), helper: engine.helper(session.id), tokens, canCompact, instructions: rules.map(rule => rule.path), allowed };
   };
   const readImages = (images: unknown, model: Model) => {
     if (images === undefined) return [];
@@ -75,14 +75,16 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
       const localHost = /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host);
       if (!localHost || (origin && new URL(origin).host !== host)) return json(response, 403, { error: 'Cross-origin request rejected.' });
       if (request.method === 'POST' && !/^application\/json(?:\s*;|$)/.test(request.headers['content-type'] || '')) return json(response, 415, { error: 'JSON Content-Type required.' });
-      if (url.pathname === '/api/config') return json(response, 200, { model: await store.model(), settings: await store.settings(), home: homedir(), configured: Boolean(process.env.VENICE_API_KEY), root: defaultRoot, canChooseFolder: Boolean(options.chooseFolder) || process.platform === 'darwin', canSaveKey: Boolean(options.saveKey), ownComputer: engine.ownComputer });
+      if (url.pathname === '/api/config') return json(response, 200, { helper: await store.helperChoice(), model: await store.model(), settings: await store.settings(), home: homedir(), configured: Boolean(process.env.VENICE_API_KEY), root: defaultRoot, canChooseFolder: Boolean(options.chooseFolder) || process.platform === 'darwin', canSaveKey: Boolean(options.saveKey), ownComputer: engine.ownComputer });
       if (url.pathname === '/api/models' && request.method === 'GET') return json(response, 200, await (options.models || listModels)());
       if (url.pathname === '/api/model' && request.method === 'POST') {
-        const { id } = await body(request);
-        if (process.env.VENICE_MODEL) return json(response, 400, { error: 'VENICE_MODEL was set when Pip started, so the model can’t be changed here.' });
+        const { id, helper } = await body(request);
+        if (helper && ['same', 'off'].includes(id)) { await store.saveHelperChoice(id); return json(response, 200, { ok: true }); }
+        if (!helper && process.env.VENICE_MODEL) return json(response, 400, { error: 'VENICE_MODEL was set when Pip started, so the model can’t be changed here.' });
         const model = (await (options.models || listModels)()).find(model => model.id === id);
         if (!model) return json(response, 400, { error: 'Venice does not offer that model to Pip.' });
-        await store.saveModel(model); return json(response, 200, { ok: true });
+        if (helper && model.chatOnly) return json(response, 400, { error: `${model.name} can only chat, so it can’t help.` });
+        await (helper ? store.saveHelperChoice(model) : store.saveModel(model)); return json(response, 200, { ok: true });
       }
       const image = url.pathname.match(/^\/api\/images\/([0-9a-f]{64}\.jpg)$/);
       if (image && request.method === 'GET') {
@@ -167,6 +169,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         const id = match[1], action = match[2];
         if (action === 'live' && request.method === 'GET') return json(response, 200, engine.live(id));
         const session = await store.get(id);
+        if (session.parent && request.method === 'POST') return json(response, 400, { error: 'That is the helper’s own chat.' });
         if (!action && request.method === 'GET') {
           const after = url.searchParams.get('after');
           if (after === null) return json(response, 200, await describe(session));
@@ -213,7 +216,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
           await store.setAutoEdits(id, on); return json(response, 200, { ok: true });
         }
         if (action === 'delete' && request.method === 'POST') {
-          if (engine.isBusy(id)) return json(response, 409, { error: 'Pip is still working in this session. Stop him first.' });
+          if (engine.isBusy(id) || engine.helper(id)) return json(response, 409, { error: 'Pip is still working in this session. Stop him first.' });
           await engine.commands(id).stopAll(); await store.remove(id); return json(response, 200, { ok: true });
         }
         if (action === 'stop' && request.method === 'POST') { await engine.stop(id); return json(response, 200, { ok: true }); }

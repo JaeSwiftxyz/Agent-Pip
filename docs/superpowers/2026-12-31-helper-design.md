@@ -1,5 +1,7 @@
 # A helper for Pip
 
+**Built in 0.14.0.** The second cat is called Squeak. The hoodies became a collar in another colour, and no pose had to be redrawn: with two cats the picture has more pixels, so each looks smaller.
+
 Pip can hand a whole job to a second cat, as OpenCode's main agent does with its General helper. **Why:** what a job reads and prints stays in the helper's own chat and only a report comes back, so the main chat stays short, quick and cheap. In one real chat, command output was 59% of everything sent.
 
 ## What the user asked for

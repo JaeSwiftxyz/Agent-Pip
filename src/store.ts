@@ -5,7 +5,7 @@ import { realpath } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import type { McpServer } from './mcp.ts';
 import type { Cost, Model, Session, SessionEvent } from './types.ts';
-import { DEFAULT_MODEL } from './venice.ts';
+import { DEFAULT_MODEL, HELPER_MODEL } from './venice.ts';
 import { cleanSettings, DEFAULT_SETTINGS, type Settings } from './settings.ts';
 
 export const sameCommand = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b);
@@ -62,6 +62,19 @@ export class SessionStore {
   async saveModel(model: Model) {
     await mkdir(this.directory, { recursive: true, mode: 0o700 });
     await this.write(join(this.directory, 'model.json'), JSON.stringify(model, null, 2));
+  }
+  /** The helper's model: one of its own, 'same' as Pip's, or 'off' for no helper. */
+  async helperChoice(): Promise<Model | 'same' | 'off'> {
+    try { return JSON.parse(await readFile(join(this.directory, 'helper-model.json'), 'utf8')); }
+    catch (error) { if (error.code === 'ENOENT' || error instanceof SyntaxError) return HELPER_MODEL; throw error; }
+  }
+  async helperModel(): Promise<Model | null> {
+    const choice = await this.helperChoice();
+    return choice === 'off' ? null : choice === 'same' ? this.model() : choice;
+  }
+  async saveHelperChoice(choice: Model | 'same' | 'off') {
+    await mkdir(this.directory, { recursive: true, mode: 0o700 });
+    await this.write(join(this.directory, 'helper-model.json'), JSON.stringify(choice, null, 2));
   }
   private get allowedFile() { return join(this.directory, 'allowed-commands.json'); }
   private async allAllowed(): Promise<Record<string, string[][]>> {
@@ -136,10 +149,10 @@ export class SessionStore {
     await this.queues.get(id);
     return this.get(id);
   }
-  async create(root: string): Promise<Session> {
+  async create(root: string, helper?: { title: string; parent: string }): Promise<Session> {
     await mkdir(join(this.directory, 'sessions'), { recursive: true, mode: 0o700 });
     const now = new Date().toISOString();
-    const session: Session = { id: randomUUID(), title: 'New workshop', root: await realpath(resolve(root)), createdAt: now, updatedAt: now, messages: [], events: [] };
+    const session: Session = { id: randomUUID(), title: 'New workshop', root: await realpath(resolve(root)), createdAt: now, updatedAt: now, messages: [], events: [], ...helper };
     await this.save(session);
     return session;
   }
@@ -151,7 +164,9 @@ export class SessionStore {
       throw error;
     }
   }
-  async list(query = ''): Promise<Session[]> {
+  /** The user's own chats. Those of helpers stay out of sight. */
+  async list(query = ''): Promise<Session[]> { return (await this.all(query)).filter(session => !session.parent); }
+  private async all(query = ''): Promise<Session[]> {
     const entries = await readdir(join(this.directory, 'sessions'), { withFileTypes: true }).catch(error => {
       if (error.code === 'ENOENT') return []; throw error;
     });
@@ -175,7 +190,10 @@ export class SessionStore {
   rename(id: string, title: string) { return this.change(id, session => { session.title = title; }); }
   setAutoEdits(id: string, on: boolean) { return this.change(id, session => { session.autoEdits = on; }); }
   addCost(id: string, { usd, diem }: Cost) { return this.change(id, session => { session.cost = { usd: (session.cost?.usd || 0) + usd, diem: (session.cost?.diem || 0) + diem }; }); }
-  async remove(id: string) { await this.queues.get(id); await unlink(this.file(id)); }
+  async remove(id: string) {
+    for (const helper of (await this.all()).filter(session => session.parent === id)) await this.remove(helper.id);
+    await this.queues.get(id); await unlink(this.file(id));
+  }
   private async change(id: string, edit: (session: Session) => void) {
     const previous = this.queues.get(id) || Promise.resolve();
     const next = previous.then(async () => {

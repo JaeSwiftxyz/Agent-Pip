@@ -312,3 +312,15 @@ test('the page only uses relative links, so it also works under a folder of anot
     assert.deepEqual(text.match(/(?:["'`]|url\()\/[a-z][\w-]*[\/.][^"'`)\s]*/g) || [], [], file);
   }
 });
+
+test('the helper’s model can be chosen, and its chat can be read but not written to', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'agent-pip-server-')), store = new SessionStore(join(root, 'data')), app = await createServer({ store, port: 0, root });
+  const url = `http://127.0.0.1:${app.port}`, post = (path: string, body: object) => fetch(`${url}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  try {
+    assert.equal((await (await fetch(`${url}/api/config`)).json()).helper.id, 'deepseek-v4-1-flash-1214-unrestricted');
+    for (const id of ['same', 'off']) { assert.equal((await post('/api/model', { id, helper: true })).status, 200); assert.equal((await (await fetch(`${url}/api/config`)).json()).helper, id); }
+    const chat = await store.create(root), helper = await store.create(root, { title: 'Look around', parent: chat.id });
+    assert.deepEqual((await (await fetch(`${url}/api/sessions`)).json()).map((s: any) => s.id), [chat.id]);
+    assert.equal((await fetch(`${url}/api/sessions/${helper.id}`)).status, 200); assert.equal((await post(`/api/sessions/${helper.id}/prompt`, { text: 'Hi' })).status, 400);
+  } finally { await app.close(); }
+});

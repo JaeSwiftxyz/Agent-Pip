@@ -14,6 +14,8 @@ export type Message = {
   images?: string[];
   /** How Pip was asked to work, on messages the user typed. */
   mode?: Mode;
+  /** The helper's chat, on a report from the helper. */
+  from?: string;
 };
 
 export type Mode = 'plan' | 'build';
@@ -43,6 +45,8 @@ export type Session = {
   /** Edits are written without asking. */
   autoEdits?: boolean;
   cost?: Cost;
+  /** The chat this one helps with. Only a helper's chat has it. */
+  parent?: string;
 };
 
 export type AssistantMessage = { content: string; tool_calls?: ToolCall[] };

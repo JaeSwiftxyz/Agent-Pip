@@ -125,7 +125,19 @@ cells = [
     cell(load('asleep')), cell(load('wave-1')), cell(load('wave-2')), cell(load('cheering')),
     cell(load('sorry')),
 ]
-sheet = Image.new('RGBA', (WIDTH * 4, HEIGHT * -(-len(cells) // 4)))
+# The same wall from further back, for two cats. It goes in the free space beside the last cell.
+WIDE, AT = (368, 230), (WIDTH, HEIGHT * 4)
+step = room.shape[1] / WIDE[0]
+wide = np.zeros((WIDE[1], WIDE[0], 4), np.uint8)
+for y in range(WIDE[1]):
+    for x in range(WIDE[0]):
+        block = room[int((y + 0.2) * step):int((y + 0.8) * step) + 1, int((x + 0.2) * step):int((x + 0.8) * step) + 1].reshape(-1, 4)
+        solid = block[block[:, 3] > 0]
+        if len(solid) * 2 > len(block):
+            wide[y, x] = [*np.median(solid[:, :3], 0), 255]
+
+sheet = Image.new('RGBA', (WIDTH * 4, AT[1] + WIDE[1]))
+sheet.paste(Image.fromarray(wide), AT)
 for index, part in enumerate(cells):
     sheet.paste(Image.fromarray(part), (index % 4 * WIDTH, index // 4 * HEIGHT))
 data = np.asarray(sheet).copy()

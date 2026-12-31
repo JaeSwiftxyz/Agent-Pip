@@ -39,7 +39,7 @@
     <section class="conversation" aria-label="Agent conversation">
       <div class="conversation-head"><h2>Let’s make something</h2><div><span id="cost" title="What Venice has charged for this session, counted since version 0.9. A reply you stop part-way is not counted, because Venice only gives the price at the end." hidden></span><button id="auto-edits" type="button" role="switch" aria-checked="false" title="When on, Pip edits files in this session without asking. Commands still ask." hidden>Auto-accept edits</button><button id="commands" type="button" hidden></button><button id="changes" type="button" hidden></button><button id="allowed" type="button" hidden></button><button id="compact" type="button" hidden>Compact</button></div></div>
       <div class="messages" id="messages"></div>
-      <form class="composer" id="composer"><div id="working" hidden><i></i><i></i><i></i><span id="working-text"></span></div><div class="composer-box"><div id="file-list" role="listbox" aria-label="Files in this project" hidden></div><div id="attachments" hidden></div><textarea id="prompt" aria-label="Message Pip" aria-autocomplete="list" aria-controls="file-list" placeholder="Ask Pip to make something…"></textarea><div class="composer-bottom"><span class="composer-hint" id="composer-hint">Enter to send · @ to point at a file</span><div><button id="provider" type="button" title="Choose a model" disabled><span id="provider-status">Connecting…</span></button><button id="attach" type="button">Add image</button><button class="send" id="stop" type="button" hidden>Stop</button><button class="send" id="send" type="submit">Send ↗</button></div><input id="image-files" type="file" accept="image/*" multiple hidden></div></div><p class="footer-note" id="footer-note"></p></form>
+      <form class="composer" id="composer"><button id="helper" type="button" title="Read Squeak’s chat" hidden></button><div id="working" hidden><i></i><i></i><i></i><span id="working-text"></span></div><div class="composer-box"><div id="file-list" role="listbox" aria-label="Files in this project" hidden></div><div id="attachments" hidden></div><textarea id="prompt" aria-label="Message Pip" aria-autocomplete="list" aria-controls="file-list" placeholder="Ask Pip to make something…"></textarea><div class="composer-bottom"><span class="composer-hint" id="composer-hint">Enter to send · @ to point at a file</span><div><button id="provider" type="button" title="Choose a model" disabled><span id="provider-status">Connecting…</span></button><button id="attach" type="button">Add image</button><button class="send" id="stop" type="button" hidden>Stop</button><button class="send" id="send" type="submit">Send ↗</button></div><input id="image-files" type="file" accept="image/*" multiple hidden></div></div><p class="footer-note" id="footer-note"></p></form>
     </section>
   </div>
   </div>
@@ -61,11 +61,17 @@
 </dialog>
 <dialog id="model-dialog" aria-labelledby="model-title">
   <div class="dialog-head"><h2 id="model-title">Which model should Pip use?</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
+  <p id="helper-note" hidden>Squeak is Pip’s helper. Pip gives him jobs that need a lot of reading or many commands, and only his report comes back, so a cheap model saves the most. He asks before the same things as Pip.</p>
   <p><strong>Private</strong> models don’t keep what you send. <strong>Anonymised</strong> models belong to other companies: they aren’t told who you are, but they see what Pip sends and may keep it. Prices are for a million tokens, roughly 750,000 words. Your choice applies to every session from your next message.</p>
   <div class="field"><div><input id="model-search" type="search" aria-label="Search models" placeholder="Search, or type private…" autocomplete="off" spellcheck="false"></div></div>
   <p id="model-error" role="alert"></p>
   <div id="model-list"></div>
   <button class="send" id="change-key" type="button" hidden>Change Venice key…</button>
+</dialog>
+<dialog id="helper-dialog" aria-labelledby="helper-title">
+  <div class="dialog-head"><h2 id="helper-title"></h2><form method="dialog"><button class="rail-button">Close</button></form></div>
+  <p id="helper-about"></p>
+  <div id="helper-messages"></div>
 </dialog>
 <dialog id="key-dialog" aria-labelledby="key-title">
   <div class="dialog-head"><h2 id="key-title">Your Venice key</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
@@ -151,7 +157,7 @@
     <div class="setting-sub">Command rules <small>Matched against commands like <code>git push *</code> or <code>npm test *</code>. The last rule that matches wins, and they apply where Pip asks first.</small></div>
     <div id="perm-rules"></div>
     <form class="field" id="perm-form"><div class="perm-add"><input id="perm-pattern" required maxlength="300" autocomplete="off" spellcheck="false" placeholder="Command pattern, e.g. npm test *"><select id="perm-effect" aria-label="Effect"><option value="allow">Allow</option><option value="ask">Ask</option><option value="deny">Deny</option></select><button class="send" type="submit">Add</button></div></form>
-    <div class="settings-buttons"><button class="rail-button" type="button" id="settings-model">Choose model…</button><button class="rail-button" type="button" id="settings-key" hidden>Venice key…</button></div>
+    <div class="settings-buttons"><button class="rail-button" type="button" id="settings-model">Choose model…</button><button class="rail-button" type="button" id="settings-helper">Squeak’s model…</button><button class="rail-button" type="button" id="settings-key" hidden>Venice key…</button></div>
   </div>
   <div class="settings-group"><h3>Limits and context</h3>
     <label class="setting-row" for="set-maxSteps"><span>Step limit for one reply<small>0 means no limit, as in OpenCode. If set, his last step is a text wrap-up with no tools.</small></span><input type="number" id="set-maxSteps" min="0" max="10000" step="1"></label>

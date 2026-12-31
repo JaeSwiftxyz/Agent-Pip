@@ -37,7 +37,7 @@ const KEEP_SCREENSHOTS = 3;
 export async function withImages(messages: Message[], model: Model, readImage: (name: string) => Promise<Buffer>) {
   let room = model.images, screenshots = KEEP_SCREENSHOTS;
   const sent: any[] = [];
-  for (const { images, mode, ...message } of messages.toReversed()) {
+  for (const { images, mode, from, ...message } of messages.toReversed()) {
     if (!images) { sent.unshift(message); continue; }
     if (message.role === 'tool') {
       const data = room > 0 && screenshots > 0 ? await readImage(images[0]).catch(() => null) : null;

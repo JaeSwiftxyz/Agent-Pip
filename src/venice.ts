@@ -3,6 +3,8 @@ import type { AssistantMessage, Cost, Model, ToolCall } from './types.ts';
 export type VeniceEvent = { type: 'text' | 'reasoning'; text: string } | { type: 'tool'; name: string; arguments: string } | { type: 'cost' } & Cost;
 
 export const DEFAULT_MODEL: Model = { id: 'arlen-1', name: 'Arlen', images: 10, context: 1_000_000, private: true };
+/** What the helper uses until the user chooses. */
+export const HELPER_MODEL: Model = { id: 'deepseek-v4-1-flash-1214-unrestricted', name: 'DeepSeek V4.1 Flash 1214 Unrestricted', images: 10, context: 1_000_000, private: true };
 
 /** Every text model Venice is running, whatever this account may use: Venice says so itself when a model is refused. */
 export async function listModels(fetchImpl: typeof fetch = fetch): Promise<Model[]> {

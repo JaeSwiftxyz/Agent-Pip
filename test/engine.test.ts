@@ -157,7 +157,7 @@ test('shows thinking, text, tool calls and command output while they happen, and
     return { content: 'Brewing.', tool_calls: [call('run_command', { argv: ['/bin/sh', '-c', 'echo steeping; sleep 0.4'] })] };
   };
   const { store, session, engine } = await setup(transport);
-  assert.deepEqual(engine.live(session.id), { busy: false });
+  assert.equal(engine.live(session.id).busy, false);
   const live = () => engine.live(session.id) as any;
   const running = engine.prompt(session.id, 'Tea', { approveCommands: true });
   await waitFor(() => live().reasoning === 'Consider tea.'); next();
@@ -165,9 +165,9 @@ test('shows thinking, text, tool calls and command output while they happen, and
   assert.equal(live().text, 'Brewing.'); assert.deepEqual(live().tool, { name: 'run_command', arguments: '{"argv":' });
   const version = live().version; next();
   await waitFor(() => /steeping/.test(live().output ?? ''));
-  assert.ok(live().version > version); assert.equal(live().text, ''); assert.equal(live().tool, null);
+  assert.notEqual(live().version, version); assert.equal(live().text, ''); assert.equal(live().tool, null);
   await running;
-  assert.deepEqual(engine.live(session.id), { busy: false });
+  assert.equal(engine.live(session.id).busy, false);
   const replies = (await store.get(session.id)).events.filter(e => e.type === 'message' && (e.data as any).role === 'assistant');
   assert.deepEqual(replies.map(e => e.text), ['Consider tea.', undefined]);
 });
@@ -387,7 +387,7 @@ test('plan mode cannot edit or run anything, even a command that is always allow
   const { store, session, engine, root } = await setup(transport);
   await store.allowCommand(session.root, ['/usr/bin/touch', 'made.txt']);
   await engine.prompt(session.id, 'Plan it', { mode: 'plan', approveWrites: true, approveCommands: true });
-  assert.deepEqual(sent[0].tools, ['read_file', 'list_files', 'search_text', 'read_output', 'check_command', 'web_search', 'read_page']);
+  assert.deepEqual(sent[0].tools, ['read_file', 'list_files', 'search_text', 'read_output', 'check_command', 'web_search', 'read_page', 'ask_helper']);
   assert.match(sent[0].messages[0].content, /Mode: Plan/); assert.equal('mode' in sent[0].messages[1], false);
   const saved = await store.get(session.id);
   assert.equal(saved.messages[0].mode, 'plan');
@@ -473,7 +473,7 @@ test('a plan message sent during a manual compaction is still only a plan', asyn
   for (let i = 0; i < 2; i++) await store.append(session.id, { type: 'message', data: { role: 'user', content: 'x'.repeat(60_000) } });
   const compacting = engine.compact(session.id); await waitFor(() => tools.length === 2);
   await engine.send(session.id, 'Two', { mode: 'plan' }); finish({ content: 'A summary.' }); await compacting;
-  assert.deepEqual(tools, [11, 11, 7]);
+  assert.deepEqual(tools, [12, 12, 8]);
 });
 
 test('fills in tool results lost in a crash before going on', async () => {

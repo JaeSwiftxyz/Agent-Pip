@@ -56,6 +56,11 @@ export const screenTool = definition('use_screen', 'See and use your own screen.
 }, ['actions']));
 /** Only offered when the user has switched a skill on. */
 export const skillTool = definition('load_skill', 'Load one of the skills the user switched on: instructions for a particular kind of work. Without file it gives the instructions, the skill\'s folder and a list of its other files. With file it gives that one text file. To run a script that comes with a skill, use run_command with its full path.', schema({ name: { type: 'string' }, file: { type: 'string', description: 'A path from the list of the skill\'s files.' } }, ['name']));
+/** Not offered to the helper itself. */
+export const helperTool = definition('ask_helper', 'Give a whole job to Squeak, your helper: a second cat with a chat of its own, who works in the background while you carry on. Only the report comes back, so use this for work that would read or print a lot, such as exploring a big project, researching something or a long run of commands. Do small jobs yourself. Squeak cannot see this chat: put everything needed in task, and say what the report should contain. The report arrives by itself as a message. Do not wait or check for it: go on with something else, or end your reply.', schema({
+  title: { type: 'string', description: 'The job in a few words, for the user.' }, task: { type: 'string', description: 'Full instructions.' },
+  helper: { type: 'string', description: 'Only to follow up: the helper number from an earlier job, whose chat Squeak then remembers.' },
+}, ['title', 'task']));
 export const planTools = toolDefinitions.filter(tool => ['read_file', 'list_files', 'search_text', 'web_search', 'read_page', 'read_output', 'check_command'].includes(tool.function.name));
 
 const SHOWN = [1_500, 2_500];
@@ -115,7 +120,7 @@ export async function readText(path: string) {
 const address = (text: string) => { const url = new URL(text); url.hash = ''; return url.href; };
 /** Addresses the user typed or a web result contained. Any other could be made up to carry project text out of the computer. */
 export function knownAddresses(messages: Message[]) {
-  const text = messages.filter(message => message.role === 'user' || ['web_search', 'read_page'].includes(message.name || '')).map(message => message.content).join('\n');
+  const text = messages.filter(message => (message.role === 'user' && !message.from) || ['web_search', 'read_page'].includes(message.name || '')).map(message => message.content).join('\n');
   const links = (text.match(/https?:\/\/[^\s<>"'`()[\]{}\\|]+/g) || []).map(link => link.replace(/[.,;:!?*_]+$/, ''));
   return new Set(links.filter(link => URL.canParse(link)).map(address));
 }

@@ -104,10 +104,10 @@
   function callSummary(call) {
     try {
       const args = JSON.parse(call.function.arguments);
-      return call.function.name.startsWith('mcp__') ? JSON.stringify(args, null, 1).replace(/\n\s*/g, ' ') : Array.isArray(args.argv) ? `${commandText(args.argv)}${args.background ? ' (in the background)' : ''}` : args.actions || args.action ? (args.actions || [args]).map(actionText).join(', ') : args.id ? `Command ${args.id}` : [args.query, args.path, args.file, call.function.name === 'read_output' ? args.find || 'the rest of a long output' : args.name, args.url].filter(Boolean).join(' in ');
+      return call.function.name.startsWith('mcp__') ? JSON.stringify(args, null, 1).replace(/\n\s*/g, ' ') : Array.isArray(args.argv) ? `${commandText(args.argv)}${args.background ? ' (in the background)' : ''}` : args.actions || args.action ? (args.actions || [args]).map(actionText).join(', ') : args.id ? `Command ${args.id}` : [args.query, args.path, args.file, call.function.name === 'read_output' ? args.find || 'the rest of a long output' : args.name, args.url, args.title].filter(Boolean).join(' in ');
     } catch { return call.function.arguments; }
   }
-  const toolName = name => name.startsWith('mcp__') ? name.slice(5).replace('__', ': ') : name;
+  const toolName = name => name === 'ask_helper' ? 'ask Squeak' : name.startsWith('mcp__') ? name.slice(5).replace('__', ': ') : name;
   /** A line that opens to show the rest. Whatever you choose for it wins over the default until you close or reopen it. */
   function foldedView(id, title, defaultOpen, ...content) {
     const box = element('details', 'tool-call thinking'), key = `${current.id} ${id}`;
@@ -128,12 +128,24 @@
     article.append(meta, ...(message.text ? [element('p', '', message.text)] : []), ...(message.images?.length ? [imagesView(message.images)] : []));
     return article;
   }
+  /** What Squeak sent back, folded away because Pip tells the user what matters. */
+  function reportView(event) {
+    const article = element('article', 'message report'), meta = element('div', 'message-meta'), [head, ...rest] = event.data.content.split('\n\n');
+    meta.append(element('strong', '', 'Squeak'));
+    article.append(meta, foldedView(event.id, head.replace(/ \(helper [\w-]+\)/, '').replace(/[.:]$/, ''), false, ...(rest.length ? [markdownView(rest.join('\n\n'))] : []), readChat(event.data.from)));
+    return article;
+  }
+  function readChat(id) {
+    const button = element('button', 'rail-button read-chat', 'Read his chat'); button.type = 'button';
+    button.addEventListener('click', () => openHelper(id).catch(report)); return button;
+  }
   /** `calls` collects the box of each tool call, for its result to go in. */
-  function messageView(event, calls) {
+  function messageView(event, calls, names) {
     const message = event.data;
+    if (message.from) return reportView(event);
     const article = element('article', `message ${message.role}`);
     const meta = element('div', 'message-meta');
-    meta.append(element('strong', '', message.role === 'user' ? 'You' : message.role === 'tool' ? 'Workshop' : 'Pip'));
+    meta.append(element('strong', '', names[message.role] || 'Workshop'));
     if (message.mode === 'plan') meta.append(element('span', '', 'Plan'));
     if (message.role === 'tool') meta.append(element('span', '', toolName(message.name || 'Tool result')));
     article.append(meta, ...(event.text && settings.thinking !== 'hidden' ? [foldedView(event.id, 'Thinking', settings.thinking === 'expanded', element('pre', '', event.text))] : []));
@@ -145,6 +157,19 @@
       calls.set(call.id, tool); article.append(tool);
     });
     return article;
+  }
+  function chatViews(events, names = { user: 'You', assistant: 'Pip' }) {
+    const views = [], calls = new Map();
+    for (const e of events) {
+      if (e.type === 'compact') views.push(compactView(e));
+      if (e.type !== 'message' || !(e.data.content || e.data.tool_calls || e.data.images || e.text)) continue;
+      const call = e.data.role === 'tool' && calls.get(e.data.tool_call_id);
+      if (!call) { views.push(messageView(e, calls, names)); continue; }
+      call.append(element('pre', '', e.data.content));
+      const helper = e.data.name === 'ask_helper' && /^Squeak has started \(helper ([\w-]+)\)/.exec(e.data.content);
+      if (helper) call.append(readChat(helper[1]));
+    }
+    return views;
   }
   function compactView(event) {
     if (!event.text) return element('p', 'compacted', 'Pip couldn’t compact the conversation, so he is carrying on with all of it.');
@@ -161,7 +186,7 @@
   function approvalView(event) {
     const data = event.data;
     const box = element('div', 'tool-call approval');
-    box.append(element('div', 'tool-call-head', `Approve ${{ write: 'file edit', command: data.args.background ? 'command, to keep running in the background' : 'command', page: 'opening this web page', mcp: `using ${data.mcp?.tool} from ${data.mcp?.server}` }[data.kind]}?`));
+    box.append(element('div', 'tool-call-head', `${data.helper ? 'Squeak asks: approve' : 'Approve'} ${{ write: 'file edit', command: data.args.background ? 'command, to keep running in the background' : 'command', page: 'opening this web page', mcp: `using ${data.mcp?.tool} from ${data.mcp?.server}` }[data.kind]}?`));
     box.append(data.kind === 'write' ? diffView(data.diff) : element('pre', '', data.mcp ? JSON.stringify(data.args, null, 2) : data.args.url || commandText(data.args.argv)));
     const controls = element('div', 'approval-controls');
     for (const [label, answer] of [['Allow', { allow: true }], ...(data.kind === 'page' ? [] : [[data.mcp ? 'Always allow this tool' : data.kind === 'write' ? 'Allow all edits' : 'Always allow', { allow: true, always: true }]]), ['Deny', { allow: false }]]) {
@@ -233,16 +258,49 @@
     if (!settings.animations || !target) { if (revealFrame) cancelAnimationFrame(revealFrame); revealFrame = 0; revealed = target; paintText(target); }
     else if (!revealFrame) revealFrame = requestAnimationFrame(revealTick);
     liveView.hidden = !busy || !(live.text || live.tool || live.output || (live.reasoning && settings.thinking !== 'hidden'));
-    const arrived = sending && (current?.id !== sending.session || (sending.sent && !busy) || current.events.slice(sending.after).some(e => e.type === 'message' && e.data.role === 'user') || live.pending?.length > sending.pending);
+    const arrived = sending && (current?.id !== sending.session || (sending.sent && !busy) || current.events.slice(sending.after).some(e => e.type === 'message' && e.data.role === 'user' && !e.data.from) || live.pending?.length > sending.pending);
     if (arrived) sending = null;
     const pending = [...(live.pending || []), ...(sending ? [sending] : [])], waiting = pending.map(message => message.id || 'sending').join();
     if (pendingList.shown !== waiting) { pendingList.shown = waiting; pendingList.replaceChildren(...pending.map(pendingView)); }
     $('#working').hidden = !busy;
     if (busy) { const status = statusText(current); $('#working-text').textContent = status; $('#working').title = status; $('#working').classList.toggle('waiting', status === 'Waiting for your answer'); }
+    renderHelper();
     const sendKey = settings.sendOnEnter ? 'Enter' : `${isMac ? 'Cmd' : 'Ctrl'}+Enter`;
     $('#composer-hint').textContent = `${sendKey} to send · @ to point at a file${current?.instructions.length ? ' · following AGENTS.md' : ''}`; $('#composer-hint').title = (current?.instructions || []).join('\n');
     if (follow) list.scrollTop = list.scrollHeight;
   }
+  const doings = { tea: 'thinking', read: 'reading', web: 'looking things up', build: 'editing a file', run: 'running a command', test: 'running the tests', passed: 'the tests pass', failed: 'some tests failed' };
+  const helperText = helper => `${helper.question ? 'needs your answer' : doings[helper.doing] || 'working'} · ${helper.seconds}s`;
+  function renderHelper() {
+    const { helper } = live, line = $('#helper');
+    line.hidden = !helper; line.classList.toggle('waiting', Boolean(helper?.question));
+    if (helper) line.textContent = `Squeak · ${helper.title} · ${helperText(helper)}`;
+    window.pipRoom.setHelper(helper && { model: helper.model, doing: helper.doing, asking: Boolean(helper.question) });
+  }
+  let helperChat = null;
+  async function openHelper(id) {
+    helperChat = { id, shown: '' }; $('#helper-title').textContent = 'Squeak’s chat'; $('#helper-about').textContent = ''; $('#helper-messages').replaceChildren();
+    if (!$('#helper-dialog').open) $('#helper-dialog').showModal();
+    await refreshHelperChat();
+  }
+  async function refreshHelperChat() {
+    const chat = helperChat; if (!chat || chat.busy) return;
+    chat.busy = true;
+    try {
+      const session = await api(`api/sessions/${chat.id}`), working = live.helper?.id === chat.id;
+      if (helperChat !== chat) return;
+      chat.working = working;
+      $('#helper-title').textContent = `Squeak’s chat: ${session.title}`;
+      $('#helper-about').textContent = working ? `He is on this now: ${helperText(live.helper)}. Pip gave him the job, and gets his last message as the report.` : 'Pip gave him the job, and got his last message as the report.';
+      if (chat.shown === session.events.length) return;
+      const box = $('#helper-dialog'), follow = !chat.shown ? working : atEnd(box);
+      chat.shown = session.events.length; $('#helper-messages').replaceChildren(...chatViews(session.events, { user: 'Pip', assistant: 'Squeak' }));
+      if (follow) box.scrollTop = box.scrollHeight;
+    } finally { chat.busy = false; }
+  }
+  $('#helper').addEventListener('click', () => { if (live.helper) openHelper(live.helper.id).catch(report); });
+  $('#helper-dialog').addEventListener('close', () => { helperChat = null; });
+  setInterval(() => { if (helperChat?.working !== false) refreshHelperChat().catch(() => {}); }, 1000);
   function writes(session) {
     const undone = new Set(session.events.filter(e => e.type === 'undo').map(e => e.data.event));
     return Map.groupBy(session.events.filter(e => e.type === 'tool' && ['write_file', 'edit_file'].includes(e.data.tool) && !undone.has(e.id)), e => e.data.path ?? e.data.args.path);
@@ -256,10 +314,10 @@
   function renderSession(session) {
     const switched = session.id !== current?.id;
     if (switched) history.replaceState(null, '', `#${session.id}`);
-    current = session; busy = session.busy; if (switched || !busy) live = {};
+    current = session; busy = session.busy; if (switched || !busy) live = { helper: session.helper, version: session.version };
     if (switched || !busy) resetReveal();
     setMode(switched ? session.events.findLast(e => e.type === 'message' && e.data.mode)?.data.mode || settings.defaultMode : mode);
-    $('#stop').hidden = !busy;
+    $('#stop').hidden = !busy && !live.helper;
     renderLive();
     $('#auto-edits').hidden = config.ownComputer; $('#auto-edits').setAttribute('aria-checked', String(Boolean(session.autoEdits)));
     $('#build-note').textContent = config.ownComputer ? 'does it all, on his own computer' : session.autoEdits ? 'edits freely, asks before commands' : 'makes changes, with your approval';
@@ -268,21 +326,15 @@
     $('#allowed').hidden = !session.allowed.length; $('#allowed').textContent = `Always allowed (${session.allowed.length})`;
     const resolved = new Set(session.events.filter(e => e.type === 'approval').map(e => e.data?.id)), questions = busy ? session.events.filter(e => e.type === 'permission' && !resolved.has(e.data?.id)) : [];
     window.pipRoom.setAsking(questions.length > 0);
-    if (!switched && questions.length && !wasAsking) alertMe('Pip needs your approval', session.title);
+    if (live.helper?.question) questions.push({ data: { ...live.helper.question, helper: true } });
+    if (!switched && questions.length && !wasAsking) alertMe(`${questions[0].data.helper ? 'Squeak' : 'Pip'} needs your approval`, session.title);
     wasAsking = questions.length > 0;
     // Rebuilding when nothing changed would swallow clicks on the approval buttons.
-    const key = `${session.id} ${session.events.length} ${session.busy} ${settings.thinking} ${settings.toolCalls}`;
+    const key = `${session.id} ${session.events.length} ${session.busy} ${live.helper?.question?.id} ${settings.thinking} ${settings.toolCalls}`;
     if (switched) { commands = []; renderCommands(); refreshCommands(); }
     if (key === rendered) return;
     rendered = key;
-    const views = [], calls = new Map();
-    for (const e of session.events) {
-      if (e.type === 'compact') views.push(compactView(e));
-      if (e.type !== 'message' || !(e.data.content || e.data.tool_calls || e.data.images || e.text)) continue;
-      const call = e.data.role === 'tool' && calls.get(e.data.tool_call_id);
-      if (call) call.append(element('pre', '', e.data.content));
-      else views.push(messageView(e, calls));
-    }
+    const views = chatViews(session.events);
     views.push(...questions.map(approvalView));
     if (!busy && session.events.findLast(e => e.type === 'done')?.text === 'limit') views.push(continueView());
     else if (!busy && !['idle', undefined].includes(session.events.findLast(e => e.type === 'activity')?.text)) views.push(continueView('This reply was cut short, probably because Pip was closed.'));
@@ -311,13 +363,13 @@
       session.events = [...known, ...session.events];
       // Polls can finish out of order, or after another session was opened.
       if (current.id !== id || session.events.length < current.events.length) return;
-      const fresh = session.events.filter(event => event.id > lastEvent), wasBusy = busy;
+      const fresh = session.events.filter(event => event.id > lastEvent), wasWorking = busy || Boolean(live.helper);
       lastEvent = session.events.at(-1)?.id || 0;
       const activity = fresh.findLast(event => event.type === 'activity'), failure = fresh.findLast(event => event.type === 'error');
       if (activity) window.pipRoom.setAction(activity.text);
       if (failure) window.pipRoom.toast(failure.text);
       renderSession(session);
-      if (wasBusy && !busy) { alertMe('Pip has finished', session.title); await refreshSessions(); await refreshCommands(); }
+      if (wasWorking && !busy && !live.helper) { alertMe('Pip has finished', session.title); await refreshSessions(); await refreshCommands(); }
     } catch (error) { report(error); }
   }
   function renderAttached() {
@@ -674,24 +726,35 @@
     $('#footer-note').textContent = `${config.model.name} through Venice · your key is only ever sent to Venice.`;
   }
   function openKey() { $('#key-error').textContent = ''; $('#key-dialog').showModal(); }
-  let models = [];
+  let models = [], forHelper = false;
   function renderModels() {
     const words = $('#model-search').value.toLowerCase().split(/\s+/);
-    const found = models.filter(model => words.every(word => `${model.name} ${model.id} ${model.private ? 'private' : 'anonymised'}`.toLowerCase().includes(word)));
+    const offered = forHelper ? models.filter(model => !model.chatOnly) : models, inUse = forHelper ? config.helper.id || config.helper : config.model.id;
+    const found = offered.filter(model => words.every(word => `${model.name} ${model.id} ${model.private ? 'private' : 'anonymised'}`.toLowerCase().includes(word)));
     $('#model-list').replaceChildren(...found.map(model => {
-      const button = element('button', 'project-option'), chosen = model.id === config.model.id; button.type = 'button'; button.title = model.id;
+      const button = element('button', 'project-option'), chosen = model.id === inUse; button.type = 'button'; button.title = model.id;
       if (chosen) button.setAttribute('aria-current', 'true');
       const size = model.context >= 1e6 ? `${Math.round(model.context / 1e5) / 10}M` : `${Math.round(model.context / 1000)}k`;
       button.append(element('strong', '', chosen ? `${model.name} · in use` : model.name), element('span', '', [model.private ? model.enclave ? 'Private, secure hardware' : 'Private' : 'Anonymised', ...(model.chatOnly ? ['chat only'] : []), model.images ? 'sees images' : 'no images', `${size} context`, `$${model.price.map(price => Number(price.toFixed(2)) || price).join(' in, $')} out`, ...(model.retires ? [`ends ${new Date(model.retires).toLocaleDateString()}`] : [])].join(' · ')));
       button.addEventListener('click', async () => {
-        try { await api('api/model', { method: 'POST', body: JSON.stringify({ id: model.id }) }); await showProvider(); $('#model-dialog').close(); $('#prompt').focus(); if (model.chatOnly) window.pipRoom.toast(`${model.name} can only chat. It can’t read, edit or run anything.`); }
+        try { await api('api/model', { method: 'POST', body: JSON.stringify({ id: model.id, helper: forHelper }) }); await showProvider(); $('#model-dialog').close(); $('#prompt').focus(); if (model.chatOnly) window.pipRoom.toast(`${model.name} can only chat. It can’t read, edit or run anything.`); }
+        catch (error) { $('#model-error').textContent = error.message; }
+      });
+      return button;
+    }));
+    if (forHelper) $('#model-list').prepend(...[['same', 'Same as Pip', 'Whichever model Pip is using'], ['off', 'No helper', 'Pip does everything himself']].map(([id, name, about]) => {
+      const button = element('button', 'project-option'); button.type = 'button'; if (id === inUse) button.setAttribute('aria-current', 'true');
+      button.append(element('strong', '', id === inUse ? `${name} · in use` : name), element('span', '', about));
+      button.addEventListener('click', async () => {
+        try { await api('api/model', { method: 'POST', body: JSON.stringify({ id, helper: true }) }); await showProvider(); $('#model-dialog').close(); }
         catch (error) { $('#model-error').textContent = error.message; }
       });
       return button;
     }));
     if (!found.length && models.length) $('#model-list').append(element('span', 'rail-label', 'No models found.'));
   }
-  async function openModels() {
+  async function openModels(helper = false) {
+    forHelper = helper; $('#helper-note').hidden = !helper; $('#model-title').textContent = `Which model should ${helper ? 'Squeak' : 'Pip'} use?`;
     $('#model-error').textContent = ''; $('#model-search').value = ''; renderModels(); $('#model-dialog').showModal();
     try { models = await api('api/models'); renderModels(); $('#model-list [aria-current]')?.scrollIntoView({ block: 'center' }); }
     catch (error) { $('#model-error').textContent = error.message; }
@@ -723,13 +786,13 @@
     $('#pips-pc').addEventListener('click', () => { if (!config?.ownComputer) location.href = 'agent-pip:pc'; });
   }
   async function poll() {
-    if (!busy || polling) return;
+    if (!(busy || live.helper) || polling) return;
     polling = true;
     const id = current.id;
     try {
       const state = await api(`api/sessions/${id}/live`);
       if (current.id !== id) return;
-      const changed = !state.busy || state.version !== live.version;
+      const changed = state.busy !== busy || state.version !== live.version || state.helper?.id !== live.helper?.id || state.helper?.question?.id !== live.helper?.question?.id;
       live = state;
       if (changed) await loadEvents(); else renderLive();
     } catch (error) { report(error); }
@@ -1002,12 +1065,13 @@
   });
   $('#settings-reset').addEventListener('click', () => saveSettingsPatch(structuredClone(FACTORY_SETTINGS)).then(() => window.pipRoom.toast('Settings reset to defaults.')));
   $('#settings-model').addEventListener('click', () => { $('#settings-dialog').close(); openModels(); });
+  $('#settings-helper').addEventListener('click', () => { $('#settings-dialog').close(); openModels(true); });
   $('#settings-key').addEventListener('click', () => { $('#settings-dialog').close(); openKey(); });
 
   addEventListener('hashchange', () => openSession(location.hash.slice(1)));
   setInterval(poll, 150);
   setInterval(refreshStates, 1500);
-  setInterval(() => { if (current && (busy || commands.some(command => command.status === null))) refreshCommands(); }, 2000);
+  setInterval(() => { if (current && (busy || live.helper || commands.some(command => command.status === null))) refreshCommands(); }, 2000);
   (async () => {
     try {
       await showProvider();

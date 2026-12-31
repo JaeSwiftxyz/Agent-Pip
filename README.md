@@ -77,6 +77,14 @@ The more a chat holds, the longer the model takes to answer and the more each st
 
 That happens at 400,000 tokens, or sooner if the model holds less: when 15% of its room is left, or 16,000 tokens if that is more. **Settings** changes the percentage or turns it off, and **Compact** above the chat does it straight away. A summary can miss a detail, so start a new chat for a new job, and put lasting rules in `AGENTS.md` or **Personal instructions**.
 
+## Squeak, his helper
+
+Pip can hand a whole job to Squeak, a second cat with a chat of his own. Exploring a big project or running a long series of commands fills Squeak's chat instead of yours, and only his report comes back, which keeps your chat quicker and cheaper. Pip carries on meanwhile, and tells you the outcome when the report arrives.
+
+While Squeak works he sits beside Pip on the webcam, and a line above the message box says what he is doing; click it to read his chat, which stays out of the sidebar. He follows the same rules as Pip: in Plan he only reads, and on your computer his commands and edits ask you first. His edits are listed under **Changes**, his cost is added to the chat's, and **Stop** stops them both. He does one job at a time, cannot have helpers of his own, and leaves the screen and browser on Pip's PC to Pip.
+
+He uses DeepSeek V4.1 Flash 1214 Unrestricted, a cheap private model, unless you choose another under **Settings → Squeak's model**. There you can also give him the same model as Pip, or have no helper. The command line does not use him.
+
 ## Plan and Build
 
 In **Plan**, Pip can read, list and search, in the project and on the web, but cannot edit files or run commands. MCP tools are off there too, except any you set to work in Plan. In **Build** he can, with your approval. The buttons above the chat switch between them, and each session remembers which it used last.
@@ -169,7 +177,7 @@ Sessions are JSON in `~/Library/Application Support/agent-pip` on a Mac or `~/.l
 
 ## Art and tests
 
-Pip is a sprite sheet, `public/pip.png`: sleeping, walking, jumping, hammering, typing, reading, drinking tea, waving, cheering and looking sheepish. He waves when he needs your approval, and cheers or looks sheepish when a command that looks like a test run passes or fails. The room is light from 7am to 7pm until you press **Daylight** or **Evening**. `docs/art/make-sprites.py` builds it from two of the pictures in `docs/art/concepts` (needs Python with Pillow and numpy; running the app does not). The room is drawn in code. On your computer he sleeps on the rug until you give him something to do, then goes to his computer and is seen through its webcam until you next open the app. Beside his own desktop he is always seen that way: `public/webcam.png`, built by `docs/art/make-webcam.py` (which also needs scipy) and moved by `public/webcam.js`.
+Pip is a sprite sheet, `public/pip.png`: sleeping, walking, jumping, hammering, typing, reading, drinking tea, waving, cheering and looking sheepish. He waves when he needs your approval, and cheers or looks sheepish when a command that looks like a test run passes or fails. The room is light from 7am to 7pm until you press **Daylight** or **Evening**. `docs/art/make-sprites.py` builds it from two of the pictures in `docs/art/concepts` (needs Python with Pillow and numpy; running the app does not). The room is drawn in code. On your computer he sleeps on the rug until you give him something to do, then goes to his computer and is seen through its webcam until you next open the app. Beside his own desktop he is always seen that way: `public/webcam.png`, built by `docs/art/make-webcam.py` (which also needs scipy) and moved by `public/webcam.js`. Squeak is the same picture with its colours changed as it loads.
 
 ```sh
 npm test

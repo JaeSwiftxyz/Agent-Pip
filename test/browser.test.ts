@@ -38,11 +38,21 @@ test('the webcam view draws every pose from inside its picture, with nothing cut
 async function room(storage = new Map<string, string>()) {
   const nodes = new Map<string, any>(), anything: any = new Proxy(function () {}, { get: (_target, key) => key === Symbol.toPrimitive ? () => 0 : anything, set: () => true, apply: () => anything });
   const node = (name: string) => { if (!nodes.has(name)) nodes.set(name, { style: {}, setAttribute() {}, addEventListener() {}, parentElement: { classList: { toggle() {} } }, offsetWidth: 100, offsetLeft: 0, offsetTop: 0, width: 720, height: 300, getContext: () => anything }); return nodes.get(name); };
-  let next: any; const seen = { pose: '' }, timers: (() => void)[] = [], window: any = { pipWebcam: { draw: (_ctx: unknown, _t: number, state: any) => { seen.pose = state.pose; } } };
+  let next: any; const seen: any = { pose: '' }, timers: (() => void)[] = [], window: any = { pipWebcam: { WIDE: { width: 368, height: 230, pip: { x: -36, y: 70 } }, tagName: (name: string) => name.toUpperCase(), draw: (_ctx: unknown, _t: number, state: any) => { seen.pose = state.pose; seen.squeak = state.squeak; } } };
   const page = { querySelector: node, querySelectorAll: () => [] }, session = { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) };
   new Function('window', 'document', 'Image', 'requestAnimationFrame', 'setInterval', 'setTimeout', 'sessionStorage', await read('room.js'))(window, page, class {}, (draw: unknown) => { next = draw; }, () => 0, (then: () => void) => timers.push(then), session);
   return { window, node, seen, timers, storage, frame: (t: number) => next(t) };
 }
+
+test('Squeak joins Pip on the webcam while he helps, waking him if needed, and leaves afterwards', async () => {
+  const { window, node, frame, seen, timers } = await room(), helper = { model: 'DeepSeek', doing: 'run', asking: false };
+  window.pipRoom.setAction('idle'); window.pipRoom.setHelper(helper);
+  for (let t = 0; t < 20_000; t += 16) { frame(performance.now() + t); timers.splice(0).forEach(run => run()); }
+  assert.equal(node('#scene-name').textContent, 'Pip’s webcam'); assert.equal(node('#room').width, 368);
+  frame(performance.now() + 1000); assert.equal(seen.squeak.tag, 'DEEPSEEK'); assert.equal(seen.squeak.pose, 'work'); assert.equal(seen.squeak.rise, 1);
+  window.pipRoom.setHelper({ ...helper, asking: true }); frame(performance.now() + 1000); assert.equal(seen.squeak.pose, 'wave'); assert.equal(seen.squeak.rise, 1);
+  window.pipRoom.setHelper(null); frame(performance.now() + 200); assert.ok(seen.squeak.rise < 1); frame(performance.now() + 1000); assert.equal(seen.squeak, null); assert.equal(node('#room').width, 256);
+});
 
 test('Pip has somewhere to be for everything the engine says he is doing, in both views', async () => {
   const engine = await readFile(new URL('../src/engine.ts', import.meta.url), 'utf8');
