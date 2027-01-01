@@ -914,6 +914,9 @@
     event.preventDefault(); layout.share = event.key === 'Home' ? 0.5 : window.pipLayout.clamp(layout.share + (event.key === 'ArrowLeft' ? 0.02 : -0.02), 0.3, 0.7); saveLayout(); applyLayout();
   });
   addEventListener('resize', applyFocusWidth); window.pipRoom.onPicture = applyLayout;
+  // A chat at its newest message stays there when a phone's keyboard opens.
+  let chatHeight = 0;
+  new ResizeObserver(([{ target: list }]) => { if (list.scrollHeight - list.scrollTop - chatHeight < 40) list.scrollTop = list.scrollHeight; chatHeight = list.clientHeight; }).observe($('#messages'));
   let chosenView = 'both';
   function showView(view) { chosenView = view; localStorage.setItem('pip-view', view); applyView(); }
   /** Pip has the whole picture until there is something to show beside him. */

@@ -2,6 +2,11 @@
 
 Agent Pip is extremely early alpha. Releases are grouped by date, newest first. Downloads and full release notes are on [GitHub Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases).
 
+## Next release
+
+- A new Pip starts with the Memory and Context7 servers switched on. If you already use Pip, nothing is added.
+- On a phone, Pip, the chat and the message box all stay in view while the keyboard is open.
+
 ## 1 January 2027
 
 ### 0.17.1
