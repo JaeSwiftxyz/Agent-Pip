@@ -2,6 +2,14 @@
 
 Agent Pip is extremely early alpha. Releases are grouped by date, newest first. Downloads and full release notes are on [GitHub Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases).
 
+## Unreleased
+
+- Pip can make images and videos. He shows the price and asks first, and videos ask every time.
+- Added separate model lists for chat, images and videos, with each model’s own shapes, resolutions, qualities, lengths and prices.
+- Moved Skills, MCP, Hooks, Budget and Pip’s things out of the sidebar and into tabs in Settings, beside new Models and Chat tabs.
+- Added Venice, GitHub, Documents folder and Chrome DevTools servers to the marketplace.
+- Added Venice’s 28 skills, Last 30 days and Web API reverse engineering to the marketplace.
+
 ## 31 December 2026
 
 ### 0.15.1

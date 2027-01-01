@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createServer as createHttpServer, type Server } from 'node:http';
+import { createReadStream } from 'node:fs';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, extname, isAbsolute, join, resolve } from 'node:path';
@@ -9,19 +10,20 @@ import { contextOf } from './context.ts';
 import { AgentEngine, projectOf } from './engine.ts';
 import { itemName, marketplace } from './marketplace.ts';
 import { isLow, jarFill } from './jar.ts';
+import { fitChoice, listMedia, priceOf, type MediaChoice, type MediaKind } from './media.ts';
 import { isServerJson, readKeys, readServers } from './mcp.ts';
 import { loadInstructions } from './instructions.ts';
 import { findSkills, skillText } from './skills.ts';
 import { SessionStore } from './store.ts';
 import { changeThing, keepThing } from './things.ts';
-import { findFiles } from './tools.ts';
+import { contained, findFiles } from './tools.ts';
 import type { Model, Session } from './types.ts';
 import { listModels, readCredit } from './venice.ts';
 import { lookForUpdate, type Update } from './updates.ts';
 import packageJson from '../package.json' with { type: 'json' };
 
 const publicDirectory = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
-const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.svg': 'image/svg+xml' };
 const json = (response: any, status: number, value: unknown) => {
   response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   response.end(JSON.stringify(value));
@@ -88,6 +90,8 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
       return data;
     });
   };
+  /** What the page shows for images or videos. Without a price when Venice does not give one just now. */
+  const mediaNow = async (kind: MediaKind, choice: MediaChoice) => ({ choice, price: await priceOf(kind, choice.model, choice, engine.fetcher).catch(() => null) });
   const server: Server = createHttpServer(async (request, response) => {
     try {
       const url = new URL(request.url || '/', `http://${request.headers.host || '127.0.0.1'}`);
@@ -95,7 +99,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
       const localHost = /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host);
       if (!localHost || (origin && new URL(origin).host !== host)) return json(response, 403, { error: 'Cross-origin request rejected.' });
       if (request.method === 'POST' && !/^application\/json(?:\s*;|$)/.test(request.headers['content-type'] || '')) return json(response, 415, { error: 'JSON Content-Type required.' });
-      if (url.pathname === '/api/config') return json(response, 200, { helper: await store.helperChoice(), model: await store.model(), settings: await store.settings(), home: homedir(), configured: Boolean(process.env.VENICE_API_KEY), root: defaultRoot, canChooseFolder: Boolean(options.chooseFolder) || process.platform === 'darwin', canSaveKey: Boolean(options.saveKey), ownComputer: engine.ownComputer });
+      if (url.pathname === '/api/config') return json(response, 200, { helper: await store.helperChoice(), image: await store.media('image'), video: await store.media('video'), model: await store.model(), settings: await store.settings(), home: homedir(), configured: Boolean(process.env.VENICE_API_KEY), root: defaultRoot, canChooseFolder: Boolean(options.chooseFolder) || process.platform === 'darwin', canSaveKey: Boolean(options.saveKey), ownComputer: engine.ownComputer });
       if (url.pathname === '/api/models' && request.method === 'GET') return json(response, 200, await (options.models || listModels)());
       if (url.pathname === '/api/model' && request.method === 'POST') {
         const { id, helper } = await body(request);
@@ -105,6 +109,13 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         if (!model) return json(response, 400, { error: 'Venice does not offer that model to Pip.' });
         if (helper && model.chatOnly) return json(response, 400, { error: `${model.name} can only chat, so it can’t help.` });
         await (helper ? store.saveHelperChoice(model) : store.saveModel(model)); return json(response, 200, { ok: true });
+      }
+      const media = url.pathname.match(/^\/api\/media\/(image|video)(\/models)?$/), kind = media?.[1] as MediaKind;
+      if (media && request.method === 'GET') return json(response, 200, media[2] ? await listMedia(kind, engine.fetcher) : await mediaNow(kind, await store.media(kind)));
+      if (media && !media[2] && request.method === 'POST') {
+        const { id, ...wanted } = await body(request), model = id === undefined ? null : (await listMedia(kind, engine.fetcher)).find(model => model.id === id);
+        if (model === undefined) return json(response, 400, { error: `Venice does not offer that ${kind} model to Pip.` });
+        return json(response, 200, await mediaNow(kind, await store.changeMedia(kind, choice => fitChoice(model || choice.model, wanted, choice))));
       }
       const image = url.pathname.match(/^\/api\/images\/([0-9a-f]{64}\.jpg)$/);
       if (image && request.method === 'GET') {
@@ -203,7 +214,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         return json(response, 201, await describe(await store.get(created.id)));
       }
       if (url.pathname === '/api/choose-folder' && request.method === 'POST') return json(response, 200, { root: await (options.chooseFolder || chooseFolderOnMac)((await body(request)).for === 'skill' ? 'Choose a skill for Pip' : 'Choose a project for Pip') });
-      const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|compact|undo|disallow|withdraw|rename|auto-edits|commands|files|end-command|delete|stop|events|live))?$/);
+      const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|compact|undo|disallow|withdraw|rename|auto-edits|commands|files|end-command|delete|stop|events|live|made))?$/);
       if (match) {
         const id = match[1], action = match[2];
         if (action === 'live' && request.method === 'GET') return json(response, 200, engine.live(id));
@@ -215,6 +226,16 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
           if (!/^\d+$/.test(after)) return json(response, 400, { error: 'After must be a number of events.' });
           // Long chats run to many megabytes, so the page asks only for what it has not seen.
           return json(response, 200, { ...await describe(session), messages: undefined, events: session.events.slice(Number(after)) });
+        }
+        if (action === 'made' && request.method === 'GET') {
+          // Only files a tool in this chat says it made, and only as what they are.
+          const made = (session.events.find(event => event.id === Number(url.searchParams.get('event')) && event.type === 'tool')?.data as any)?.made?.[Number(url.searchParams.get('item'))], type = typeof made === 'string' && types[extname(made)];
+          if (!type || !/^(image|video)\//.test(type) || extname(made) === '.svg') return json(response, 404, { error: 'Not found.' });
+          const { path } = await contained(session.root, made), { size } = await stat(path), part = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range || '');
+          const start = part ? Number(part[1]) : 0, end = part?.[2] ? Math.min(Number(part[2]), size - 1) : size - 1;
+          if (part && start > end) { response.writeHead(416, { 'content-range': `bytes */${size}` }); response.end(); return; }
+          response.writeHead(part ? 206 : 200, { 'content-type': type, 'content-length': end - start + 1, 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff', 'cache-control': 'no-cache', ...(part ? { 'content-range': `bytes ${start}-${end}/${size}` } : {}) });
+          createReadStream(path, { start, end: Math.max(end, 0) }).on('error', () => response.destroy()).pipe(response); return;
         }
         if (action === 'prompt' && request.method === 'POST') {
           const data = await body(request, 30_000_000);

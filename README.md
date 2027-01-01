@@ -89,7 +89,7 @@ Pip can hand a whole job to Squeak, a second cat with a chat of his own. Explori
 
 While Squeak works he sits beside Pip on the webcam, and a line above the message box says what he is doing; click it to read his chat, which stays out of the sidebar. He follows the same rules as Pip: in Plan he only reads, and on your computer his commands and edits ask you first. His edits are listed under **Changes**, his cost is added to the chat's, and **Stop** stops them both. He does one job at a time, cannot have helpers of his own, and leaves the screen and browser on Pip's PC to Pip.
 
-He uses DeepSeek V4.1 Flash 1214 Unrestricted, a cheap private model, unless you choose another under **Settings → Squeak's model**. There you can also give him the same model as Pip, or have no helper. The command line does not use him.
+He uses DeepSeek V4.1 Flash 1214 Unrestricted, a cheap private model, unless you choose another under **Settings → Models**. There you can also give him the same model as Pip, or have no helper. The command line does not use him.
 
 ## The budget jar
 
@@ -97,7 +97,7 @@ The jar beside Pip on the webcam shows what there is to spend. Without a budget 
 
 <img src="docs/budget-jar.gif" width="760" alt="Pip pauses because his budget is nearly used up. He holds a jar labelled Budget up to the camera, moves it back and points inside with his paw. The user adds money, coins fill the jar and Pip carries on.">
 
-To give him a limit, click the jar or **Budget** in the sidebar and type an amount in US dollars. Everything Pip and Squeak spend, in every chat, comes out of it. A small budget is a few coins at the bottom, and $50 or more fills the jar. With a tenth left, he finishes the step he is on, stops, and shows you the jar. **Add and continue** tops it up; **Carry on anyway** lets him go until it is empty. It lasts until you top it up, and does not refill by itself.
+To give him a limit, click the jar or open **Settings → Budget** and type an amount in US dollars. Everything Pip and Squeak spend, in every chat, comes out of it. A small budget is a few coins at the bottom, and $50 or more fills the jar. With a tenth left, he finishes the step he is on, stops, and shows you the jar. **Add and continue** tops it up; **Carry on anyway** lets him go until it is empty. It lasts until you top it up, and does not refill by itself.
 
 Venice gives the price after each step, so he can go slightly over, and a reply you stop part-way is not counted. For a limit that cannot be passed, set one on the key in your Venice settings. The command line uses the same budget and stops with an error. Your computer and Pip's PC each have their own.
 
@@ -107,7 +107,7 @@ When a project is finished, or a clear part of it, Pip makes something for his r
 
 <img src="docs/pips-things.gif" width="760" alt="Pip is asked to make something for a bakery website. He holds up a small pixel-art loaf, the user keeps it, and it appears on his bookshelf.">
 
-There are six places: the curtain rail, the fairy lights, the wall, two shelves and beside the lamp. A new thing takes an empty one. When the room is full, it replaces the thing whose project you left alone longest, and that one goes in his box. Click anything in the room, or **Pip's things** in the sidebar, to move it, pin it so it is never replaced, or throw it away. Everything you kept and took down is in the box.
+There are six places: the curtain rail, the fairy lights, the wall, two shelves and beside the lamp. A new thing takes an empty one. When the room is full, it replaces the thing whose project you left alone longest, and that one goes in his box. Click anything in the room, or open **Settings → Pip's things**, to move it, pin it so it is never replaced, or throw it away. Everything you kept and took down is in the box.
 
 He makes one thing for each project and at most one a day, after Build replies that changed files or ran commands. Your model is sent the chat's title, your last few requests, his last reply and the names of files he changed, and it draws the picture. With Arlen that cost between 0.3 and 8.4 cents when tried. Switch it off, or ask for one now, under **Pip's things**. Eight well-known logos are drawn already: Solana, Bitcoin, Ethereum, JavaScript, TypeScript, Python, React and Docker. They belong to their owners.
 
@@ -119,7 +119,7 @@ In **Plan**, Pip can read, list and search, in the project and on the web, but c
 
 ## Skills
 
-A skill is a folder with a `SKILL.md`: instructions for one kind of work, in the format OpenCode and Claude Code use. **Skills** in the sidebar lists the ones on the computer Pip is using. They all start switched off. Pip sees the name and description of each one you switch on, and loads the rest when a job calls for it. **Use now** starts your message with a request for one.
+A skill is a folder with a `SKILL.md`: instructions for one kind of work, in the format OpenCode and Claude Code use. **Settings → Skills** lists the ones on the computer Pip is using. They all start switched off. Pip sees the name and description of each one you switch on, and loads the rest when a job calls for it. **Use now** starts your message with a request for one.
 
 <img src="docs/skills.png" width="560" alt="The Skills list, with one skill from the project and two personal ones. Two are switched on.">
 
@@ -134,7 +134,7 @@ Skills written for tools Pip doesn't have may only partly work.
 
 ## Hooks
 
-A hook is a command of yours that runs by itself: when a session starts, before or after a tool, or before a long conversation is compacted. **Hooks** in the sidebar lists them. It runs in the project's folder through the shell, for up to a minute, without your Venice key. Pip sees what it prints. If one that runs *before* a tool fails, the tool doesn't run.
+A hook is a command of yours that runs by itself: when a session starts, before or after a tool, or before a long conversation is compacted. **Settings → Hooks** lists them. It runs in the project's folder through the shell, for up to a minute, without your Venice key. Pip sees what it prints. If one that runs *before* a tool fails, the tool doesn't run.
 
 <img src="docs/hooks.png" width="560" alt="The Hooks list, with one that tidies files after edits and one that keeps Pip out of .env files.">
 
@@ -150,7 +150,7 @@ case "$PIP_FILE" in *.env) echo "Hands off"; exit 1;; esac   # before edits
 
 ## MCP servers
 
-An MCP server is a program that gives Pip extra tools, such as a database or an issue tracker. **MCP** in the sidebar lists yours. Add one by its command, or by pasting the JSON block its instructions give for other apps. It runs on the computer Pip is using, starts when he needs it and stops when you quit.
+An MCP server is a program that gives Pip extra tools, such as a database or an issue tracker. **Settings → MCP** lists yours. Add one by its command, or by pasting the JSON block its instructions give for other apps. It runs on the computer Pip is using, starts when he needs it and stops when you quit.
 
 <img src="docs/mcp.png" width="560" alt="The MCP servers list, with a running recipes server and a choice of Ask, Allow, Allow Plan too or Off for each of its tools.">
 
@@ -167,9 +167,11 @@ Servers on other computers, and MCP resources and prompts, are not supported yet
 
 <img src="docs/marketplace.png" width="560" alt="The Marketplace, listing skills such as Frontend design and Systematic debugging, each with its maker and an Add button.">
 
-It started with skills for web design, debugging, testing, checking work, PDFs, Word documents, spreadsheets and building MCP servers, and three servers: Memory, Context7 for up-to-date library documentation, and a Playwright browser.
+The servers are Venice, Memory, Context7 for up-to-date library documentation, a Playwright browser, GitHub, your Documents folder and Chrome DevTools. The skills cover web design, debugging, testing, PDFs, Word documents, spreadsheets, building MCP servers, researching the last 30 days and working out a website's API, along with all 28 of [Venice's own](https://github.com/veniceai/skills). Skills you add wait under **Settings → Skills**, switched off.
 
-**Memory** lets Pip remember things between chats, in `agent-pip-memory.jsonl` in your home folder. He may not save something unless you ask, so say "add to memory". To let him use it in Plan as well, open **MCP** and set **All tools** to the choice ending in **Plan too**. Your computer and Pip's PC each have their own memory.
+Pip makes images and videos [by himself](#making-images-and-videos), so you only need the **Venice** server for more, such as music and speech. It charges your key directly: the budget jar doesn't count it, and its tools don't show a price first.
+
+**Memory** lets Pip remember things between chats, in `agent-pip-memory.jsonl` in your home folder. He may not save something unless you ask, so say "add to memory". To let him use it in Plan as well, open **Settings → MCP** and set **All tools** to the choice ending in **Plan too**. Your computer and Pip's PC each have their own memory.
 
 Being listed isn't a guarantee. Read a skill or a server's command before you add it. A server's own package is held to one version, but the packages it depends on may not be. Most servers need [Node.js](https://nodejs.org) on the computer Pip is using.
 
@@ -196,6 +198,16 @@ Click the model's name below the message box to choose another Venice model. The
 <img src="docs/models.png" width="500" alt="The model list, showing whether each model is private or anonymised, whether it sees images, its size and its price.">
 
 Paste, drop or add images to show them to Pip. They are shrunk, stored in `images` beside the sessions and sent to Venice again with each step, up to the number the model accepts.
+
+## Making images and videos
+
+Ask for an image or a video in **Build**. Pip shows what he will make, with which model and for about how much, and waits for your answer. What he makes appears in the chat and is saved in the project, in `images` or `videos` unless you say where. He never overwrites a file.
+
+To choose how, click the model's name below the message box, then **Images** or **Videos**. Each has its own list, kept apart from the chat models, with the choices that model offers: one to four images at a time, shape, resolution and quality, or a video's length and sound. The price for your choices is beside them. You can also just ask for something else, such as "four of them, in 16:9".
+
+You can let him make images without asking. Videos ask every time, even on Pip's PC, because one can cost dollars. Both count towards the budget jar, and he won't start one that costs more than is left. A video takes minutes. If you stop waiting, it is already paid for, so ask him to fetch it within a day rather than make it again.
+
+Pip can't see what he made. Plan, Squeak and the command line can't make images or videos, and neither can **Chat only** models.
 
 ## Rules and trusted commands
 

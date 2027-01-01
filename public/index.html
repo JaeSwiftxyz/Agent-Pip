@@ -14,7 +14,7 @@
     </nav>
     <div class="rail-label">Recent workshops</div>
     <div class="session-list"></div>
-    <div class="rail-footer"><button class="rail-button" type="button" id="budget"><svg viewBox="0 0 16 16"><path d="M5 2h6M5.5 2v2C4 4.5 3.5 5.5 3.5 7v5.5A1.5 1.5 0 0 0 5 14h6a1.5 1.5 0 0 0 1.5-1.5V7c0-1.5-.5-2.5-2-3V2M3.5 9.5h9"/></svg><span class="rail-text">Budget</span></button><button class="rail-button" type="button" id="things"><svg viewBox="0 0 16 16"><path d="M2 5.5h12V14H2zM1.5 2.5h13v3h-13zM6 8h4"/></svg><span class="rail-text">Pip’s things</span></button><button class="rail-button" type="button" id="marketplace"><svg viewBox="0 0 16 16"><path d="M2.5 7v7h11V7M1.5 6 3 2h10l1.5 4a2.2 2.2 0 0 1-4.3 0 2.2 2.2 0 0 1-4.4 0 2.2 2.2 0 0 1-4.3 0zM6.5 14v-4h3v4"/></svg><span class="rail-text">Marketplace</span></button><button class="rail-button" type="button" id="skills"><svg viewBox="0 0 16 16"><path d="M8 4C6.5 2.8 4.5 2.5 2 2.5v10c2.5 0 4.5.3 6 1.5 1.5-1.2 3.5-1.5 6-1.5v-10c-2.5 0-4.5.3-6 1.5zm0 0v10"/></svg><span class="rail-text">Skills</span></button><button class="rail-button" type="button" id="hooks"><svg viewBox="0 0 16 16"><path d="M11 2v8a3.5 3.5 0 0 1-7 0V8.5m0 0L2 10.5m2-2 2 2"/><circle cx="11" cy="2.5" r="1"/></svg><span class="rail-text">Hooks</span></button><button class="rail-button" type="button" id="mcp"><svg viewBox="0 0 16 16"><path d="M5.5 2v3.5m5-3.5v3.5M3.5 5.5h9V8a4.5 4.5 0 0 1-9 0zM8 12.5V15"/></svg><span class="rail-text">MCP</span></button><button class="rail-button" type="button" id="settings"><svg viewBox="0 0 16 16"><path d="M2 4h6M11 4h3M2 8h2M7 8h7M2 12h8M13 12h1"/><circle cx="9.5" cy="4" r="1.5"/><circle cx="5.5" cy="8" r="1.5"/><circle cx="11.5" cy="12" r="1.5"/></svg><span class="rail-text">Settings</span></button></div>
+    <div class="rail-footer"><button class="rail-button" type="button" id="marketplace"><svg viewBox="0 0 16 16"><path d="M2.5 7v7h11V7M1.5 6 3 2h10l1.5 4a2.2 2.2 0 0 1-4.3 0 2.2 2.2 0 0 1-4.4 0 2.2 2.2 0 0 1-4.3 0zM6.5 14v-4h3v4"/></svg><span class="rail-text">Marketplace</span></button><button class="rail-button" type="button" id="settings"><svg viewBox="0 0 16 16"><path d="M2 4h6M11 4h3M2 8h2M7 8h7M2 12h8M13 12h1"/><circle cx="9.5" cy="4" r="1.5"/><circle cx="5.5" cy="8" r="1.5"/><circle cx="11.5" cy="12" r="1.5"/></svg><span class="rail-text">Settings</span></button></div>
   </aside>
   <div class="workspace" data-view="pip">
     <section class="left" aria-label="Your companion's workshop">
@@ -59,25 +59,90 @@
   <p id="session-error" role="alert"></p>
   <button class="send" id="delete-session" type="button">Delete session…</button>
 </dialog>
-<dialog id="model-dialog" aria-labelledby="model-title">
-  <div class="dialog-head"><h2 id="model-title">Which model should Pip use?</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
-  <p id="helper-note" hidden>Squeak is Pip’s helper. Pip gives him jobs that need a lot of reading or many commands, and only his report comes back, so a cheap model saves the most. He asks before the same things as Pip.</p>
-  <p><strong>Private</strong> models don’t keep what you send. <strong>Anonymised</strong> models belong to other companies: they aren’t told who you are, but they see what Pip sends and may keep it. Prices are for a million tokens, roughly 750,000 words. Your choice applies to every session from your next message.</p>
-  <div class="field"><div><input id="model-search" type="search" aria-label="Search models" placeholder="Search, or type private…" autocomplete="off" spellcheck="false"></div></div>
-  <p id="model-error" role="alert"></p>
-  <div id="model-list"></div>
-  <button class="send" id="change-key" type="button" hidden>Change Venice key…</button>
-</dialog>
-<dialog id="budget-dialog" aria-labelledby="budget-title">
-  <div class="dialog-head"><h2 id="budget-title">Pip’s budget jar</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
+<dialog id="settings-dialog" aria-labelledby="settings-title">
+  <div class="settings-top"><div class="dialog-head"><h2 id="settings-title">Settings</h2><span id="settings-status" role="status"></span><form method="dialog"><button class="rail-button">Close</button></form></div>
+  <div class="tabs" role="tablist" aria-label="Settings"><button type="button" role="tab" id="pip-tab" data-tab="pip" aria-controls="pip-panel" aria-selected="true">Pip</button><button type="button" role="tab" id="models-tab" data-tab="models" aria-controls="models-panel" aria-selected="false" tabindex="-1">Models</button><button type="button" role="tab" id="chat-tab" data-tab="chat" aria-controls="chat-panel" aria-selected="false" tabindex="-1">Chat</button><button type="button" role="tab" id="skills-tab" data-tab="skills" aria-controls="skills-panel" aria-selected="false" tabindex="-1">Skills</button><button type="button" role="tab" id="mcp-tab" data-tab="mcp" aria-controls="mcp-panel" aria-selected="false" tabindex="-1">MCP</button><button type="button" role="tab" id="hooks-tab" data-tab="hooks" aria-controls="hooks-panel" aria-selected="false" tabindex="-1">Hooks</button><button type="button" role="tab" id="budget-tab" data-tab="budget" aria-controls="budget-panel" aria-selected="false" tabindex="-1">Budget</button><button type="button" role="tab" id="things-tab" data-tab="things" aria-controls="things-panel" aria-selected="false" tabindex="-1">Pip’s things</button></div></div>
+  <p id="settings-error" role="alert"></p>
+  <section id="pip-panel" role="tabpanel" aria-labelledby="pip-tab">
+  <p>Saved automatically for every chat on this computer. On Pip’s PC, they live on his computer.</p>
+  <div class="settings-group"><h3>How Pip works</h3>
+    <label class="setting-row" for="set-defaultMode"><span>New chats start in</span><select id="set-defaultMode"><option value="build">Build</option><option value="plan">Plan</option></select></label>
+    <label class="setting-row" for="set-autoEdits" id="auto-edits-setting"><span>Auto-accept edits in new sessions<small>On Pip’s PC he never asks, whatever this says.</small></span><input type="checkbox" id="set-autoEdits"></label>
+    <div class="field"><label for="set-instructions">Personal instructions<small>Sent with every reply, on top of any AGENTS.md files.</small></label><div><textarea id="set-instructions" rows="4" maxlength="50000" placeholder="For example: use TypeScript, keep replies short, never push to GitHub…"></textarea></div></div>
+    <div class="setting-sub">Command rules <small>Matched against commands like <code>git push *</code> or <code>npm test *</code>. The last rule that matches wins, and they apply where Pip asks first.</small></div>
+    <div id="perm-rules"></div>
+    <form class="field" id="perm-form"><div class="perm-add"><input id="perm-pattern" required maxlength="300" autocomplete="off" spellcheck="false" placeholder="Command pattern, e.g. npm test *"><select id="perm-effect" aria-label="Effect"><option value="allow">Allow</option><option value="ask">Ask</option><option value="deny">Deny</option></select><button class="send" type="submit">Add</button></div></form>
+  </div>
+  <div class="settings-group"><h3>Limits and context</h3>
+    <label class="setting-row" for="set-maxSteps"><span>Step limit for one reply<small>0 means no limit, as in OpenCode. If set, his last step is a text wrap-up with no tools.</small></span><input type="number" id="set-maxSteps" min="0" max="10000" step="1"></label>
+    <label class="setting-row" for="set-compactionAuto"><span>Compact long conversations automatically</span><input type="checkbox" id="set-compactionAuto"></label>
+    <label class="setting-row" for="set-compactionBuffer"><span>Context room to keep free (%)<small>Compacting starts when this share of the model’s context window is left, or at 400k tokens if that comes first, because longer chats get slow. The default is 15%, keeping at least 16k tokens free.</small></span><input type="number" id="set-compactionBuffer" min="1" max="60" step="1"></label>
+  </div>
+  <div class="settings-buttons"><button class="rail-button" type="button" id="settings-reset">Reset Pip and Chat to defaults</button></div>
+  </section>
+  <section id="models-panel" role="tabpanel" aria-labelledby="models-tab" hidden>
+  <p>Each job has a model of its own. You can also click the model’s name below the message box.</p>
+  <div id="model-rows"></div>
+  <div class="settings-buttons"><button class="rail-button" type="button" id="settings-key" hidden>Change Venice key…</button></div>
+  </section>
+  <section id="chat-panel" role="tabpanel" aria-labelledby="chat-tab" hidden>
+  <p>Saved automatically for every chat on this computer. On Pip’s PC, they live on his computer.</p>
+  <div class="settings-group"><h3>Chat and workshop</h3>
+    <label class="setting-row" for="set-animations"><span>Animations and smooth text<small>Pip’s workshop, and replies easing in as they arrive.</small></span><input type="checkbox" id="set-animations"></label>
+    <label class="setting-row" for="set-fontSize"><span>Chat text size</span><select id="set-fontSize"><option value="small">Small</option><option value="normal">Normal</option><option value="large">Large</option></select></label>
+    <label class="setting-row" for="set-thinking"><span>Thinking shown</span><select id="set-thinking"><option value="collapsed">Collapsed</option><option value="expanded">Expanded</option><option value="hidden">Hidden</option></select></label>
+    <label class="setting-row" for="set-toolCalls"><span>Tool calls shown</span><select id="set-toolCalls"><option value="collapsed">Collapsed</option><option value="expanded">Expanded</option></select></label>
+    <label class="setting-row" for="set-submitScroll"><span>When I send a message</span><select id="set-submitScroll"><option value="bottom">Jump to the newest message</option><option value="keep">Keep my place in the chat</option></select></label>
+    <label class="setting-row" for="set-sendOnEnter"><span>Send with Enter<small>Off means Cmd+Enter (or Ctrl+Enter) sends and Enter makes a new line.</small></span><input type="checkbox" id="set-sendOnEnter"></label>
+    <label class="setting-row" for="set-composerHints"><span>Show keyboard hints under the message box</span><input type="checkbox" id="set-composerHints"></label>
+  </div>
+  <div class="settings-group"><h3>Alerts</h3>
+    <label class="setting-row" for="set-notifications"><span>Notifications when he needs you or finishes<small>In the app, system notifications; in a browser, page notifications when it is in the background.</small></span><input type="checkbox" id="set-notifications"></label>
+    <label class="setting-row" for="set-sound"><span>A soft sound when he needs you or finishes</span><input type="checkbox" id="set-sound"></label>
+  </div>
+  </section>
+  <section id="skills-panel" role="tabpanel" aria-labelledby="skills-tab" hidden>
+  <p>Instructions Pip can load when a job calls for them. He follows the ones you switch on, so read a skill first if you didn’t write it.</p>
+  <details id="add-skill"><summary>Add skill…</summary>
+    <form class="field" id="add-skill-form"><label for="skill-source">A folder on the computer Pip is using, or a GitHub link</label><div><input id="skill-source" required autocomplete="off" spellcheck="false" placeholder="https://github.com/someone/skills"><button class="send" id="skill-folder" type="button" hidden>Choose folder…</button><button class="send" id="skill-look">Look</button></div></form>
+    <p id="add-skill-status" role="status"></p>
+    <div id="offer-list"></div>
+  </details>
+  <div class="field"><div><input id="skill-search" type="search" aria-label="Search skills" placeholder="Search skills…" autocomplete="off" spellcheck="false"></div></div>
+  <p id="skills-cost" role="status"></p>
+  <p id="skills-error" role="alert"></p>
+  <div id="skills-list"></div>
+  </section>
+  <section id="mcp-panel" role="tabpanel" aria-labelledby="mcp-tab" hidden>
+  <p>Programs that give Pip extra tools. They run on the computer he is using and can do anything you can, so only add ones you trust. <span id="mcp-asks"></span></p>
+  <details id="add-mcp"><summary>Add server…</summary>
+    <form class="field" id="mcp-form"><label for="mcp-command">Command, or the JSON from its instructions</label><div><textarea id="mcp-command" rows="3" required autocomplete="off" spellcheck="false" placeholder="npx -y @modelcontextprotocol/server-memory"></textarea></div>
+      <div id="mcp-more"><label for="mcp-name">Name</label><div><input id="mcp-name" maxlength="30" autocomplete="off" spellcheck="false" placeholder="memory"></div><label for="mcp-env">Keys it needs, if any<small>One on each line, as NAME=value.</small></label><div><textarea id="mcp-env" rows="2" autocomplete="off" spellcheck="false"></textarea></div></div>
+      <p>Adding a server starts it straight away. Keys are kept in Pip’s data folder and are not encrypted.</p><button class="send">Add and start</button></form>
+  </details>
+  <p id="mcp-cost" role="status"></p>
+  <p id="mcp-error" role="alert"></p>
+  <div id="mcp-list"></div>
+  </section>
+  <section id="hooks-panel" role="tabpanel" aria-labelledby="hooks-tab" hidden>
+  <p>Commands that run by themselves, in the project’s folder, without asking. Only add ones you would run yourself. If one uses a script in the project, Pip may be able to change that script.</p>
+  <div id="hooks-list"></div>
+  <form id="hook-form">
+    <h3>Add a hook</h3>
+    <label class="setting-row" for="hook-event"><span>When</span><select id="hook-event"></select></label>
+    <label class="setting-row" for="hook-tools" id="hook-tools-row"><span>For</span><select id="hook-tools"></select></label>
+    <div class="field"><label for="hook-command">Command<small id="hook-about"></small></label><div><input id="hook-command" required maxlength="2000" autocomplete="off" spellcheck="false"><button class="send">Add</button></div></div>
+  </form>
+  <p id="hooks-error" role="alert"></p>
+  </section>
+  <section id="budget-panel" role="tabpanel" aria-labelledby="budget-tab" hidden>
   <p>Put in what Pip and Squeak may spend, in every chat together. When it is nearly empty, Pip stops and asks. Venice gives the price after each step, so he can go slightly over. With no budget, the jar shows your Venice credit: it is full at your highest balance of the last 30 days.</p>
   <p id="budget-now" role="status"></p>
   <form class="field" id="budget-form"><label for="budget-amount">Amount in US dollars</label><div><input id="budget-amount" type="number" min="0.01" max="100000" step="0.01" required autocomplete="off" placeholder="10"><button class="send" value="set" id="budget-set">Set budget</button><button class="send" value="add" id="budget-add" hidden>Add to jar</button></div></form>
   <p id="budget-error" role="alert"></p>
   <button class="rail-button" id="budget-remove" type="button" hidden>Remove the budget</button>
-</dialog>
-<dialog id="things-dialog" aria-labelledby="things-title">
-  <div class="dialog-head"><h2 id="things-title">Pip’s things</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
+  </section>
+  <section id="things-panel" role="tabpanel" aria-labelledby="things-tab" hidden>
   <p>When you finish a project, Pip makes something to remember it by. Drag things between his room and the box, or choose one to move it. A new one takes an empty place. When the room is full, it replaces the one whose project you left alone longest, and that goes in the box. Pinned things stay.</p>
   <h3>In his room</h3><div id="things-room" class="things-grid"></div>
   <div id="thing-about" hidden></div>
@@ -85,6 +150,18 @@
   <label class="setting-row" for="set-things"><span>Let Pip make things by himself<small>At most one a day, and one for each project. Each is a small extra request to his model.</small></span><input type="checkbox" id="set-things"></label>
   <button class="send" id="make-thing" type="button">Make one for this chat</button>
   <p id="things-status" role="status"></p>
+  </section>
+</dialog>
+<dialog id="model-dialog" aria-labelledby="model-title">
+  <div class="dialog-head"><h2 id="model-title">Which model should Pip use?</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
+  <div class="tabs" role="group" aria-label="What the model is for" id="model-kinds"><button type="button" data-kind="chat" aria-pressed="true">Chat</button><button type="button" data-kind="image" aria-pressed="false">Images</button><button type="button" data-kind="video" aria-pressed="false">Videos</button></div>
+  <p id="helper-note" hidden>Squeak is Pip’s helper. Pip gives him jobs that need a lot of reading or many commands, and only his report comes back, so a cheap model saves the most. He asks before the same things as Pip.</p>
+  <p><strong>Private</strong> models don’t keep what you send. <strong>Anonymised</strong> models belong to other companies: they aren’t told who you are, but they see what Pip sends and may keep it. <span id="model-about"></span></p>
+  <div id="media-options" hidden></div>
+  <div class="field"><div><input id="model-search" type="search" aria-label="Search models" placeholder="Search, or type private…" autocomplete="off" spellcheck="false"></div></div>
+  <p id="model-error" role="alert"></p>
+  <div id="model-list"></div>
+  <button class="send" id="change-key" type="button" hidden>Change Venice key…</button>
 </dialog>
 <dialog id="helper-dialog" aria-labelledby="helper-title">
   <div class="dialog-head"><h2 id="helper-title"></h2><form method="dialog"><button class="rail-button">Close</button></form></div>
@@ -121,82 +198,12 @@
   <p id="changes-error" role="alert"></p>
   <div id="changes-list"></div>
 </dialog>
-<dialog id="skills-dialog" aria-labelledby="skills-title">
-  <div class="dialog-head"><h2 id="skills-title">Skills</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
-  <p>Instructions Pip can load when a job calls for them. He follows the ones you switch on, so read a skill first if you didn’t write it.</p>
-  <details id="add-skill"><summary>Add skill…</summary>
-    <form class="field" id="add-skill-form"><label for="skill-source">A folder on the computer Pip is using, or a GitHub link</label><div><input id="skill-source" required autocomplete="off" spellcheck="false" placeholder="https://github.com/someone/skills"><button class="send" id="skill-folder" type="button" hidden>Choose folder…</button><button class="send" id="skill-look">Look</button></div></form>
-    <p id="add-skill-status" role="status"></p>
-    <div id="offer-list"></div>
-  </details>
-  <div class="field"><div><input id="skill-search" type="search" aria-label="Search skills" placeholder="Search skills…" autocomplete="off" spellcheck="false"></div></div>
-  <p id="skills-cost" role="status"></p>
-  <p id="skills-error" role="alert"></p>
-  <div id="skills-list"></div>
-</dialog>
-<dialog id="hooks-dialog" aria-labelledby="hooks-title">
-  <div class="dialog-head"><h2 id="hooks-title">Hooks</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
-  <p>Commands that run by themselves, in the project’s folder, without asking. Only add ones you would run yourself. If one uses a script in the project, Pip may be able to change that script.</p>
-  <div id="hooks-list"></div>
-  <form id="hook-form">
-    <h3>Add a hook</h3>
-    <label class="setting-row" for="hook-event"><span>When</span><select id="hook-event"></select></label>
-    <label class="setting-row" for="hook-tools" id="hook-tools-row"><span>For</span><select id="hook-tools"></select></label>
-    <div class="field"><label for="hook-command">Command<small id="hook-about"></small></label><div><input id="hook-command" required maxlength="2000" autocomplete="off" spellcheck="false"><button class="send">Add</button></div></div>
-  </form>
-  <p id="hooks-error" role="alert"></p>
-</dialog>
 <dialog id="marketplace-dialog" aria-labelledby="marketplace-title">
   <div class="dialog-head"><h2 id="marketplace-title">Marketplace</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
   <p>Skills and MCP servers picked for Pip, made by other people. Each is held to the version that was picked. Read a skill, or a server’s command, before you add it.</p>
   <div class="field"><div><input id="market-search" type="search" aria-label="Search the marketplace" placeholder="Search…" autocomplete="off" spellcheck="false"></div></div>
   <p id="market-status" role="status"></p>
   <div id="market-list"></div>
-</dialog>
-<dialog id="mcp-dialog" aria-labelledby="mcp-title">
-  <div class="dialog-head"><h2 id="mcp-title">MCP servers</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
-  <p>Programs that give Pip extra tools. They run on the computer he is using and can do anything you can, so only add ones you trust. <span id="mcp-asks"></span></p>
-  <details id="add-mcp"><summary>Add server…</summary>
-    <form class="field" id="mcp-form"><label for="mcp-command">Command, or the JSON from its instructions</label><div><textarea id="mcp-command" rows="3" required autocomplete="off" spellcheck="false" placeholder="npx -y @modelcontextprotocol/server-memory"></textarea></div>
-      <div id="mcp-more"><label for="mcp-name">Name</label><div><input id="mcp-name" maxlength="30" autocomplete="off" spellcheck="false" placeholder="memory"></div><label for="mcp-env">Keys it needs, if any<small>One on each line, as NAME=value.</small></label><div><textarea id="mcp-env" rows="2" autocomplete="off" spellcheck="false"></textarea></div></div>
-      <p>Adding a server starts it straight away. Keys are kept in Pip’s data folder and are not encrypted.</p><button class="send">Add and start</button></form>
-  </details>
-  <p id="mcp-cost" role="status"></p>
-  <p id="mcp-error" role="alert"></p>
-  <div id="mcp-list"></div>
-</dialog>
-<dialog id="settings-dialog" aria-labelledby="settings-title">
-  <div class="dialog-head"><h2 id="settings-title">Settings</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
-  <p>Saved automatically for every chat on this computer. On Pip’s PC, they live on his computer.</p>
-  <div class="settings-group"><h3>How Pip works</h3>
-    <label class="setting-row" for="set-defaultMode"><span>New chats start in</span><select id="set-defaultMode"><option value="build">Build</option><option value="plan">Plan</option></select></label>
-    <label class="setting-row" for="set-autoEdits" id="auto-edits-setting"><span>Auto-accept edits in new sessions<small>On Pip’s PC he never asks, whatever this says.</small></span><input type="checkbox" id="set-autoEdits"></label>
-    <div class="field"><label for="set-instructions">Personal instructions<small>Sent with every reply, on top of any AGENTS.md files.</small></label><div><textarea id="set-instructions" rows="4" maxlength="50000" placeholder="For example: use TypeScript, keep replies short, never push to GitHub…"></textarea></div></div>
-    <div class="setting-sub">Command rules <small>Matched against commands like <code>git push *</code> or <code>npm test *</code>. The last rule that matches wins, and they apply where Pip asks first.</small></div>
-    <div id="perm-rules"></div>
-    <form class="field" id="perm-form"><div class="perm-add"><input id="perm-pattern" required maxlength="300" autocomplete="off" spellcheck="false" placeholder="Command pattern, e.g. npm test *"><select id="perm-effect" aria-label="Effect"><option value="allow">Allow</option><option value="ask">Ask</option><option value="deny">Deny</option></select><button class="send" type="submit">Add</button></div></form>
-    <div class="settings-buttons"><button class="rail-button" type="button" id="settings-model">Choose model…</button><button class="rail-button" type="button" id="settings-helper">Squeak’s model…</button><button class="rail-button" type="button" id="settings-key" hidden>Venice key…</button></div>
-  </div>
-  <div class="settings-group"><h3>Limits and context</h3>
-    <label class="setting-row" for="set-maxSteps"><span>Step limit for one reply<small>0 means no limit, as in OpenCode. If set, his last step is a text wrap-up with no tools.</small></span><input type="number" id="set-maxSteps" min="0" max="10000" step="1"></label>
-    <label class="setting-row" for="set-compactionAuto"><span>Compact long conversations automatically</span><input type="checkbox" id="set-compactionAuto"></label>
-    <label class="setting-row" for="set-compactionBuffer"><span>Context room to keep free (%)<small>Compacting starts when this share of the model’s context window is left, or at 400k tokens if that comes first, because longer chats get slow. The default is 15%, keeping at least 16k tokens free.</small></span><input type="number" id="set-compactionBuffer" min="1" max="60" step="1"></label>
-  </div>
-  <div class="settings-group"><h3>Chat and workshop</h3>
-    <label class="setting-row" for="set-animations"><span>Animations and smooth text<small>Pip’s workshop, and replies easing in as they arrive.</small></span><input type="checkbox" id="set-animations"></label>
-    <label class="setting-row" for="set-fontSize"><span>Chat text size</span><select id="set-fontSize"><option value="small">Small</option><option value="normal">Normal</option><option value="large">Large</option></select></label>
-    <label class="setting-row" for="set-thinking"><span>Thinking shown</span><select id="set-thinking"><option value="collapsed">Collapsed</option><option value="expanded">Expanded</option><option value="hidden">Hidden</option></select></label>
-    <label class="setting-row" for="set-toolCalls"><span>Tool calls shown</span><select id="set-toolCalls"><option value="collapsed">Collapsed</option><option value="expanded">Expanded</option></select></label>
-    <label class="setting-row" for="set-submitScroll"><span>When I send a message</span><select id="set-submitScroll"><option value="bottom">Jump to the newest message</option><option value="keep">Keep my place in the chat</option></select></label>
-    <label class="setting-row" for="set-sendOnEnter"><span>Send with Enter<small>Off means Cmd+Enter (or Ctrl+Enter) sends and Enter makes a new line.</small></span><input type="checkbox" id="set-sendOnEnter"></label>
-    <label class="setting-row" for="set-composerHints"><span>Show keyboard hints under the message box</span><input type="checkbox" id="set-composerHints"></label>
-  </div>
-  <div class="settings-group"><h3>Alerts</h3>
-    <label class="setting-row" for="set-notifications"><span>Notifications when he needs you or finishes<small>In the app, system notifications; in a browser, page notifications when it is in the background.</small></span><input type="checkbox" id="set-notifications"></label>
-    <label class="setting-row" for="set-sound"><span>A soft sound when he needs you or finishes</span><input type="checkbox" id="set-sound"></label>
-  </div>
-  <div class="settings-buttons"><button class="rail-button" type="button" id="settings-reset">Reset to defaults</button><span id="settings-status" role="status"></span></div>
-  <p id="settings-error" role="alert"></p>
 </dialog>
 <dialog id="update-dialog" aria-labelledby="update-title">
   <div class="dialog-head"><h2 id="update-title">A new Agent Pip is ready</h2><form method="dialog"><button class="rail-button">Close</button></form></div>

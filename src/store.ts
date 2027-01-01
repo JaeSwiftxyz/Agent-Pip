@@ -5,6 +5,7 @@ import { realpath } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { changeBudget, noteCredit, type Budget, type CreditHistory } from './jar.ts';
 import type { McpServer } from './mcp.ts';
+import { DEFAULT_MEDIA, isFresh, type MediaChoice, type MediaKind, type VideoJob } from './media.ts';
 import type { Thing } from './things.ts';
 import type { Cost, Model, Session, SessionEvent } from './types.ts';
 import { DEFAULT_MODEL, HELPER_MODEL } from './venice.ts';
@@ -169,6 +170,13 @@ export class SessionStore {
   /** What Pip made for his room, oldest first. */
   things() { return this.readRoom<Thing[]>('things.json', []); }
   changeThings(edit: (things: Thing[]) => void) { return this.changeRoom<Thing[]>('things.json', [], things => { edit(things); return things; }); }
+  /** The model and options the user picked for images, or for videos. */
+  media(kind: MediaKind) { return this.readRoom<MediaChoice>(`${kind}-model.json`, DEFAULT_MEDIA[kind]); }
+  changeMedia(kind: MediaKind, edit: (choice: MediaChoice) => MediaChoice) { return this.changeRoom<MediaChoice>(`${kind}-model.json`, DEFAULT_MEDIA[kind], edit); }
+  /** Videos that are paid for and not saved yet. Venice deletes them after a day. */
+  async videos(session: string) { return (await this.readRoom<VideoJob[]>('videos.json', [])).filter(job => job.session === session && isFresh(job)); }
+  addVideo(job: VideoJob) { return this.changeRoom<VideoJob[]>('videos.json', [], jobs => [...jobs.filter(isFresh), job]); }
+  removeVideo(id: string) { return this.changeRoom<VideoJob[]>('videos.json', [], jobs => jobs.filter(job => job.id !== id)); }
   readBackup(name: string) { return readFile(join(this.directory, 'backups', name), 'utf8'); }
   async snapshot(id: string): Promise<Session> {
     await this.queues.get(id);

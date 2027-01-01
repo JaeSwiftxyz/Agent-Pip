@@ -470,7 +470,7 @@ npm start</code></pre></div>
       </div>
       <div class="more">
         <p>There’s room for six. After that, a new one replaces the thing whose project you’ve left alone longest, and the old one goes in his box.</p>
-        <p>Click anything in his room to move it, pin it so it stays, or throw it away. <strong>Pip’s things</strong> in the sidebar shows the box, makes one when you ask, and has the switch to stop him doing it by himself.</p>
+        <p>Click anything in his room to move it, pin it so it stays, or throw it away. <strong>Pip’s things</strong> in Settings shows the box, makes one when you ask, and has the switch to stop him doing it by himself.</p>
       </div>
     </div>
     <figure>
@@ -522,7 +522,7 @@ npm start</code></pre></div>
     <div class="say">
       <h3>Skills</h3>
       <p>A skill is a folder with a <code>SKILL.md</code> file: written instructions for one kind of work, in the same format OpenCode and Claude Code use.</p>
-      <p>Open <strong>Skills</strong> and switch on the ones you want. He sees their names and loads one when a job calls for it. <strong>Use now</strong> asks for it yourself.</p>
+      <p>Open <strong>Settings → Skills</strong> and switch on the ones you want. He sees their names and loads one when a job calls for it. <strong>Use now</strong> asks for it yourself.</p>
       <p><strong>Add skill…</strong> takes a folder or a public GitHub link, shows you what’s in it and copies the ones you choose. He also finds skills you already keep in <code>.agents/skills</code>, <code>.opencode/skills</code> or <code>.claude/skills</code>.</p>
       <p>He follows what a skill says, so read it first if you didn’t write it.</p>
     </div>
@@ -532,7 +532,7 @@ npm start</code></pre></div>
   <section class="step" id="mcp">
     <div class="say">
       <h3>MCP servers</h3>
-      <p>An MCP server is a program that gives Pip new tools, such as a database or an issue tracker. Open <strong>MCP</strong>, then <strong>Add server…</strong>, and paste its command or the JSON from its instructions.</p>
+      <p>An MCP server is a program that gives Pip new tools, such as a database or an issue tracker. Open <strong>Settings → MCP</strong>, then <strong>Add server…</strong>, and paste its command or the JSON from its instructions.</p>
       <p>Then choose for each tool:</p>
       <ul>
         <li><strong>Ask</strong>: he checks with you every time. Every tool starts here.</li>
@@ -548,12 +548,12 @@ npm start</code></pre></div>
   <section class="step" id="market">
     <div class="say">
       <h3>Marketplace and memory</h3>
-      <p>The <strong>Marketplace</strong> is a short, hand-picked list of skills and MCP servers, each held to the version that was picked. It covers web design, debugging, testing, PDFs, Word documents, spreadsheets, a browser and up-to-date library documentation. Most servers need <a href="https://nodejs.org">Node.js</a>.</p>
+      <p>The <strong>Marketplace</strong> is a short, hand-picked list of skills and MCP servers, each held to the version that was picked. It covers web design, debugging, testing, PDFs, Word documents, spreadsheets, research, a browser, GitHub, up-to-date library documentation and Venice’s own skills and tools. Most servers need <a href="https://nodejs.org">Node.js</a>.</p>
       <h4>Give him a memory</h4>
       <p>Pip forgets everything between chats unless you add <strong>Memory</strong>:</p>
       <ol>
         <li>Add it from the Marketplace.</li>
-        <li>Open <strong>MCP</strong> and set <strong>All tools</strong> to the choice ending in <strong>Plan too</strong>.</li>
+        <li>Open <strong>Settings → MCP</strong> and set <strong>All tools</strong> to the choice ending in <strong>Plan too</strong>.</li>
         <li>Say “add to memory” when something is worth keeping.</li>
       </ol>
       <p>It’s an ordinary file, <code>agent-pip-memory.jsonl</code>, in your home folder.</p>

@@ -22,6 +22,12 @@
     if (text !== undefined) node.textContent = text;
     return node;
   }
+  const showsTab = tab => $('#settings-dialog').open && !$(`#${tab}-panel`).hidden;
+  function showTab(tab) {
+    document.querySelectorAll('#settings-dialog [role=tab]').forEach(button => { const on = button.dataset.tab === tab; button.setAttribute('aria-selected', String(on)); button.tabIndex = on ? 0 : -1; $(`#${button.dataset.tab}-panel`).hidden = !on; if (on) button.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
+    $('#settings-status').textContent = $('#settings-error').textContent = ''; $('#settings-dialog').scrollTop = 0;
+    if (!$('#settings-dialog').open) $('#settings-dialog').showModal();
+  }
   function renderSessions(sessions) {
     currentSessions = sessions;
     const list = $('.session-list'); list.replaceChildren();
@@ -105,7 +111,7 @@
   function callSummary(call) {
     try {
       const args = JSON.parse(call.function.arguments);
-      return call.function.name.startsWith('mcp__') ? JSON.stringify(args, null, 1).replace(/\n\s*/g, ' ') : Array.isArray(args.argv) ? `${commandText(args.argv)}${args.background ? ' (in the background)' : ''}` : args.actions || args.action ? (args.actions || [args]).map(actionText).join(', ') : args.id ? `Command ${args.id}` : [args.query, args.path, args.file, call.function.name === 'read_output' ? args.find || 'the rest of a long output' : args.name, args.url, args.title].filter(Boolean).join(' in ');
+      return call.function.name.startsWith('mcp__') ? JSON.stringify(args, null, 1).replace(/\n\s*/g, ' ') : Array.isArray(args.argv) ? `${commandText(args.argv)}${args.background ? ' (in the background)' : ''}` : args.actions || args.action ? (args.actions || [args]).map(actionText).join(', ') : args.id ? `Command ${args.id}` : [args.prompt, args.query, args.path, args.file, call.function.name === 'read_output' ? args.find || 'the rest of a long output' : args.name, args.url, args.title].filter(Boolean).join(' in ');
     } catch { return call.function.arguments; }
   }
   const toolName = name => name === 'ask_helper' ? 'ask Squeak' : name.startsWith('mcp__') ? name.slice(5).replace('__', ': ') : name;
@@ -162,6 +168,7 @@
   function chatViews(events, names = { user: 'You', assistant: 'Pip' }) {
     const views = [], calls = new Map();
     for (const e of events) {
+      if (e.type === 'tool' && e.data.made) views.push(madeView(e));
       if (e.type === 'compact') views.push(compactView(e));
       if (e.type !== 'message' || !(e.data.content || e.data.tool_calls || e.data.images || e.text)) continue;
       const call = e.data.role === 'tool' && calls.get(e.data.tool_call_id);
@@ -172,6 +179,21 @@
     }
     return views;
   }
+  const madeViews = new Map();
+  /** Images and videos Pip made. Kept, so a video is not loaded again with every new message. */
+  function madeView({ id, data }) {
+    const key = `${current.id} ${id}`; if (madeViews.has(key)) return madeViews.get(key);
+    const view = element('article', 'message made'), meta = element('div', 'message-meta'), box = element('div', 'images'); meta.append(element('strong', '', 'Made by Pip'), element('span', '', data.args.model || ''));
+    box.append(...data.made.map((path, item) => {
+      const src = `api/sessions/${current.id}/made?event=${id}&item=${item}`, figure = element('figure'), isVideo = path.endsWith('.mp4'), media = element(isVideo ? 'video' : 'img'), link = element('a', '', path);
+      const gone = () => media.replaceWith(element('p', 'gone', 'This file has been moved or deleted.'));
+      media.src = src; media.addEventListener('error', gone); link.href = src; link.target = '_blank'; link.rel = 'noreferrer';
+      if (isVideo) { media.controls = true; media.preload = 'metadata'; } else media.alt = data.args.prompt || path;
+      figure.append(media, link); return figure;
+    }));
+    view.append(meta, box); madeViews.set(key, view); return view;
+  }
+  const madeDetails = ({ model, private: isPrivate, count, shape, size, quality, length, sound }) => [`${model} (${isPrivate ? 'private' : 'anonymised'})`, count && `${count} image${count === 1 ? '' : 's'}`, length, shape, size, quality && `${quality} quality`, sound === undefined ? '' : sound ? 'with sound' : 'no sound'].filter(Boolean).join(' · ');
   function compactView(event) {
     if (!event.text) return element('p', 'compacted', 'Pip couldn’t compact the conversation, so he is carrying on with all of it.');
     const box = element('details', 'tool-call thinking compacted');
@@ -184,6 +206,7 @@
     button.addEventListener('click', () => { button.disabled = true; sendPrompt('Continue from where you stopped.').catch(error => { button.disabled = false; report(error); }); });
     box.append(button); return box;
   }
+  const cents = amount => `$${amount < .1 && Math.round(amount * 1000) % 10 ? amount.toFixed(3) : amount.toFixed(2)}`;
   const dollars = amount => `$${amount.toFixed(2)}`;
   let roomNow = { jar: null, things: [] };
   const pictures = new Map();
@@ -200,7 +223,7 @@
   function showRoom(next) {
     roomNow = next; const { jar, things } = next, seen = thing => ({ id: thing.id, name: thing.name, place: thing.place, glow: thing.art.glow, picture: pictureOf(thing) }), offer = things.find(thing => thing.state === 'offered');
     window.pipRoom.setRoom({ jar: jar && { fill: jar.fill, low: jar.low, about: jarText(jar) }, things: things.filter(thing => thing.state === 'kept' && thing.place).map(seen), offer: offer ? seen(offer) : null });
-    renderOffer(offer); renderBudget(); if ($('#things-dialog').open) renderThings(); if (current) renderSession(current);
+    renderOffer(offer); renderBudget(); if (showsTab('things')) renderThings(); if (current) renderSession(current);
   }
   async function refreshRoom(fresh = false) { try { showRoom(await api(`api/room${fresh ? '?fresh' : ''}`)); } catch { /* It asks again in a moment. */ } }
   const changeRoom = async (path, change) => showRoom(await api(path, { method: 'POST', body: JSON.stringify(change) }));
@@ -221,9 +244,9 @@
     const { jar } = roomNow; $('#budget-now').textContent = jar ? jarText(jar) : 'Pip can’t see your Venice credit just now.';
     $('#budget-add').hidden = $('#budget-remove').hidden = !jar?.budget; $('#budget-set').textContent = jar?.budget ? 'Start again with this' : 'Set budget';
   }
-  function openBudget() { $('#budget-error').textContent = ''; $('#budget-amount').value = ''; renderBudget(); $('#budget-dialog').showModal(); refreshRoom(true); }
+  function openBudget() { $('#budget-error').textContent = ''; $('#budget-amount').value = ''; renderBudget(); showTab('budget'); refreshRoom(true); }
   async function changeBudget(change) { $('#budget-error').textContent = ''; try { await changeRoom('api/budget', change); $('#budget-amount').value = ''; } catch (error) { $('#budget-error').textContent = error.message; } }
-  $('#budget').addEventListener('click', openBudget); window.pipRoom.onJar = openBudget;
+  window.pipRoom.onJar = openBudget;
   $('#budget-form').addEventListener('submit', event => { event.preventDefault(); changeBudget({ action: event.submitter?.value === 'add' ? 'add' : 'set', amount: Number($('#budget-amount').value) }); });
   $('#budget-remove').addEventListener('click', () => changeBudget({ action: 'remove' }));
   /** Where he stopped because the jar was nearly empty. */
@@ -244,7 +267,7 @@
   function thingTile(thing) {
     const tile = element('button', 'thing-tile'); tile.type = 'button'; tile.draggable = true; tile.dataset.id = thing.id; tile.setAttribute('aria-pressed', String(thing.id === pickedThing));
     tile.append(pictureView(thing), element('span', '', `${thing.name}${thing.pinned ? ' · pinned' : ''}`));
-    tile.addEventListener('click', () => { pickedThing = pickedThing === thing.id ? null : thing.id; renderThings(); $('#things-dialog').querySelector(`[data-id="${thing.id}"]`)?.focus(); });
+    tile.addEventListener('click', () => { pickedThing = pickedThing === thing.id ? null : thing.id; renderThings(); $('#things-panel').querySelector(`[data-id="${thing.id}"]`)?.focus(); });
     tile.addEventListener('dragstart', event => { event.dataTransfer.setData('text/plain', thing.id); event.dataTransfer.effectAllowed = 'move'; });
     return tile;
   }
@@ -269,23 +292,23 @@
     box.append(element('strong', '', name), element('p', '', `${about} From ${from}, ${new Date(createdAt).toLocaleDateString()}.`), controls);
   }
   takesThings($('#things-box'), null);
-  function openThings(id = null) { pickedThing = id; $('#things-status').textContent = ''; renderThings(); if (!$('#things-dialog').open) $('#things-dialog').showModal(); }
-  $('#things').addEventListener('click', () => openThings()); window.pipRoom.onThing = openThings;
+  function openThings(id = null) { pickedThing = id; $('#things-status').textContent = ''; renderThings(); showTab('things'); }
+  window.pipRoom.onThing = openThings;
   $('#set-things').addEventListener('change', () => saveSettingsPatch({ things: $('#set-things').checked }));
   $('#make-thing').addEventListener('click', async () => {
     const button = $('#make-thing'); button.disabled = true; $('#things-status').textContent = 'Pip is thinking of something, then drawing it. This can take a minute…';
-    try { await changeRoom('api/things', { action: 'make', session: current.id }); $('#things-dialog').close(); } catch (error) { $('#things-status').textContent = error.message; } finally { button.disabled = false; }
+    try { await changeRoom('api/things', { action: 'make', session: current.id }); $('#settings-dialog').close(); } catch (error) { $('#things-status').textContent = error.message; } finally { button.disabled = false; }
   });
   setInterval(() => { if (!document.hidden) refreshRoom(); }, 10_000);
   function approvalView(event) {
     const data = event.data;
     const box = element('div', 'tool-call approval');
-    box.append(element('div', 'tool-call-head', `${data.helper ? 'Squeak asks: approve' : 'Approve'} ${{ write: 'file edit', command: data.args.background ? 'command, to keep running in the background' : 'command', page: 'opening this web page', mcp: `using ${data.mcp?.tool} from ${data.mcp?.server}` }[data.kind]}?`));
-    box.append(data.kind === 'write' ? diffView(data.diff) : element('pre', '', data.mcp ? JSON.stringify(data.args, null, 2) : data.args.url || commandText(data.args.argv)));
+    box.append(element('div', 'tool-call-head', `${data.helper ? 'Squeak asks: approve' : 'Approve'} ${{ write: 'file edit', command: data.args.background ? 'command, to keep running in the background' : 'command', page: 'opening this web page', mcp: `using ${data.mcp?.tool} from ${data.mcp?.server}`, image: `making ${data.args.count === 1 ? 'an image' : `${data.args.count} images`} for about ${cents(data.args.price)}`, video: `making a video for about ${cents(data.args.price)}` }[data.kind]}?`));
+    box.append(data.kind === 'write' ? diffView(data.diff) : element('pre', '', data.mcp ? JSON.stringify(data.args, null, 2) : data.args.price !== undefined ? `${data.args.prompt}\n\n${madeDetails(data.args)}\nSaved as ${data.args.path}` : data.args.url || commandText(data.args.argv)));
     const controls = element('div', 'approval-controls');
-    for (const [label, answer] of [['Allow', { allow: true }], ...(data.kind === 'page' ? [] : [[data.mcp ? 'Always allow this tool' : data.kind === 'write' ? 'Allow all edits' : 'Always allow', { allow: true, always: true }]]), ['Deny', { allow: false }]]) {
+    for (const [label, answer] of [['Allow', { allow: true }], ...(['page', 'video'].includes(data.kind) ? [] : [[data.mcp ? 'Always allow this tool' : data.kind === 'image' ? 'Always allow images' : data.kind === 'write' ? 'Allow all edits' : 'Always allow', { allow: true, always: true }]]), ['Deny', { allow: false }]]) {
       const button = element('button', 'rail-button', label); button.type = 'button';
-      if (answer.always) button.title = data.mcp ? 'Use this tool for anything, in every project, without asking from now on. You can change it under MCP.' : data.kind === 'write' ? 'Write this and every later edit in this session without asking. Commands still ask.' : `Run exactly this command in ${folderName(current.root)} without asking from now on`;
+      if (answer.always) button.title = data.mcp ? 'Use this tool for anything, in every project, without asking from now on. You can change it in Settings, under MCP.' : data.kind === 'image' ? 'Make images in every project without asking from now on. You can change it with the image models.' : data.kind === 'write' ? 'Write this and every later edit in this session without asking. Commands still ask.' : `Run exactly this command in ${folderName(current.root)} without asking from now on`;
       button.addEventListener('click', async () => {
         const buttons = [...controls.children]; buttons.forEach(b => { b.disabled = true; });
         try { await api(`api/approvals/${data.id}`, { method: 'POST', body: JSON.stringify(answer) }); await loadEvents(); }
@@ -303,6 +326,7 @@
     if (last?.type === 'permission') return 'Waiting for your answer';
     const request = last?.type === 'approval' && last.data.allow && (session.events.find(e => e.type === 'permission' && e.data.id === last.data.id) || last);
     if (request && request.data.kind === 'command') return `Running ${commandText(request.data.args.argv)} · ${Math.max(0, Math.round((Date.now() - Date.parse(last.createdAt)) / 1000))}s`;
+    if (['image', 'video'].includes(request?.data.kind)) return `Making ${request.data.kind === 'video' ? 'the video, which takes a few minutes' : request.data.args.count === 1 ? 'the image' : 'the images'} · ${Math.max(0, Math.round((Date.now() - Date.parse(last.createdAt)) / 1000))}s`;
     if (request && request.data.mcp) return `Using ${request.data.mcp.tool} from ${request.data.mcp.server} · ${Math.max(0, Math.round((Date.now() - Date.parse(last.createdAt)) / 1000))}s`;
     const waited = live.seconds ? ` · ${live.seconds}s` : '';
     if (live.tool) return `Preparing ${toolName(live.tool.name)}…${waited}`;
@@ -725,7 +749,7 @@
       const button = element('button', `tab-button${session.id === current?.id ? ' active' : ''}`); button.type = 'button'; button.textContent = session.title; button.title = session.title;
       button.addEventListener('click', () => openSession(session.id)); return button;
     }));
-    for (const [label, onClick] of [['+ New', openPicker], ['Search', () => { const field = $('#session-search'); field.hidden = !field.hidden; if (field.hidden) { field.value = ''; refreshSessions().catch(report); } else field.focus(); }], ['Home', () => scrollTo({ top: 0, behavior: 'smooth' })], ['Budget', openBudget], ['Pip’s things', () => openThings()], ['Marketplace', () => $('#marketplace').click()], ['Skills', () => $('#skills').click()], ['Hooks', () => $('#hooks').click()], ['MCP', () => $('#mcp').click()], ['Settings', () => $('#settings').click()], ['Normal view', () => setFocus(false)]]) {
+    for (const [label, onClick] of [['+ New', openPicker], ['Search', () => { const field = $('#session-search'); field.hidden = !field.hidden; if (field.hidden) { field.value = ''; refreshSessions().catch(report); } else field.focus(); }], ['Home', () => scrollTo({ top: 0, behavior: 'smooth' })], ['Marketplace', () => $('#marketplace').click()], ['Settings', () => openSettings()], ['Normal view', () => setFocus(false)]]) {
       const button = element('button', 'tab-action', label); button.type = 'button'; button.addEventListener('click', onClick); strip.before(button);
     }
   }
@@ -846,13 +870,55 @@
     if (config.settings) { settings = { ...settings, ...config.settings }; applySettings(); }
     defaultRoot = config.root; $('#choose-folder').hidden = !config.canChooseFolder; $('#change-key').hidden = !config.canSaveKey; $('#provider').disabled = false;
     $('#this-computer').setAttribute('aria-pressed', String(!config.ownComputer)); $('#pips-pc').setAttribute('aria-pressed', String(config.ownComputer));
-    window.pipRoom.setModel(config.model.name);
+    window.pipRoom.setModel(config.model.name); renderModelRows();
     $('#provider-status').textContent = config.configured ? config.model.name : 'Venice key needed';
     $('#footer-note').textContent = `${config.model.name} through Venice · your key is only ever sent to Venice.`;
   }
   function openKey() { $('#key-error').textContent = ''; $('#key-dialog').showModal(); }
-  let models = [], forHelper = false;
+  let models = [], forHelper = false, modelKind = 'chat', mediaNow = null, mediaModels = [];
+  const mediaText = ({ model, count, shape, size, quality, length }, kind) => [model.name, kind === 'image' && `${count} image${count === 1 ? '' : 's'}`, length, shape, size, quality && `${quality} quality`].filter(Boolean).join(' · ');
+  function renderModelRows() {
+    const helper = config.helper.name || { same: 'The same as Pip', off: 'No helper' }[config.helper];
+    $('#model-rows').replaceChildren(...[['Chat', config.model.name, () => openModels()], ['Squeak, his helper', helper, () => openModels(true)], ['Images', mediaText(config.image, 'image'), () => openModels(false, 'image')], ['Videos', mediaText(config.video, 'video'), () => openModels(false, 'video')]].map(([label, now, open]) => {
+      const row = element('div', 'setting-row'), about = element('span', '', label), button = element('button', 'rail-button', 'Change…'); button.type = 'button'; button.setAttribute('aria-label', `Change: ${label}`);
+      about.append(element('small', '', now)); button.addEventListener('click', open); row.append(about, button); return row;
+    }));
+  }
+  async function saveMedia(change) {
+    const kind = modelKind; $('#model-error').textContent = '';
+    try { const next = await api(`api/media/${kind}`, { method: 'POST', body: JSON.stringify(change) }); if (kind === modelKind) { mediaNow = next; renderModels(); } await showProvider(); }
+    catch (error) { $('#model-error').textContent = error.message; if (kind === modelKind) renderMediaOptions(); }
+  }
+  function renderMediaOptions() {
+    const box = $('#media-options'); box.replaceChildren(); if (!mediaNow) return;
+    const { choice, price } = mediaNow, { model } = choice, isImage = modelKind === 'image', focused = document.activeElement?.id, picks = element('div', 'media-picks');
+    const pick = (name, label, list) => {
+      if (list.length < 2) return;
+      const field = element('label', '', label), select = element('select'); select.id = `media-${name}`; select.append(...list.map(value => { const option = element('option', '', value); option.value = value; return option; })); select.value = choice[name];
+      select.addEventListener('change', () => saveMedia({ [name]: name === 'count' ? Number(select.value) : select.value })); field.append(select); picks.append(field);
+    };
+    if (isImage) pick('count', 'How many', [1, 2, 3, 4]);
+    pick('length', 'Length', model.lengths); pick('shape', 'Shape', model.shapes); pick('size', 'Resolution', model.sizes); pick('quality', 'Quality', model.qualities);
+    const tick = (name, label, about) => {
+      const row = element('label', 'setting-row'), text = element('span', '', label), input = element('input'); input.type = 'checkbox'; input.id = `media-${name}`; input.checked = choice[name]; text.append(element('small', '', about));
+      input.addEventListener('change', () => saveMedia({ [name]: input.checked })); row.append(text, input); return row;
+    };
+    box.append(element('strong', '', model.name), element('span', 'media-price', price === null ? 'Venice gives no price just now.' : isImage ? `About ${cents(price)} each time` : `About ${cents(price)} a video`), picks,
+      ...(isImage ? [tick('ask', 'Ask before making images', config.ownComputer ? 'On his own computer he never asks.' : 'Shows you the price and the description first.'), tick('blur', 'Blur adult images', 'Venice’s own filter.')] : [...(model.sound ? [tick('sound', 'With sound', 'Usually costs more.')] : []), element('small', '', 'Pip always shows the price and asks before he makes a video.')]));
+    if (focused?.startsWith('media-')) document.getElementById(focused)?.focus();
+  }
+  function renderMedia() {
+    renderMediaOptions();
+    const words = $('#model-search').value.toLowerCase().split(/\s+/), found = mediaModels.filter(model => words.every(word => `${model.name} ${model.id} ${model.private ? 'private' : 'anonymised'}`.toLowerCase().includes(word)));
+    $('#model-list').replaceChildren(...found.map(model => {
+      const button = element('button', 'project-option'), chosen = model.id === mediaNow?.choice.model.id, prices = Object.values(model.prices), low = Math.min(...prices), high = Math.max(...prices); button.type = 'button'; button.title = model.id; if (chosen) button.setAttribute('aria-current', 'true');
+      button.append(element('strong', '', chosen ? `${model.name} · in use` : model.name), element('span', '', [model.private ? 'Private' : 'Anonymised', ...(prices.length ? [`${cents(low)}${high > low ? ` to ${cents(high)}` : ''} an image`] : []), ...(model.lengths.length ? [model.lengths.length > 1 ? `${model.lengths[0]} to ${model.lengths.at(-1)}` : model.lengths[0]] : []), ...(model.sizes.length ? [model.sizes.join(', ')] : []), ...(model.sound ? ['sound on or off'] : []), ...(model.retires ? [`ends ${new Date(model.retires).toLocaleDateString()}`] : [])].join(' · ')));
+      button.addEventListener('click', () => saveMedia({ id: model.id })); return button;
+    }));
+    if (!found.length && mediaModels.length) $('#model-list').append(element('span', 'rail-label', 'No models found.'));
+  }
   function renderModels() {
+    $('#media-options').hidden = modelKind === 'chat'; if (modelKind !== 'chat') return renderMedia();
     const words = $('#model-search').value.toLowerCase().split(/\s+/);
     const offered = forHelper ? models.filter(model => !model.chatOnly) : models, inUse = forHelper ? config.helper.id || config.helper : config.model.id;
     const found = offered.filter(model => words.every(word => `${model.name} ${model.id} ${model.private ? 'private' : 'anonymised'}`.toLowerCase().includes(word)));
@@ -878,12 +944,20 @@
     }));
     if (!found.length && models.length) $('#model-list').append(element('span', 'rail-label', 'No models found.'));
   }
-  async function openModels(helper = false) {
-    forHelper = helper; $('#helper-note').hidden = !helper; $('#model-title').textContent = `Which model should ${helper ? 'Squeak' : 'Pip'} use?`;
-    $('#model-error').textContent = ''; $('#model-search').value = ''; renderModels(); $('#model-dialog').showModal();
-    try { models = await api('api/models'); renderModels(); $('#model-list [aria-current]')?.scrollIntoView({ block: 'center' }); }
+  async function openModels(helper = false, kind = 'chat') {
+    forHelper = helper; modelKind = kind; mediaNow = null; mediaModels = []; $('#model-kinds').hidden = helper;
+    document.querySelectorAll('[data-kind]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.kind === kind)));
+    $('#model-about').textContent = { chat: 'Prices are for a million tokens, roughly 750,000 words. Your choice applies to every session from your next message.', image: 'Ask Pip for an image in Build and he uses these choices, unless you ask for something else.', video: 'Ask Pip for a video in Build and he uses these choices, unless you ask for something else.' }[kind]; $('#helper-note').hidden = !helper; $('#model-title').textContent = kind === 'image' ? 'How should Pip make images?' : kind === 'video' ? 'How should Pip make videos?' : `Which model should ${helper ? 'Squeak' : 'Pip'} use?`;
+    $('#model-error').textContent = ''; $('#model-search').value = ''; renderModels(); if (!$('#model-dialog').open) $('#model-dialog').showModal();
+    try {
+      if (kind !== 'chat') {
+        const [now, list] = await Promise.all([api(`api/media/${kind}`), api(`api/media/${kind}/models`)]); if (modelKind !== kind) return;
+        mediaNow = now; mediaModels = list; renderModels(); $('#model-list [aria-current]')?.scrollIntoView({ block: 'nearest' }); $('#model-dialog').scrollTop = 0; return;
+      }
+      models = await api('api/models'); if (modelKind !== kind) return; renderModels(); $('#model-list [aria-current]')?.scrollIntoView({ block: 'center' }); }
     catch (error) { $('#model-error').textContent = error.message; }
   }
+  document.querySelectorAll('[data-kind]').forEach(button => button.addEventListener('click', () => openModels(false, button.dataset.kind)));
   $('#model-search').addEventListener('input', () => { renderModels(); $('#model-list').scrollTop = 0; });
   $('#provider').addEventListener('click', () => { if (!config.configured && config.canSaveKey) openKey(); else openModels(); });
   $('#change-key').addEventListener('click', () => { $('#model-dialog').close(); openKey(); });
@@ -979,7 +1053,7 @@
       try { text.textContent = (await api(`api/skills?${skillsQuery({ path: skill.path })}`)).text; } catch (error) { text.textContent = error.message; }
     });
     const use = element('button', 'rail-button', 'Use now'); use.type = 'button'; use.hidden = !skill.on;
-    use.addEventListener('click', () => { const prompt = $('#prompt'); prompt.value = `Use the ${skill.name} skill: ${prompt.value}`; $('#skills-dialog').close(); prompt.focus(); prompt.setSelectionRange(prompt.value.length, prompt.value.length); });
+    use.addEventListener('click', () => { const prompt = $('#prompt'); prompt.value = `Use the ${skill.name} skill: ${prompt.value}`; $('#settings-dialog').close(); prompt.focus(); prompt.setSelectionRange(prompt.value.length, prompt.value.length); });
     box.addEventListener('change', async () => {
       box.disabled = true; $('#skills-error').textContent = '';
       try { await api('api/skills', { method: 'POST', body: JSON.stringify({ path: skill.path, on: box.checked, session: current?.id }) }); skill.on = box.checked; use.hidden = !skill.on; renderSkillsCost(); }
@@ -1006,10 +1080,11 @@
   }
   async function loadSkills() { skills = await api(`api/skills?${skillsQuery()}`); renderSkills(); }
   const clearOffers = () => { $('#offer-list').replaceChildren(); $('#add-skill-status').textContent = ''; };
-  $('#skills').addEventListener('click', async () => {
+  async function openSkills() {
     $('#skills-error').textContent = ''; $('#skill-search').value = ''; $('#skill-source').value = ''; $('#add-skill').open = false; clearOffers(); $('#skill-folder').hidden = !config?.canChooseFolder;
-    try { await loadSkills(); $('#skills-dialog').showModal(); } catch (error) { report(error); }
-  });
+    showTab('skills');
+    try { await loadSkills(); } catch (error) { $('#skills-error').textContent = error.message; }
+  }
   function offerRow(offer, source, commit) {
     const row = element('div', 'skill-row'), about = element('div', 'offer-about', offer.name), controls = element('div', 'skill-controls'), view = element('details'), add = element('button', 'send', 'Add'); add.type = 'button';
     about.append(element('small', '', offer.problem || offer.description), element('small', '', `${offer.files} file${offer.files === 1 ? '' : 's'}, ${Math.max(1, Math.round(offer.size / 1000)).toLocaleString()} kB`));
@@ -1053,7 +1128,7 @@
     }));
     if (!hooks.length) $('#hooks-list').append(element('p', '', 'No hooks yet.'));
   }
-  $('#hooks').addEventListener('click', () => { $('#hooks-error').textContent = ''; renderHooks(); $('#hooks-dialog').showModal(); });
+  function openHooks() { $('#hooks-error').textContent = ''; renderHooks(); showTab('hooks'); }
   $('#hook-form').addEventListener('submit', async event => {
     event.preventDefault();
     const command = $('#hook-command').value.trim(), moment = $('#hook-event').value; if (!command) return;
@@ -1085,11 +1160,11 @@
     add.addEventListener('click', async () => {
       const label = add.textContent; add.disabled = true; add.textContent = 'Adding…'; $('#market-status').textContent = '';
       try {
-        if (item.kind === 'skill') { const { name } = await api('api/skills/add', { method: 'POST', body: JSON.stringify({ source: item.source, commit: item.commit, id: item.id }) }); $('#market-status').textContent = `Added ${name}. Switch it on under Skills when you want Pip to use it.`; }
+        if (item.kind === 'skill') { const { name } = await api('api/skills/add', { method: 'POST', body: JSON.stringify({ source: item.source, commit: item.commit, id: item.id }) }); $('#market-status').textContent = `Added ${name}. Switch it on in Settings, under Skills, when you want Pip to use it.`; }
         else {
           await api('api/mcp', { method: 'POST', body: JSON.stringify({ action: 'add', name: item.name, command: item.command, env: keys.filter(([, input]) => input.value.trim()).map(([name, input]) => `${name}=${input.value.trim()}`).join('\n') }) });
           // Its own dialog shows it start, or why it could not.
-          $('#marketplace-dialog').close(); $('#mcp').click();
+          $('#marketplace-dialog').close(); openMcp();
         }
         item.added = true; add.textContent = 'Added';
       } catch (error) { add.disabled = false; add.textContent = label; $('#market-status').textContent = error.message; }
@@ -1098,7 +1173,7 @@
   }
   function renderMarket() {
     const words = $('#market-search').value.toLowerCase().split(/\s+/), found = market.filter(item => words.every(word => `${item.title} ${item.description} ${item.by}`.toLowerCase().includes(word)));
-    $('#market-list').replaceChildren(...[['skill', 'Skills'], ['mcp', 'MCP servers']].flatMap(([kind, title]) => { const rows = found.filter(item => item.kind === kind).map(marketRow); return rows.length ? [element('h3', '', title), ...rows] : []; }));
+    $('#market-list').replaceChildren(...[['mcp', 'MCP servers'], ['skill', 'Skills']].flatMap(([kind, title]) => { const rows = found.filter(item => item.kind === kind).map(marketRow); return rows.length ? [element('h3', '', title), ...rows] : []; }));
     if (!found.length && market.length) $('#market-list').append(element('p', '', 'Nothing matches.'));
   }
   $('#market-search').addEventListener('input', renderMarket);
@@ -1148,20 +1223,32 @@
   }
   const isServerJson = () => /^\s*(\{|"[^"]*"\s*:)/.test($('#mcp-command').value), showServerFields = () => { $('#mcp-more').hidden = isServerJson(); $('#mcp-name').required = !isServerJson(); };
   $('#mcp-command').addEventListener('input', showServerFields);
-  $('#mcp').addEventListener('click', async () => {
+  async function openMcp() {
     $('#mcp-form').reset(); showServerFields(); $('#add-mcp').open = false; openServers.clear(); shownServers = '';
     $('#mcp-asks').textContent = config?.ownComputer ? 'On his own computer he uses them without asking.' : 'Pip asks before using a tool until you set it to Allow.'; $('#mcp-asks').textContent += ' In Plan he only has tools you set to work there too.';
-    $('#mcp-dialog').showModal(); await changeServer({ action: 'start' });
-  });
+    showTab('mcp'); await changeServer({ action: 'start' });
+  }
   $('#mcp-form').addEventListener('submit', async event => {
     event.preventDefault(); const button = $('#mcp-form').querySelector('button'); button.disabled = true;
     if (await changeServer({ action: 'add', name: $('#mcp-name').value, command: $('#mcp-command').value, env: $('#mcp-env').value })) { $('#mcp-form').reset(); showServerFields(); $('#add-mcp').open = false; }
     button.disabled = false;
   });
-  setInterval(() => { if ($('#mcp-dialog').open && servers.some(server => server.status === 'starting')) api('api/mcp').then(showServers).catch(() => {}); }, 700);
+  setInterval(() => { if (showsTab('mcp') && servers.some(server => server.status === 'starting')) api('api/mcp').then(showServers).catch(() => {}); }, 700);
   $('#skill-search').addEventListener('input', renderSkills);
-  $('#settings').addEventListener('click', () => { fillSettingsValues(); renderPermRules(); $('#settings-error').textContent = ''; $('#settings-status').textContent = ''; $('#settings-dialog').showModal(); });
-  addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && event.key === ',') { event.preventDefault(); $('#settings').click(); } });
+  const openPreferences = tab => { fillSettingsValues(); renderPermRules(); showTab(tab); };
+  const openers = { pip: () => openPreferences('pip'), chat: () => openPreferences('chat'), models: () => { fillSettingsValues(); renderModelRows(); showTab('models'); }, skills: openSkills, mcp: openMcp, hooks: openHooks, budget: openBudget, things: () => openThings() };
+  /** Opens at the tab that was last used. */
+  const openSettings = (tab = $('#settings-dialog [role=tab][aria-selected=true]').dataset.tab) => openers[tab]();
+  $('#settings').addEventListener('click', () => openSettings());
+  const tabButtons = [...document.querySelectorAll('#settings-dialog [role=tab]')];
+  tabButtons.forEach((button, index) => {
+    button.addEventListener('click', () => openSettings(button.dataset.tab));
+    button.addEventListener('keydown', event => {
+      const to = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabButtons.length - 1 }[event.key]; if (to === undefined) return;
+      event.preventDefault(); const next = tabButtons.at(to % tabButtons.length); next.focus(); next.click();
+    });
+  });
+  addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && event.key === ',') { event.preventDefault(); openSettings(); } });
   for (const key of ['sendOnEnter', 'composerHints', 'animations', 'notifications', 'sound', 'compactionAuto', 'autoEdits']) {
     document.querySelector(`#set-${key}`).addEventListener('change', async () => {
       const field = document.querySelector(`#set-${key}`);
@@ -1189,9 +1276,7 @@
     $('#perm-pattern').value = ''; saveSettingsPatch({ permissions: [...settings.permissions, { pattern, effect }] });
   });
   $('#settings-reset').addEventListener('click', () => saveSettingsPatch(structuredClone(FACTORY_SETTINGS)).then(() => window.pipRoom.toast('Settings reset to defaults.')));
-  $('#settings-model').addEventListener('click', () => { $('#settings-dialog').close(); openModels(); });
-  $('#settings-helper').addEventListener('click', () => { $('#settings-dialog').close(); openModels(true); });
-  $('#settings-key').addEventListener('click', () => { $('#settings-dialog').close(); openKey(); });
+  $('#settings-key').addEventListener('click', openKey);
 
   addEventListener('hashchange', () => openSession(location.hash.slice(1)));
   setInterval(poll, 150);

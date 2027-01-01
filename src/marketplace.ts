@@ -12,7 +12,7 @@ function clean(item: any): Item[] {
   const { title, description, by, link, needs } = item, about = { title, description, by, link, needs };
   if (item.kind === 'skill') {
     const { source, commit, id } = item;
-    return line(source, 200) && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(source) && /^[0-9a-f]{40}$/.test(commit) && line(id, 200) ? [{ ...about, kind: 'skill', source, commit, id }] : [];
+    return line(source, 200) && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(source) && /^[0-9a-f]{40}$/.test(commit) && (id === '' || line(id, 200)) ? [{ ...about, kind: 'skill', source, commit, id }] : [];
   }
   const { name, command, keys = [] } = item;
   if (item.kind !== 'mcp' || !line(name, 30) || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || !line(command, 1000) || !Array.isArray(keys) || !keys.every(key => line(key?.name, 60) && /^[A-Za-z_]\w*$/.test(key.name) && line(key.about, 200))) return [];
@@ -32,4 +32,5 @@ export async function marketplace(bundled: string, fetcher: typeof fetch = fetch
     return { online: true, items: readList(await response.text()) };
   } catch { return { online: false, items: readList(await readFile(bundled, 'utf8')) }; }
 }
-export const itemName = (item: Item) => item.kind === 'mcp' ? item.name : basename(item.id);
+/** A skill with no id is the repository itself. */
+export const itemName = (item: Item) => item.kind === 'mcp' ? item.name : basename(item.id || item.source);

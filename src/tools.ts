@@ -6,18 +6,19 @@ import type { Message, ToolCall } from './types.ts';
 import { BackgroundCommands, launch } from './commands.ts';
 import { createDiff } from './diff.ts';
 import type { McpTool } from './mcp.ts';
+import type { PreparedMedia } from './media.ts';
 import { askWeb } from './venice.ts';
 
-export type Permission = 'write' | 'command' | 'page' | 'mcp';
+export type Permission = 'write' | 'command' | 'page' | 'mcp' | 'image' | 'video';
 export type PreparedTool = {
   call: ToolCall; name: string; args: any; root: string;
-  approval: Permission | null; diff?: string; path?: string; before?: string; content?: string; created?: boolean; mode?: number; mcp?: McpTool;
+  approval: Permission | null; diff?: string; path?: string; before?: string; content?: string; created?: boolean; mode?: number; mcp?: McpTool; media?: PreparedMedia;
 };
 export type ToolResult = { content: string; activity: 'read' | 'build' | 'test' };
 
 const string = (value: unknown, fallback = '') => typeof value === 'string' ? value : fallback;
-const schema = (properties: object, required: string[]) => ({ type: 'object', properties, required, additionalProperties: false });
-const definition = (name: string, description: string, parameters: object) => ({ type: 'function', function: { name, description, parameters } });
+export const schema = (properties: object, required: string[]) => ({ type: 'object', properties, required, additionalProperties: false });
+export const definition = (name: string, description: string, parameters: object) => ({ type: 'function', function: { name, description, parameters } });
 export const toolDefinitions = [
   definition('read_file', 'Read a UTF-8 text file inside the project.', schema({ path: { type: 'string' } }, ['path'])),
   definition('list_files', 'List files in a project directory.', schema({ path: { type: 'string' } }, ['path'])),
@@ -93,7 +94,7 @@ export function inside(root: string, path: string) {
   const rel = relative(root, path);
   return rel === '' || (!rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel));
 }
-async function contained(root: string, requested: string, allowMissing = false) {
+export async function contained(root: string, requested: string, allowMissing = false) {
   const base = await realpath(root);
   let path = resolve(base, requested || '.');
   try { path = await realpath(path); }

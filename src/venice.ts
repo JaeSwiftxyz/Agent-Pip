@@ -36,7 +36,7 @@ export async function readCredit(key: string, fetchImpl: typeof fetch = fetch): 
   return Math.max(0, USD) + Math.max(0, DIEM) + Math.max(0, BUNDLED_CREDITS);
 }
 
-function veniceKey() {
+export function veniceKey() {
   const key = process.env.VENICE_API_KEY;
   if (!key) throw new Error('Set VENICE_API_KEY in the environment before starting Agent Pip.');
   return key;
