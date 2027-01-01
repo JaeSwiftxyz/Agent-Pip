@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process';
 import { createServer as createHttpServer, type Server } from 'node:http';
-import { createReadStream } from 'node:fs';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, extname, isAbsolute, join, resolve } from 'node:path';
@@ -11,6 +10,7 @@ import { AgentEngine, projectOf } from './engine.ts';
 import { itemName, marketplace } from './marketplace.ts';
 import { isLow, jarFill } from './jar.ts';
 import { fitChoice, listMedia, priceOf, type MediaChoice, type MediaKind } from './media.ts';
+import { Previews, sendFile, types } from './preview.ts';
 import { isServerJson, readKeys, readServers } from './mcp.ts';
 import { loadInstructions } from './instructions.ts';
 import { findSkills, skillText } from './skills.ts';
@@ -23,7 +23,6 @@ import { lookForUpdate, type Update } from './updates.ts';
 import packageJson from '../package.json' with { type: 'json' };
 
 const publicDirectory = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
-const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.svg': 'image/svg+xml' };
 const json = (response: any, status: number, value: unknown) => {
   response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   response.end(JSON.stringify(value));
@@ -57,6 +56,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
   const store = options.store || new SessionStore();
   const engine = options.engine || new AgentEngine(store);
   engine.ownComputer = Boolean(options.ownComputer);
+  const previews = new Previews();
   const defaultRoot = options.root === null ? null : await realpath(resolve(options.root || process.cwd()));
   const describe = async (session: Session) => {
     const { tokens, canCompact } = contextOf(session);
@@ -214,7 +214,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         return json(response, 201, await describe(await store.get(created.id)));
       }
       if (url.pathname === '/api/choose-folder' && request.method === 'POST') return json(response, 200, { root: await (options.chooseFolder || chooseFolderOnMac)((await body(request)).for === 'skill' ? 'Choose a skill for Pip' : 'Choose a project for Pip') });
-      const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|compact|undo|disallow|withdraw|rename|auto-edits|commands|files|end-command|delete|stop|events|live|made))?$/);
+      const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|compact|undo|disallow|withdraw|rename|auto-edits|commands|files|end-command|delete|stop|events|live|made|preview))?$/);
       if (match) {
         const id = match[1], action = match[2];
         if (action === 'live' && request.method === 'GET') return json(response, 200, engine.live(id));
@@ -227,15 +227,16 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
           // Long chats run to many megabytes, so the page asks only for what it has not seen.
           return json(response, 200, { ...await describe(session), messages: undefined, events: session.events.slice(Number(after)) });
         }
+        // On his own computer the page shows his screen instead.
+        if (action === 'preview' && !options.ownComputer) {
+          if (request.method === 'POST') await previews.allowInternet(id);
+          return json(response, 200, await previews.page(session));
+        }
         if (action === 'made' && request.method === 'GET') {
           // Only files a tool in this chat says it made, and only as what they are.
           const made = (session.events.find(event => event.id === Number(url.searchParams.get('event')) && event.type === 'tool')?.data as any)?.made?.[Number(url.searchParams.get('item'))], type = typeof made === 'string' && types[extname(made)];
           if (!type || !/^(image|video)\//.test(type) || extname(made) === '.svg') return json(response, 404, { error: 'Not found.' });
-          const { path } = await contained(session.root, made), { size } = await stat(path), part = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range || '');
-          const start = part ? Number(part[1]) : 0, end = part?.[2] ? Math.min(Number(part[2]), size - 1) : size - 1;
-          if (part && start > end) { response.writeHead(416, { 'content-range': `bytes */${size}` }); response.end(); return; }
-          response.writeHead(part ? 206 : 200, { 'content-type': type, 'content-length': end - start + 1, 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff', 'cache-control': 'no-cache', ...(part ? { 'content-range': `bytes ${start}-${end}/${size}` } : {}) });
-          createReadStream(path, { start, end: Math.max(end, 0) }).on('error', () => response.destroy()).pipe(response); return;
+          return await sendFile(request, response, (await contained(session.root, made)).path, { 'content-type': type, 'cache-control': 'no-cache' });
         }
         if (action === 'prompt' && request.method === 'POST') {
           const data = await body(request, 30_000_000);
@@ -277,7 +278,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         }
         if (action === 'delete' && request.method === 'POST') {
           if (engine.isBusy(id) || engine.helper(id)) return json(response, 409, { error: 'Pip is still working in this session. Stop him first.' });
-          await engine.commands(id).stopAll(); await store.remove(id); return json(response, 200, { ok: true });
+          await engine.commands(id).stopAll(); await previews.close(id); await store.remove(id); return json(response, 200, { ok: true });
         }
         if (action === 'stop' && request.method === 'POST') { await engine.stop(id); return json(response, 200, { ok: true }); }
         if (action === 'events' && request.method === 'GET') {
@@ -298,16 +299,18 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
       const path = resolve(publicDirectory, `.${url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname)}`);
       if (!path.startsWith(`${publicDirectory}/`)) return json(response, 404, { error: 'Not found.' });
       const content = await readFile(path);
-      response.writeHead(200, { 'content-type': types[extname(path)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+      response.writeHead(200, { 'content-type': types[extname(path)] || 'application/octet-stream', 'cache-control': 'no-cache',
+        // A page Pip builds is shown in a frame. It may not leave this computer, or put Pip's own page in a frame.
+        ...(extname(path) === '.html' ? { 'content-security-policy': "frame-src 'self' http://127.0.0.1:* http://localhost:*; frame-ancestors 'none'" } : {}) });
       response.end(request.method === 'HEAD' ? undefined : content);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       json(response, error.code === 'ENOENT' || /not found|Approval/i.test(message) ? 404 : /busy|working/i.test(message) ? 409 : 400, { error: message });
     }
   });
-  await new Promise<void>(resolveListen => server.listen(options.port ?? 4173, options.host || '127.0.0.1', resolveListen));
+  await new Promise<void>((resolveListen, reject) => { server.once('error', reject); server.listen(options.port ?? 4173, options.host || '127.0.0.1', resolveListen); });
   const address = server.address();
-  return { server, engine, port: typeof address === 'object' && address ? address.port : 0, close: () => new Promise<void>((resolveClose, reject) => server.close(error => error ? reject(error) : resolveClose())) };
+  return { server, engine, port: typeof address === 'object' && address ? address.port : 0, close: async () => { await previews.close(); await new Promise<void>((resolveClose, reject) => server.close(error => error ? reject(error) : resolveClose())); } };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

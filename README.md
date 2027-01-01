@@ -199,6 +199,14 @@ Click the model's name below the message box to choose another Venice model. The
 
 Paste, drop or add images to show them to Pip. They are shrunk, stored in `images` beside the sessions and sent to Venice again with each step, up to the number the model accepts.
 
+## Watching him work
+
+On your own computer, a screen opens beside Pip once there is something to show. **Preview** has the web page he is building, drawn as it would look on a wide screen, and refreshes when a file it uses changes. If he starts a development server, it shows that instead, and it shows images and videos he makes. **Console** has his commands and what they print, as they run. It goes to whichever he is using until you choose one yourself.
+
+Drag the lines to resize the pictures. **Pip**, **Both** and **His work** choose what you see. On Pip's PC, his desktop is there instead.
+
+A page Pip writes opens by itself, so it starts without the internet and can only use web files in its project. If it asks for anything online, such as a font, you see which site and can choose **Allow internet**. That lasts for the chat until Pip closes, and a page with the internet could also send those files out. A development server is an ordinary command, so this does not apply to it.
+
 ## Making images and videos
 
 Ask for an image or a video in **Build**. Pip shows what he will make, with which model and for about how much, and waits for your answer. What he makes appears in the chat and is saved in the project, in `images` or `videos` unless you say where. He never overwrites a file.

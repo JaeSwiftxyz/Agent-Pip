@@ -188,15 +188,17 @@
     return views;
   }
   const madeViews = new Map();
+  function madeMedia({ id, data }, path, item) {
+    const isVideo = path.endsWith('.mp4'), media = element(isVideo ? 'video' : 'img'); media.src = `api/sessions/${current.id}/made?event=${id}&item=${item}`;
+    media.addEventListener('error', () => media.replaceWith(element('p', 'gone', 'This file has been moved or deleted.')));
+    if (isVideo) { media.controls = true; media.preload = 'metadata'; } else media.alt = data.args.prompt || path; return media;
+  }
   /** Images and videos Pip made. Kept, so a video is not loaded again with every new message. */
   function madeView({ id, data }) {
     const key = `${current.id} ${id}`; if (madeViews.has(key)) return madeViews.get(key);
     const view = element('article', 'message made'), meta = element('div', 'message-meta'), box = element('div', 'images'); meta.append(element('strong', '', 'Made by Pip'), element('span', '', data.args.model || ''));
     box.append(...data.made.map((path, item) => {
-      const src = `api/sessions/${current.id}/made?event=${id}&item=${item}`, figure = element('figure'), isVideo = path.endsWith('.mp4'), media = element(isVideo ? 'video' : 'img'), link = element('a', '', path);
-      const gone = () => media.replaceWith(element('p', 'gone', 'This file has been moved or deleted.'));
-      media.src = src; media.addEventListener('error', gone); link.href = src; link.target = '_blank'; link.rel = 'noreferrer';
-      if (isVideo) { media.controls = true; media.preload = 'metadata'; } else media.alt = data.args.prompt || path;
+      const figure = element('figure'), media = madeMedia({ id, data }, path, item), link = element('a', '', path); link.href = media.src; link.target = '_blank'; link.rel = 'noreferrer';
       figure.append(media, link); return figure;
     }));
     view.append(meta, box); madeViews.set(key, view); return view;
@@ -310,8 +312,8 @@
   setInterval(() => { if (!document.hidden) refreshRoom(); }, 10_000);
   function approvalView(event) {
     const data = event.data;
-    const box = element('div', 'tool-call approval');
-    box.append(element('div', 'tool-call-head', `${data.helper ? 'Squeak asks: approve' : 'Approve'} ${{ write: 'file edit', command: data.args.background ? 'command, to keep running in the background' : 'command', page: 'opening this web page', mcp: `using ${data.mcp?.tool} from ${data.mcp?.server}`, image: `making ${data.args.count === 1 ? 'an image' : `${data.args.count} images`} for about ${cents(data.args.price)}`, video: `making a video for about ${cents(data.args.price)}` }[data.kind]}?`));
+    const box = element('div', 'tool-call approval'), price = data.args.price === undefined ? '' : cents(data.args.price);
+    box.append(element('div', 'tool-call-head', `${data.helper ? 'Squeak asks: approve' : 'Approve'} ${{ write: 'file edit', command: data.args.background ? 'command, to keep running in the background' : 'command', page: 'opening this web page', mcp: `using ${data.mcp?.tool} from ${data.mcp?.server}`, image: `making ${data.args.count === 1 ? 'an image' : `${data.args.count} images`} for about ${price}`, video: `making a video for about ${price}` }[data.kind]}?`));
     box.append(data.kind === 'write' ? diffView(data.diff) : element('pre', '', data.mcp ? JSON.stringify(data.args, null, 2) : data.args.price !== undefined ? `${data.args.prompt}\n\n${madeDetails(data.args)}\nSaved as ${data.args.path}` : data.args.url || commandText(data.args.argv)));
     const controls = element('div', 'approval-controls');
     for (const [label, answer] of [['Allow', { allow: true }], ...(['page', 'video'].includes(data.kind) ? [] : [[data.mcp ? 'Always allow this tool' : data.kind === 'image' ? 'Always allow images' : data.kind === 'write' ? 'Allow all edits' : 'Always allow', { allow: true, always: true }]]), ['Deny', { allow: false }]]) {
@@ -326,13 +328,16 @@
     }
     box.append(controls); return box;
   }
+  const lastStep = session => session.events.findLast(e => ['permission', 'approval', 'tool', 'message'].includes(e.type));
+  /** What he was allowed to do and is doing now. */
+  function allowedRequest(session) { const last = lastStep(session); return last?.type === 'approval' && last.data.allow ? session.events.find(e => e.type === 'permission' && e.data.id === last.data.id) || last : null; }
   function statusText(session) {
     if (live.hook) return `Running your hook: ${live.hook}`;
     if (live.starting) return 'Getting your MCP servers ready…';
     if (live.compacting) return `Compacting the conversation… · ${live.seconds}s`;
-    const last = session.events.findLast(e => ['permission', 'approval', 'tool', 'message'].includes(e.type));
+    const last = lastStep(session);
     if (last?.type === 'permission') return 'Waiting for your answer';
-    const request = last?.type === 'approval' && last.data.allow && (session.events.find(e => e.type === 'permission' && e.data.id === last.data.id) || last);
+    const request = allowedRequest(session);
     if (request && request.data.kind === 'command') return `Running ${commandText(request.data.args.argv)} · ${Math.max(0, Math.round((Date.now() - Date.parse(last.createdAt)) / 1000))}s`;
     if (['image', 'video'].includes(request?.data.kind)) return `Making ${request.data.kind === 'video' ? 'the video, which takes a few minutes' : request.data.args.count === 1 ? 'the image' : 'the images'} · ${Math.max(0, Math.round((Date.now() - Date.parse(last.createdAt)) / 1000))}s`;
     if (request && request.data.mcp) return `Using ${request.data.mcp.tool} from ${request.data.mcp.server} · ${Math.max(0, Math.round((Date.now() - Date.parse(last.createdAt)) / 1000))}s`;
@@ -394,6 +399,7 @@
     const sendKey = settings.sendOnEnter ? 'Enter' : `${isMac ? 'Cmd' : 'Ctrl'}+Enter`;
     $('#composer-hint').textContent = `${sendKey} to send · @ to point at a file${current?.instructions.length ? ' · following AGENTS.md' : ''}`; $('#composer-hint').title = (current?.instructions || []).join('\n');
     if (follow) list.scrollTop = list.scrollHeight;
+    if (live.output) renderWork();
   }
   const doings = { tea: 'thinking', read: 'reading', web: 'looking things up', build: 'editing a file', run: 'running a command', test: 'running the tests', passed: 'the tests pass', failed: 'some tests failed' };
   const helperText = helper => `${helper.question ? 'needs your answer' : doings[helper.doing] || 'working'} · ${helper.seconds}s`;
@@ -457,9 +463,9 @@
     wasAsking = questions.length > 0;
     // Rebuilding when nothing changed would swallow clicks on the approval buttons.
     const key = `${session.id} ${session.events.length} ${session.busy} ${live.helper?.question?.id} ${settings.thinking} ${settings.toolCalls} ${roomNow.jar?.low} ${Boolean(roomNow.jar?.budget)}`;
-    if (switched) { commands = []; renderCommands(); refreshCommands(); }
-    if (key === rendered) return;
-    rendered = key;
+    if (switched) { commands = []; pageNow = null; workPicked = false; shownWork = null; renderCommands(); refreshCommands(); refreshWork(); }
+    renderWork(); if (key === rendered) return;
+    rendered = key; if (!switched) refreshWork();
     const views = chatViews(session.events);
     views.push(...questions.map(approvalView));
     if (!busy && session.events.findLast(e => e.type === 'done')?.text === 'limit') views.push(continueView());
@@ -662,6 +668,78 @@
     try { await api(`api/sessions/${current.id}/compact`, { method: 'POST', body: '{}' }); await loadEvents(); }
     catch (error) { report(error); }
   });
+  /** Where a server he started can be opened. Only on this computer, and never Pip himself. */
+  function addressIn({ output }) {
+    for (const [found] of output.matchAll(/https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::\d+)?[^\s"'<>)]*/g)) {
+      const link = found.replace(/\/\/(0\.0\.0\.0|\[::1?\])/, '//localhost'); if (!URL.canParse(link)) continue;
+      const { hostname, port } = new URL(link); if (['localhost', '127.0.0.1'].includes(hostname) && port !== location.port) return link;
+    }
+  }
+  let workThere = false, workTab = 'console', workPicked = false, shownWork = null, shownRun = 0, loadedWork = '', shownConsole = '', lookingAtWork = false, pageNow = null;
+  /** The commands of this chat, as a terminal would show them. */
+  function consoleEntries() {
+    const entries = current.events.filter(e => e.type === 'tool' && e.data.tool === 'run_command').slice(-30).map(({ data }) => {
+      const id = /^Background command (\d+) /.exec(data.result)?.[1], running = id && commands.find(command => command.id === Number(id) && commandText(command.argv) === commandText(data.args.argv));
+      return { title: commandText(data.args.argv), state: running ? running.status || 'Running' : '', output: running ? running.output : data.result };
+    });
+    const request = busy && allowedRequest(current);
+    if (request && request.data.kind === 'command') entries.push({ title: commandText(request.data.args.argv), state: 'Running', output: live.output || '', now: true });
+    return entries;
+  }
+  /** What he is building: a server he left running, or the newest of a page he wrote and images or videos he made. */
+  function previewNow() {
+    const server = commands.findLast(command => command.status === null && addressIn(command));
+    // A plain server does not refresh the page by itself, so this does after each edit.
+    if (server) { const url = addressIn(server); return { key: url, url, name: url, version: [...writes(current).values()].flat().length }; }
+    const made = current.events.findLast(e => e.type === 'tool' && e.data.made);
+    if (made && !(pageNow?.event > made.id)) return { key: `made ${made.id}`, made, name: made.data.made.join(', '), version: 0 };
+    return pageNow && { key: pageNow.url, url: pageNow.url, name: pageNow.path, version: pageNow.version, blocked: pageNow.blocked };
+  }
+  function showWork(tab, picked = false) { workTab = tab; workPicked ||= picked; renderWork(); }
+  function renderWork() {
+    if (!current || config?.ownComputer) return;
+    const entries = consoleEntries(), preview = previewNow(), news = preview && `${preview.key} ${preview.version}`, there = Boolean(preview || entries.length), run = entries.at(-1)?.now ? current.events.length : 0;
+    // Once for each, or a server that is still starting would take turns with its own output.
+    if (!workPicked) { if (news && news !== shownWork) workTab = 'preview'; else if (run && run !== shownRun) workTab = 'console'; }
+    shownWork = news; if (run) shownRun = run; if (!preview) workTab = 'console';
+    if (there !== workThere) { workThere = there; return applyView(); }
+    if ($('.workspace').dataset.view === 'pip') return;
+    for (const button of document.querySelectorAll('[data-work]')) { const on = button.dataset.work === workTab; button.setAttribute('aria-selected', String(on)); button.tabIndex = on ? 0 : -1; $(`#${button.dataset.work}-panel`).hidden = !on; }
+    $('#preview-tab').disabled = !preview; $('#preview-tab').title = preview ? '' : 'There is no page to show yet.';
+    const isPage = workTab === 'preview' && preview.url; $('#work-name').textContent = $('#work-name').title = workTab === 'preview' ? preview.name : '';
+    $('#work-reload').hidden = $('#work-open').hidden = !isPage; if (isPage) $('#work-open').href = preview.url;
+    if (workTab === 'console') {
+      const text = JSON.stringify(entries); if (text === shownConsole) return; shownConsole = text;
+      const box = $('#console-panel'), follow = atEnd(box) || !box.childElementCount;
+      box.replaceChildren(...entries.map(({ title, state, output }) => { const row = element('div', 'ran'); row.append(element('strong', '', `$ ${title}`), ...(state ? [element('small', '', state)] : []), element('pre', '', output)); return row; }));
+      if (follow) box.scrollTop = box.scrollHeight; return;
+    }
+    $('#work-blocked').hidden = !preview.blocked?.length; if (preview.blocked?.length) $('#work-blocked span').textContent = $('#work-blocked').title = `Blocked: ${preview.blocked.join(', ')}. With the internet, this page could also send out project files.`;
+    $('#preview').hidden = !preview.url; $('#preview-made').hidden = Boolean(preview.url); fitPreview();
+    // Only loaded once it is on show.
+    if (loadedWork === news) return; loadedWork = news;
+    if (preview.url) { $('#preview').src = preview.url; $('#preview-made').replaceChildren(); } else { $('#preview').removeAttribute('src'); $('#preview-made').replaceChildren(...preview.made.data.made.map((path, item) => madeMedia(preview.made, path, item))); }
+  }
+  /** Shown as it would be on a 1,280 pixel wide screen, made smaller to fit. */
+  function fitPreview() {
+    const { clientWidth: width, clientHeight: height } = $('#preview-box'), scale = Math.min(1, width / 1280); if (!width) return;
+    Object.assign($('#preview').style, { width: `${width / scale}px`, height: `${height / scale}px`, transform: `scale(${scale})` });
+  }
+  new ResizeObserver(fitPreview).observe($('#preview-box'));
+  async function refreshWork() {
+    if (!current || !config || config.ownComputer || lookingAtWork) return;
+    const { id } = current; lookingAtWork = true; let page = null;
+    try { page = await api(`api/sessions/${id}/preview`); } catch {} finally { lookingAtWork = false; }
+    if (current.id !== id) return refreshWork();
+    pageNow = page; renderWork();
+  }
+  for (const button of document.querySelectorAll('[data-work]')) {
+    button.addEventListener('click', () => showWork(button.dataset.work, true));
+    button.addEventListener('keydown', event => { if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return; const other = [...document.querySelectorAll('[data-work]')].find(one => one !== button); if (!other.disabled) { other.click(); other.focus(); } });
+  }
+  $('#work-reload').addEventListener('click', () => { loadedWork = ''; renderWork(); });
+  $('#work-internet').addEventListener('click', async () => { try { pageNow = await api(`api/sessions/${current.id}/preview`, { method: 'POST', body: '{}' }); renderWork(); } catch (error) { report(error); } });
+  setInterval(() => { if (!document.hidden && (busy || live.helper || ($('.workspace').dataset.view !== 'pip' && workTab === 'preview'))) refreshWork(); }, 2000);
   const commandRows = new Map();
   function commandRow({ id, argv }) {
     const row = element('div', 'tool-call'), status = element('span'), head = element('div', 'tool-call-head', commandText(argv)), output = element('pre'), controls = element('div', 'approval-controls');
@@ -682,7 +760,7 @@
       if (!commandRows.has(command.id)) commandRows.set(command.id, commandRow(command));
       const { status, output, controls, link } = commandRows.get(command.id), follow = atEnd(output);
       status.textContent = command.status || 'Running'; controls.hidden = command.status !== null;
-      const address = command.output.match(/https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?[^\s"'<>)]*/)?.[0];
+      const address = addressIn(command);
       link.hidden = !address; if (address) { link.href = address; link.title = address; }
       if (output.textContent !== command.output) { output.textContent = command.output; if (follow) output.scrollTop = output.scrollHeight; }
       output.hidden = !command.output;
@@ -693,7 +771,7 @@
   }
   async function refreshCommands() {
     const id = current.id;
-    try { const latest = await api(`api/sessions/${id}/commands`); if (current.id === id) { commands = latest; renderCommands(); } }
+    try { const latest = await api(`api/sessions/${id}/commands`); if (current.id === id) { commands = latest; renderCommands(); renderWork(); } }
     catch (error) { report(error); }
   }
   $('#commands').addEventListener('click', () => { $('#commands-error').textContent = ''; renderCommands(); $('#commands-dialog').showModal(); });
@@ -782,6 +860,8 @@
   try { const saved = JSON.parse(localStorage.getItem('pip-layout') || '{}'); if (Number.isFinite(saved.share)) layout.share = window.pipLayout.clamp(saved.share, 0.3, 0.7); if (Number.isFinite(saved.stage)) layout.stage = saved.stage; if (Number.isFinite(saved.focusChat)) layout.focusChat = saved.focusChat; } catch {}
   function saveLayout() { try { localStorage.setItem('pip-layout', JSON.stringify(layout)); } catch {} }
   /** How tall the picture above the chat may be, so both panes fit across and the chat keeps room to talk in. */
+  /** How much taller than the picture's own height the larger pane is, once the line between them is dragged. */
+  const tallest = () => document.querySelector('.workspace').dataset.view === 'both' ? Math.max(...Object.values(window.pipLayout.paneHeights(layout.share))) : 1;
   function stageBounds() {
     const ws = document.querySelector('.workspace'), css = getComputedStyle(ws), both = ws.dataset.view === 'both';
     // Width over height: the two panes together, the workshop, or one of the panes.
@@ -792,18 +872,18 @@
     }
     const fits = width => Math.floor((width - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - (both ? 14 : 0)) / shape);
     const extras = ['.room-bottom', '.activity', '.conversation-head', '.composer'].reduce((sum, selector) => sum + (document.querySelector(selector)?.offsetHeight || 0), 0);
-    const leaving = (chat, width) => Math.max(100, Math.min(fits(width), Math.floor(ws.clientHeight - extras - chat)));
+    const leaving = (chat, width) => Math.max(100, Math.min(fits(width), Math.floor((ws.clientHeight - extras - chat) / tallest())));
     // At first the picture is as wide as the chat, which keeps 220 pixels. Dragged further down, it may use the empty space at the sides.
     return { min: 100, max: leaving(100, ws.parentElement.clientWidth - $('.session-rail').offsetWidth), usual: leaving(220, ws.clientWidth) };
   }
   function applyLayout() {
-    if (!document.body.classList.contains('own')) return;
     // The line that sets the height is hidden in Focus view, so there the picture fills its side.
     const ws = document.querySelector('.workspace'), bounds = stageBounds();
     const height = window.pipLayout.dragStage((focusOn ? null : layout.stage) ?? bounds.usual, 0, bounds), panes = window.pipLayout.paneHeights(layout.share);
     ws.style.setProperty('--stage-h', `${height}px`);
     ws.style.setProperty('--web-h', String(panes.web));
     ws.style.setProperty('--desk-h', String(panes.desk));
+    ws.style.setProperty('--tallest', String(tallest()));
   }
   /** `size` gives the size when the drag starts. Moves count from there, so the line stays under the mouse. */
   function dragSeparator(handle, size, onMove) {
@@ -821,7 +901,7 @@
     });
   }
   const currentStage = () => { const raw = parseFloat(getComputedStyle(document.querySelector('.workspace')).getPropertyValue('--stage-h')); return Number.isFinite(raw) && raw > 0 ? raw : stageBounds().max; };
-  dragSeparator($('#split-stage'), currentStage, (start, _dx, dy) => { layout.stage = window.pipLayout.dragStage(start, dy, stageBounds()); saveLayout(); applyLayout(); });
+  dragSeparator($('#split-stage'), currentStage, (start, _dx, dy) => { layout.stage = window.pipLayout.dragStage(start, dy / tallest(), stageBounds()); saveLayout(); applyLayout(); });
   dragSeparator($('#split-panes'), () => layout.share, (start, dx) => { layout.share = window.pipLayout.dragShare(start, dx, currentStage()); saveLayout(); applyLayout(); });
   $('#split-stage').addEventListener('dblclick', () => { layout.stage = null; saveLayout(); applyLayout(); });
   $('#split-panes').addEventListener('dblclick', () => { layout.share = 0.5; saveLayout(); applyLayout(); });
@@ -834,17 +914,21 @@
     event.preventDefault(); layout.share = event.key === 'Home' ? 0.5 : window.pipLayout.clamp(layout.share + (event.key === 'ArrowLeft' ? 0.02 : -0.02), 0.3, 0.7); saveLayout(); applyLayout();
   });
   addEventListener('resize', applyFocusWidth); window.pipRoom.onPicture = applyLayout;
-  function showView(view) {
-    $('.workspace').dataset.view = view; localStorage.setItem('pip-view', view);
+  let chosenView = 'both';
+  function showView(view) { chosenView = view; localStorage.setItem('pip-view', view); applyView(); }
+  /** Pip has the whole picture until there is something to show beside him. */
+  function applyView() {
+    const own = config.ownComputer, view = own || workThere ? chosenView : 'pip';
+    $('#views').hidden = !own && !workThere; if (view !== $('.workspace').dataset.view) { $('.workspace').dataset.view = view; window.pipRoom.setView(view); }
     document.querySelectorAll('[data-show]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.show === view)));
-    window.pipRoom.setView(view); applyLayout();
+    applyLayout(); if (!own) return renderWork();
     // Loaded when first wanted, then kept, so switching back is instant. pc/nginx.conf serves it beside this page.
     if (view !== 'pip' && !$('#desktop').src) $('#desktop').src = '../desktop/';
   }
   document.querySelectorAll('[data-show]').forEach(button => button.addEventListener('click', () => showView(button.dataset.show)));
-  // The desktop takes the keyboard whenever it loads or reconnects. Only a click on it should.
-  addEventListener('blur', () => setTimeout(() => { if (document.activeElement === $('#desktop') && !$('#desktop').matches(':hover')) $('#prompt').focus(); }));
-  $('#full-screen').addEventListener('click', () => $('#desktop').requestFullscreen().catch(report));
+  // The desktop, or a page in the preview, can take the keyboard whenever it loads. Only a click on it should.
+  addEventListener('blur', () => setTimeout(() => { if (document.activeElement?.tagName === 'IFRAME' && !document.activeElement.matches(':hover')) $('#prompt').focus(); }));
+  $('#full-screen').addEventListener('click', () => $('#screen').requestFullscreen().catch(report));
   function showUpdate(update) {
     availableUpdate = update;
     if (!update) return;
@@ -1322,7 +1406,8 @@
     try {
       await showProvider();
       setMode(settings.defaultMode);
-      if (config.ownComputer) { document.body.classList.add('own'); $('#views').hidden = false; showView(localStorage.getItem('pip-view') || (innerWidth > 650 ? 'both' : 'pip')); $('#focus-view').hidden = false; if (localStorage.getItem('pip-focus') === '1') setFocus(true); }
+      chosenView = localStorage.getItem('pip-view') || (innerWidth > 650 ? 'both' : 'pip'); $(config.ownComputer ? '#desktop' : '#work').hidden = false; if (!config.ownComputer) $('#show-screen').textContent = 'His work'; applyView();
+      if (config.ownComputer) { $('#focus-view').hidden = false; if (localStorage.getItem('pip-focus') === '1') setFocus(true); }
       if (location.search === '?pc') { history.replaceState(null, '', location.pathname + location.hash); $('#pc-dialog').showModal(); }
       else if (!config.configured) { if (config.canSaveKey) openKey(); else window.pipRoom.toast('Set VENICE_API_KEY where you start Agent Pip.'); }
       refreshRoom();

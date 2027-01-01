@@ -163,7 +163,9 @@ else {
   });
   app.whenReady().then(async () => {
     usePathFromShell(); await loadKey(); await loadPc(); showMenu();
-    pip = await createServer({ port: 0, root: null, chooseFolder, saveKey, savePc });
+    // The same port each time, as the page's layout is kept by address. Any other will do if it is taken.
+    const open = port => createServer({ port, root: null, chooseFolder, saveKey, savePc });
+    pip = await open(47173).catch(error => { if (error.code !== 'EADDRINUSE') throw error; return open(0); });
     pip.engine.onNews = notify;
     openWindow();
   }).catch(error => { dialog.showErrorBox('Agent Pip could not start', error.message); app.exit(1); });

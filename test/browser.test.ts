@@ -123,9 +123,9 @@ test('the focus tab strip is hidden again in normal view', async () => {
   assert.match(normal, /display\s*:\s*none/);
 });
 
-test('on Pip’s PC, choosing Pip hides the desktop and leaves room for the workshop until he is at his computer', async () => {
-  const styles = await read('styles.css'), shown = styles.indexOf('.own #desktop{display:block'), hidden = styles.indexOf('.own [data-view=pip] #desktop{display:none}');
-  assert.ok(shown >= 0 && hidden > shown); assert.match(styles, /\.own \[data-view=pip\] \.room-wrap:not\(\.webcam\)\{[^}]*aspect-ratio:12\/5/);
+test('choosing Pip hides what is beside him and leaves room for the workshop until he is at his computer', async () => {
+  const styles = await read('styles.css'), shown = styles.indexOf('.panes #screen{display:block'), hidden = styles.indexOf('.panes [data-view=pip] #screen{display:none}');
+  assert.ok(shown >= 0 && hidden > shown); assert.match(styles, /\.panes \[data-view=pip\] \.room-wrap:not\(\.webcam\)\{[^}]*aspect-ratio:12\/5/);
 });
 
 test('the drag lines resize the picture, the chat and the two panes within bounds', async () => {
@@ -157,4 +157,25 @@ test('a window closes when its background is clicked, and not when a press began
   const click = (from: number, to: number, target: object = dialog) => { on.pointerdown({ target, clientX: from, clientY: 150 }); on.click({ target, clientX: to, clientY: 150 }); };
   click(150, 150); click(150, 50); click(50, 150); click(50, 50, { tagName: 'BUTTON' }); assert.equal(closed, 0);
   click(50, 50); assert.equal(closed, 1); on.click({ target: dialog, clientX: 50, clientY: 150 }); assert.equal(closed, 1);
+});
+
+test('asks for every kind of approval, with buttons to answer', async () => {
+  const app = await read('app.js'), cut = (from: string, to: string) => app.slice(app.indexOf(from), app.indexOf(to, app.indexOf(from)));
+  const element = (tag: string, _name = '', text = '') => { const node: any = { tag, text, children: [], append(...more: any[]) { node.children.push(...more); }, addEventListener() {} }; return node; };
+  const words = (node: any): string => [node.text, ...node.children.map(words)].join(' ');
+  const source = `${cut('  const cents =', '\n')}\n${cut('  const madeDetails =', '\n')}\n${cut('  function approvalView(', '\n  }\n')}\n  }\n return approvalView`;
+  const view = new Function('element', 'diffView', 'commandText', 'folderName', 'current', source)(element, () => element('pre', '', 'diff'), (argv: string[]) => argv.join(' '), () => 'project', { root: '/project' });
+  const made = { prompt: 'A cat', path: 'images/cat', model: 'Turbo', private: true, price: 0.01 };
+  const kinds: [string, object, RegExp, number][] = [['write', { args: { path: 'a' }, diff: '' }, /file edit/, 3], ['command', { args: { argv: ['npm', 'test'] } }, /command\?.*npm test/, 3], ['page', { args: { url: 'https://a.example' } }, /a\.example/, 2],
+    ['mcp', { args: { x: 1 }, mcp: { tool: 'add', server: 'notes' } }, /using add from notes/, 3], ['image', { args: { ...made, count: 2 } }, /2 images for about \$0\.01/, 3], ['video', { args: made }, /a video for about/, 2]];
+  for (const [kind, data, says, buttons] of kinds) { const box = view({ data: { id: 'x', kind, ...data } }); assert.match(words(box), says, kind); assert.equal(box.children.at(-1).children.length, buttons, kind); }
+});
+
+test('says what Pip is doing at every moment of a reply', async () => {
+  const app = await read('app.js'), source = app.slice(app.indexOf('  const lastStep ='), app.indexOf("  const liveView ="));
+  const say = (events: object[], live: object = {}) => new Function('live', 'commandText', 'toolName', `${source}; return statusText`)(live, (argv: string[]) => argv.join(' '), (name: string) => name)({ events });
+  const createdAt = new Date().toISOString(), asked = (kind: string, more: object) => [{ type: 'permission', data: { id: 'x', kind, ...more } }, { type: 'approval', createdAt, data: { id: 'x', allow: true } }];
+  assert.match(say([]), /^Waiting for Venice/); assert.match(say([{ type: 'message', data: { role: 'user' } }], { reasoning: 'Hm' }), /^Thinking/); assert.match(say([{ type: 'tool', data: {} }], { text: 'Hi' }), /^Writing/);
+  assert.match(say([{ type: 'approval', createdAt, data: { id: 'x', allow: false } }]), /^Waiting for Venice/); assert.equal(say(asked('write', { args: {} }).slice(0, 1)), 'Waiting for your answer');
+  assert.match(say(asked('command', { args: { argv: ['npm', 'test'] } })), /^Running npm test/); assert.match(say(asked('image', { args: { count: 2 } })), /^Making the images/); assert.match(say(asked('mcp', { args: {}, mcp: { tool: 'add', server: 'notes' } })), /^Using add from notes/);
 });

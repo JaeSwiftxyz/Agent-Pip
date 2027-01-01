@@ -2,13 +2,18 @@
 
 Agent Pip is extremely early alpha. Releases are grouped by date, newest first. Downloads and full release notes are on [GitHub Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases).
 
-## Unreleased
+## 1 January 2027
 
+### 0.17.0
+
+- Fixed two faults in 0.16.0: the Allow buttons for edits, commands, web pages and MCP tools never appeared, and the chat stopped updating while Pip was thinking. Anyone on 0.16.0 should update.
+- Pip’s work now shows beside him on your own computer. Preview has the page he is building, the server he started or the images and videos he made, and Console has his commands as they run.
+- Pages in Preview start without the internet, and ask before they get it.
+- The picture can be resized on your own computer too, by dragging the line under it.
+- The Mac and Linux apps remember the layout, and updates you said no to, after a restart.
 - Venice’s server and skills now fold away in one group at the top of the Marketplace.
 - Adding something from the Marketplace keeps it open, and shows whether a server started. Settings opens on top, and its Skills and MCP tabs link back.
 - Clicking the background closes any window.
-
-## 1 January 2027
 
 ### 0.16.0
 

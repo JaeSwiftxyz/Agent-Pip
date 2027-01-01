@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Agent Pip</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="styles.css"></head><body>
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Agent Pip</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="styles.css"></head><body class="panes">
 <main class="app">
   <header class="topbar">
     <div class="brand"><img class="brand-mark" src="icon.png" alt=""><div><h1>Agent Pip</h1><p>A tiny companion for thoughtful work</p></div></div>
@@ -26,9 +26,16 @@
         <div class="speech" id="speech">Zzz…</div>
       </div>
       <div class="splitter split-h" id="split-panes" role="separator" aria-orientation="vertical" aria-label="Resize Pip and his screen" tabindex="0" title="Drag to resize. Double-click for equal sizes."></div>
-      <iframe id="desktop" title="Pip’s desktop" allow="clipboard-read; clipboard-write; fullscreen; autoplay"></iframe>
+      <div id="screen">
+        <iframe id="desktop" title="Pip’s desktop" allow="clipboard-read; clipboard-write; fullscreen; autoplay" hidden></iframe>
+        <section id="work" aria-label="What Pip is working on" hidden>
+          <div class="work-bar"><div class="tabs" role="tablist" aria-label="What to show"><button type="button" role="tab" id="preview-tab" data-work="preview" aria-controls="preview-panel" aria-selected="false">Preview</button><button type="button" role="tab" id="console-tab" data-work="console" aria-controls="console-panel" aria-selected="true">Console</button></div><span id="work-name"></span><button type="button" id="work-reload">Reload</button><a id="work-open" target="_blank" rel="noreferrer" title="Open in your browser">Open</a></div>
+          <div id="preview-panel" role="tabpanel" aria-labelledby="preview-tab" hidden><p id="work-blocked" role="status" hidden><span></span><button type="button" id="work-internet">Allow internet</button></p><div id="preview-box"><iframe id="preview" title="Preview of the page Pip is building" sandbox="allow-scripts allow-same-origin allow-forms allow-modals" referrerpolicy="no-referrer"></iframe><div id="preview-made" hidden></div></div></div>
+          <div id="console-panel" role="tabpanel" aria-labelledby="console-tab" tabindex="0"></div>
+        </section>
       </div>
-      <div class="room-bottom"><div id="views" hidden><div class="time-controls" role="group" aria-label="What to show"><button type="button" data-show="pip">Pip</button><button type="button" data-show="both">Both</button><button type="button" data-show="desktop">Desktop</button></div><button id="full-screen" type="button">Full screen</button></div><div class="time-controls" aria-label="Room lighting"><button type="button" data-time="day" aria-pressed="false">Daylight</button><button type="button" data-time="night" aria-pressed="true">Evening</button></div></div>
+      </div>
+      <div class="room-bottom"><div id="views" hidden><div class="time-controls" role="group" aria-label="What to show"><button type="button" data-show="pip">Pip</button><button type="button" data-show="both">Both</button><button type="button" data-show="desktop" id="show-screen">Desktop</button></div><button id="full-screen" type="button">Full screen</button></div><div class="time-controls" aria-label="Room lighting"><button type="button" data-time="day" aria-pressed="false">Daylight</button><button type="button" data-time="night" aria-pressed="true">Evening</button></div></div>
       <div class="activity" role="group" aria-label="How Pip works">
         <button type="button" data-mode="plan" aria-pressed="false"><svg viewBox="0 0 16 16"><path d="M2 3h5v10H2zm7 0h5v10H9zM4 5h1m6 0h1M4 7h1m6 0h1"/></svg>Plan<span>reads, looks things up, changes nothing</span></button>
         <button type="button" data-mode="build" aria-pressed="true"><svg viewBox="0 0 16 16"><path d="m3 12 8-8 2 2-8 8H3zm7-9 2-1 2 2-1 2M2 14h12"/></svg>Build<span id="build-note">makes changes, with your approval</span></button>
