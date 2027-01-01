@@ -150,7 +150,7 @@ case "$PIP_FILE" in *.env) echo "Hands off"; exit 1;; esac   # before edits
 
 ## MCP servers
 
-An MCP server is a program that gives Pip extra tools, such as a database or an issue tracker. **Settings → MCP** lists yours. Add one by its command, or by pasting the JSON block its instructions give for other apps. It runs on the computer Pip is using, starts when he needs it and stops when you quit.
+An MCP server is a program that gives Pip extra tools, such as a database or an issue tracker. **Settings → MCP** lists yours. A new Pip starts with two, **Memory** and **Context7**, described under [Marketplace](#marketplace); switch them off or remove them there if you don’t want them. Add one by its command, or by pasting the JSON block its instructions give for other apps. It runs on the computer Pip is using, starts when he needs it and stops when you quit.
 
 <img src="docs/mcp.png" width="560" alt="The MCP servers list, with a running recipes server and a choice of Ask, Allow, Allow Plan too or Off for each of its tools.">
 
@@ -170,6 +170,8 @@ Servers on other computers, and MCP resources and prompts, are not supported yet
 The servers are Venice, Memory, Context7 for up-to-date library documentation, a Playwright browser, GitHub, your Documents folder and Chrome DevTools. The skills cover web design, debugging, testing, PDFs, Word documents, spreadsheets, building MCP servers, researching the last 30 days and working out a website's API, along with all 28 of [Venice's own](https://github.com/veniceai/skills). Skills you add wait under **Settings → Skills**, switched off.
 
 Pip makes images and videos [by himself](#making-images-and-videos), so you only need the **Venice** server for more, such as music and speech. It charges your key directly: the budget jar doesn't count it, and its tools don't show a price first.
+
+Memory and Context7 are already on in a new Pip. They are downloaded from npm with your first message, and Context7 sends what Pip looks up to its maker, Upstash. If you used Pip before they came with him, add them here.
 
 **Memory** lets Pip remember things between chats, in `agent-pip-memory.jsonl` in your home folder. He may not save something unless you ask, so say "add to memory". To let him use it in Plan as well, open **Settings → MCP** and set **All tools** to the choice ending in **Plan too**. Your computer and Pip's PC each have their own memory.
 

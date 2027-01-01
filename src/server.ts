@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { addSkill, isLink, lookUp, removeSkill } from './add-skill.ts';
 import { contextOf } from './context.ts';
 import { AgentEngine, projectOf } from './engine.ts';
-import { itemName, marketplace } from './marketplace.ts';
+import { addFirstServers, itemName, marketplace } from './marketplace.ts';
 import { isLow, jarFill } from './jar.ts';
 import { fitChoice, listMedia, priceOf, type MediaChoice, type MediaKind } from './media.ts';
 import { Previews, sendFile, types } from './preview.ts';
@@ -54,6 +54,7 @@ function chooseFolderOnMac(message: string): Promise<string | null> {
 
 export async function createServer(options: { store?: SessionStore; engine?: AgentEngine; port?: number; host?: string; ownComputer?: boolean; root?: string | null; chooseFolder?: (message: string) => Promise<string | null>; saveKey?: (key: string) => Promise<void>; savePc?: (details: any) => Promise<void>; models?: () => Promise<Model[]>; credit?: (key: string) => Promise<number>; updates?: () => Promise<Update | null>; marketplace?: () => ReturnType<typeof marketplace> } = {}) {
   const store = options.store || new SessionStore();
+  if (!options.store) await addFirstServers(store, join(publicDirectory, 'marketplace.json'));
   const engine = options.engine || new AgentEngine(store);
   engine.ownComputer = Boolean(options.ownComputer);
   const previews = new Previews();

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
+import type { SessionStore } from './store.ts';
 
 const LIST = 'https://raw.githubusercontent.com/JaeSwiftxyz/Agent-Pip/main/public/marketplace.json';
 type About = { title: string; description: string; by: string; link: string; needs?: string };
@@ -31,6 +32,13 @@ export async function marketplace(bundled: string, fetcher: typeof fetch = fetch
     if (!response.ok) throw new Error('Not there.');
     return { online: true, items: readList(await response.text()) };
   } catch { return { online: false, items: readList(await readFile(bundled, 'utf8')) }; }
+}
+const FIRST = ['memory', 'context7'];
+/** Switches on the servers a new Pip starts with, as listed in the copy that came with him. */
+export async function addFirstServers(store: SessionStore, bundled: string) {
+  if (!await store.isNew()) return;
+  const items = readList(await readFile(bundled, 'utf8'));
+  await store.changeMcpServers(servers => { for (const item of items) if (item.kind === 'mcp' && FIRST.includes(item.name)) servers.push({ name: item.name, command: item.command, env: {}, on: true, rules: {} }); });
 }
 /** A skill with no id is the repository itself. */
 export const itemName = (item: Item) => item.kind === 'mcp' ? item.name : basename(item.id || item.source);

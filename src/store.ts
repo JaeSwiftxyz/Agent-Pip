@@ -1,4 +1,4 @@
-import { mkdir, open, readFile, readdir, rename, unlink } from 'node:fs/promises';
+import { access, mkdir, open, readFile, readdir, rename, unlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { realpath } from 'node:fs/promises';
@@ -129,6 +129,11 @@ export class SessionStore {
     });
     this.savingSkills = change.catch(() => {});
     return change;
+  }
+  /** Whether nobody has started a session or chosen MCP servers here yet. */
+  async isNew() {
+    const there = await Promise.all(['sessions', 'mcp.json'].map(name => access(join(this.directory, name)).then(() => true, error => { if (error.code === 'ENOENT') return false; throw error; })));
+    return !there.includes(true);
   }
   /** The user's MCP servers. The file holds any keys they were given. */
   async mcpServers(): Promise<McpServer[]> {

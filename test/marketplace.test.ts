@@ -44,3 +44,22 @@ test('the page is told which items Pip already has', async () => {
     assert.equal(online, true); assert.deepEqual(items.map(({ added }: any) => added), [true, false, true, false]);
   } finally { await app.engine.stopAll(); await app.close(); }
 });
+
+test('a new Pip starts with memory and library documentation, and nobody else is given them', async () => {
+  const base = await mkdtemp(join(tmpdir(), 'agent-pip-first-'));
+  const servers = async (data: string, remove: string[] = []) => {
+    process.env.AGENT_PIP_DATA_DIR = join(base, data);
+    const app = await createServer({ port: 0, root: base }), address = `http://127.0.0.1:${app.port}/api/mcp`;
+    try {
+      const list = await (await fetch(address)).json() as any[];
+      for (const name of remove) await app.engine.mcp.remove(name);
+      return list.map(({ name, on }) => [name, on]);
+    } finally { await app.close(); }
+  };
+  try {
+    assert.deepEqual(await servers('new', ['memory', 'context7']), [['memory', true], ['context7', true]]);
+    assert.deepEqual(await servers('new'), [], 'they stay removed');
+    await mkdir(join(base, 'used', 'sessions'), { recursive: true });
+    assert.deepEqual(await servers('used'), []);
+  } finally { delete process.env.AGENT_PIP_DATA_DIR; }
+});
