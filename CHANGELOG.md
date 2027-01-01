@@ -2,6 +2,10 @@
 
 Agent Pip is extremely early alpha. Releases are grouped by date, newest first. Downloads and full release notes are on [GitHub Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases).
 
+## Unreleased
+
+- When Pip points into his budget jar, his arm now comes from his shoulder instead of the side of his head.
+
 ## 1 January 2027
 
 ### 0.18.0

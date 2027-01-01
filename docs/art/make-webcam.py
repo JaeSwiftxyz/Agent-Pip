@@ -170,13 +170,50 @@ for y in range(SCENE[1]):
 pip = sheet_of(below=SCENE[1] - HEIGHT)
 pip.paste(Image.fromarray(wall), AT)
 # Beside the wall: the arm he points into his jar with, and his paws up close, holding something between them.
-arm = polygon([(1640, 1400), (1575, 1190), (1650, 1090), (1706, 950), (1712, 700), (1745, 640), (1840, 585), (2060, 600), (2120, 760), (2080, 1000), (1980, 1160), (1900, 1330), (1760, 1400)])
-pip.paste(Image.fromarray(cell(turn(only(load('wave-2'), arm), -98, (1750, 1100)), 0, 1, 90, 110, 1560, 880)), (AT[0] + SCENE[0], AT[1]))
+ARM_AT, ARM_SIZE = (168, 50), (110, 130)
+
+
+def reach(points=((184, 186), (226, 140), (236, 36), (247, 128)), thick=(21, 15), sock=0.66, stripes=((0.24, 0.33), (0.45, 0.53))):
+    """From his shoulder, up past his cheek and over, with a white paw going down into the jar. Drawn in squares, as `cell` leaves them."""
+    a, b, c, d = (np.array(point, float) for point in points)
+    along = np.linspace(0, 1, 600)[:, None]
+    path = (1 - along) ** 3 * a + 3 * (1 - along) ** 2 * along * b + 3 * (1 - along) * along ** 2 * c + along ** 3 * d
+    ways = np.gradient(path, axis=0)
+    ways /= np.linalg.norm(ways, axis=1)[:, None]
+    done = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
+    done /= done[-1]
+    arm = np.zeros((ARM_SIZE[1], ARM_SIZE[0], 4), np.uint8)
+    for y in range(ARM_SIZE[1]):
+        for x in range(ARM_SIZE[0]):
+            away = np.array([x + ARM_AT[0] + 0.5, y + ARM_AT[1] + 0.5]) - path
+            far = np.hypot(*away.T)
+            # The paw is a little wider than his wrist.
+            half = thick[0] + (thick[1] - thick[0]) * np.minimum(done / sock, 1) + np.clip((done - sock) * 12, 0, 1.5)
+            near = np.argmin(far - half)
+            if far[near] > half[near]:
+                continue
+            side = (ways[near][0] * away[near][1] - ways[near][1] * away[near][0]) / half[near]
+            at = done[near] - side ** 2 * 0.03
+            # Darker on the side away from his face. The white ends in tufts.
+            shade = side < -0.45
+            if far[near] > half[near] - 1.5:
+                colour = (84, 36, 24)
+            elif at > sock + (0.02 if int((side + 1) * 4) % 2 else 0):
+                colour = (226, 200, 178) if shade else (253, 238, 214)
+            elif any(start < at < end for start, end in stripes):
+                colour = (190, 92, 38) if shade else (219, 116, 48)
+            else:
+                colour = (212, 132, 66) if shade else (238, 163, 85)
+            arm[y, x] = [*colour, 255]
+    return arm
+
+
+pip.paste(Image.fromarray(reach()), (AT[0] + SCENE[0], AT[1]))
 hold = [polygon([(x / 0.4, y / 0.4) for x, y in points]) for points in (
     [(306, 505), (325, 476), (372, 474), (380, 484), (406, 488), (420, 515), (418, 572), (400, 590), (330, 590), (306, 575)],
     [(587, 508), (596, 488), (612, 480), (660, 476), (692, 505), (694, 575), (665, 590), (605, 588), (587, 568)])]
 for index, (paw, left) in enumerate(zip(hold, (760, 1450))):
-    pip.paste(Image.fromarray(cell(only(load('tea'), paw), 0, 2, 80, 72, left, 1180)), (AT[0] + SCENE[0] + index * 72, AT[1] + 90))
+    pip.paste(Image.fromarray(cell(only(load('tea'), paw), 0, 2, 80, 72, left, 1180)), (AT[0] + SCENE[0] + index * 72, AT[1] + ARM_SIZE[1]))
 save(pip, 'webcam.png')
 # Squeak is the same kitten, smaller and in another colour. His cells are a little taller, to leave room for his tag.
 save(sheet_of(0.6, 100), 'squeak.png', grey)

@@ -4,7 +4,7 @@
   // The whole picture, and where their cells go in it. Pip moves over when Squeak comes.
   const SCENE = { width: 432, height: 270, pip: { x: 88, y: 110 }, over: { x: 18, y: 110 }, squeak: { x: 236, y: 170 } };
   // Beside the wall in the sheet: the arm he points with, and his paws up close.
-  const ARM = [W + SCENE.width, H * 4, 110, 90], HOLD = [[W + SCENE.width, H * 4 + 90, 72, 80], [W + SCENE.width + 72, H * 4 + 90, 72, 80]];
+  const ARM = [W + SCENE.width, H * 4, 110, 130], HOLD = [[W + SCENE.width, H * 4 + 130, 72, 80], [W + SCENE.width + 72, H * 4 + 130, 72, 80]];
   // Where things go in the room: the middle, and the top of a string (`hang` long) or the shelf they stand on.
   const PLACES = { rail: { x: 100, y: 19, hang: 16 }, lights: { x: 294, y: 40, hang: 8 }, wall: { x: 258, y: 72, hang: 12 }, top: { x: 408, y: 74 }, shelf: { x: 392, y: 137 }, lamp: { x: 361, y: 200 } };
   const JAR = { width: 44, height: 54 }, jarAtRest = { x: 389, y: 268, size: 1 };
@@ -146,7 +146,7 @@
         const sip = pose === 'tea' && (t - since) % 9000 > 6500 && (t - since) % 9000 < 8300 ? 5 : 0;
         const headX = Math.round(x / 3), headY = breath + (busy && t < paw.end && paw.lift > 4 ? 1 : 0);
         part('body'); drawCollar(ctx, size, collar, headX, headY, 74, 182); if (!busy) drawTag(ctx, size, headX, headY, tag);
-        if (act?.stage === 'point') ctx.drawImage(sheet, ...ARM, 174 + headX, 31 + Math.round(Math.max(0, Math.sin(t / 260)) * 8), ARM[2], ARM[3]);
+        if (act?.stage === 'point') ctx.drawImage(sheet, ...ARM, 168, 50 + Math.round(Math.max(0, Math.sin(t / 260)) * 5), ARM[2], ARM[3]);
         part(tilt ? tilt > 0 ? 'tiltRight' : 'tiltLeft' : twitching(t) ? ear : 'head', headX, headY);
         // His eyes sit about 30 pixels either side of his nose, so a tilt raises one and lowers the other.
         const shut = blinking(t) || sip, name = shut ? 'lids' : 'eyes', eyesX = headX + tilt * 2 + (shut ? 0 : x), eyesY = headY + (shut ? 0 : y);
@@ -195,7 +195,7 @@
     // His paws are twice as large when they are close, like whatever is between them.
     const hold = (left, right, y) => { ctx.drawImage(sheet, ...HOLD[0], Math.round(left) - 52, Math.round(y), 72, 80); ctx.drawImage(sheet, ...HOLD[1], Math.round(right) - 20, Math.round(y), 72, 80); };
     if (jar) {
-      const near = { x: middle, y: height + 4, size: 2.7 }, back = { x: middle + 103, y: height - 2, size: 1.2 };
+      const near = { x: middle, y: height + 4, size: 2.7 }, back = { x: middle + 119, y: height - 2, size: 1.1 };
       const place = !act ? jarAtRest : act.stage === 'point' ? back : act.stage === 'back' ? between2(near, back, act.part) : between2(jarAtRest, near, act.part);
       drawJar(ctx, place, jar.fill);
       if (act?.stage === 'near' && act.part > .8) hold(place.x - 57, place.x + 57, 192);
