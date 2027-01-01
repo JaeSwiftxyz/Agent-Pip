@@ -2,7 +2,9 @@
 
 Agent Pip is extremely early alpha. Releases are grouped by date, newest first. Downloads and full release notes are on [GitHub Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases).
 
-## Unreleased
+## 1 January 2027
+
+### 0.16.0
 
 - Pip can make images and videos. He shows the price and asks first, and videos ask every time.
 - Added separate model lists for chat, images and videos, with each model’s own shapes, resolutions, qualities, lengths and prices.
