@@ -22,6 +22,14 @@
     if (text !== undefined) node.textContent = text;
     return node;
   }
+  /** A click on the darkened background closes a window. Both ends of the click must be out there, so selecting text past the edge does not. */
+  function closeOutside(page) {
+    let pressed = null;
+    const outside = ({ target, clientX, clientY }) => { if (target.tagName !== 'DIALOG') return null; const { left, right, top, bottom } = target.getBoundingClientRect(); return clientX < left || clientX > right || clientY < top || clientY > bottom ? target : null; };
+    page.addEventListener('pointerdown', event => { pressed = outside(event); });
+    page.addEventListener('click', event => { const dialog = outside(event); if (dialog && dialog === pressed) dialog.close(); pressed = null; });
+  }
+  closeOutside(document);
   const showsTab = tab => $('#settings-dialog').open && !$(`#${tab}-panel`).hidden;
   function showTab(tab) {
     document.querySelectorAll('#settings-dialog [role=tab]').forEach(button => { const on = button.dataset.tab === tab; button.setAttribute('aria-selected', String(on)); button.tabIndex = on ? 0 : -1; $(`#${button.dataset.tab}-panel`).hidden = !on; if (on) button.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
@@ -297,7 +305,7 @@
   $('#set-things').addEventListener('change', () => saveSettingsPatch({ things: $('#set-things').checked }));
   $('#make-thing').addEventListener('click', async () => {
     const button = $('#make-thing'); button.disabled = true; $('#things-status').textContent = 'Pip is thinking of something, then drawing it. This can take a minute…';
-    try { await changeRoom('api/things', { action: 'make', session: current.id }); $('#settings-dialog').close(); } catch (error) { $('#things-status').textContent = error.message; } finally { button.disabled = false; }
+    try { await changeRoom('api/things', { action: 'make', session: current.id }); $('#settings-dialog').close(); $('#marketplace-dialog').close(); } catch (error) { $('#things-status').textContent = error.message; } finally { button.disabled = false; }
   });
   setInterval(() => { if (!document.hidden) refreshRoom(); }, 10_000);
   function approvalView(event) {
@@ -1053,7 +1061,7 @@
       try { text.textContent = (await api(`api/skills?${skillsQuery({ path: skill.path })}`)).text; } catch (error) { text.textContent = error.message; }
     });
     const use = element('button', 'rail-button', 'Use now'); use.type = 'button'; use.hidden = !skill.on;
-    use.addEventListener('click', () => { const prompt = $('#prompt'); prompt.value = `Use the ${skill.name} skill: ${prompt.value}`; $('#settings-dialog').close(); prompt.focus(); prompt.setSelectionRange(prompt.value.length, prompt.value.length); });
+    use.addEventListener('click', () => { const prompt = $('#prompt'); prompt.value = `Use the ${skill.name} skill: ${prompt.value}`; $('#settings-dialog').close(); $('#marketplace-dialog').close(); prompt.focus(); prompt.setSelectionRange(prompt.value.length, prompt.value.length); });
     box.addEventListener('change', async () => {
       box.disabled = true; $('#skills-error').textContent = '';
       try { await api('api/skills', { method: 'POST', body: JSON.stringify({ path: skill.path, on: box.checked, session: current?.id }) }); skill.on = box.checked; use.hidden = !skill.on; renderSkillsCost(); }
@@ -1139,6 +1147,9 @@
   function marketRow(item) {
     const row = element('div', 'skill-row'), about = element('div', 'offer-about', item.title), maker = element('small', '', 'By '), link = element('a', '', item.by), controls = element('div', 'skill-controls'), add = element('button', 'send', item.added ? 'Added' : item.kind === 'mcp' ? 'Add and start' : 'Add');
     link.href = item.link; link.target = '_blank'; link.rel = 'noreferrer'; maker.append(link); add.type = 'button'; add.disabled = item.added;
+    const state = item.line = element('small', item.failed ? 'market-state failed' : 'market-state', item.state || ''), manage = element('button', 'rail-button', 'Settings'); state.setAttribute('role', 'status'); manage.type = 'button'; manage.hidden = !item.added; manage.setAttribute('aria-label', `Settings for ${item.title}`);
+    // Opens on top, so closing it comes back here.
+    manage.addEventListener('click', item.kind === 'mcp' ? openMcp : openSkills);
     about.append(element('small', '', item.description), maker, ...(item.needs ? [element('small', '', `Needs: ${item.needs}`)] : []));
     const keys = [];
     if (item.kind === 'mcp') {
@@ -1160,27 +1171,52 @@
     add.addEventListener('click', async () => {
       const label = add.textContent; add.disabled = true; add.textContent = 'Adding…'; $('#market-status').textContent = '';
       try {
-        if (item.kind === 'skill') { const { name } = await api('api/skills/add', { method: 'POST', body: JSON.stringify({ source: item.source, commit: item.commit, id: item.id }) }); $('#market-status').textContent = `Added ${name}. Switch it on in Settings, under Skills, when you want Pip to use it.`; }
+        if (item.kind === 'skill') { const { name } = await api('api/skills/add', { method: 'POST', body: JSON.stringify({ source: item.source, commit: item.commit, id: item.id }) }); item.state = state.textContent = `Added ${name}, switched off. Switch it on in Settings when you want Pip to use it.`; }
         else {
-          await api('api/mcp', { method: 'POST', body: JSON.stringify({ action: 'add', name: item.name, command: item.command, env: keys.filter(([, input]) => input.value.trim()).map(([name, input]) => `${name}=${input.value.trim()}`).join('\n') }) });
-          // Its own dialog shows it start, or why it could not.
-          $('#marketplace-dialog').close(); openMcp();
+          const known = await api('api/mcp', { method: 'POST', body: JSON.stringify({ action: 'add', name: item.name, command: item.command, env: keys.filter(([, input]) => input.value.trim()).map(([name, input]) => `${name}=${input.value.trim()}`).join('\n') }) });
+          watchStart(item, known).catch(() => { item.state = item.line.textContent = 'Added. Settings shows whether it is running.'; });
         }
-        item.added = true; add.textContent = 'Added';
+        item.added = true; add.textContent = 'Added'; manage.hidden = false;
       } catch (error) { add.disabled = false; add.textContent = label; $('#market-status').textContent = error.message; }
     });
-    controls.append(add); row.append(about, controls); return row;
+    controls.append(manage, add); row.append(about, state, controls); return row;
+  }
+  /** Says how a server that was just added is getting on, until it runs or fails. */
+  async function watchStart(item, known) {
+    const say = (text, failed = false) => { item.state = item.line.textContent = text; item.failed = failed; item.line.classList.toggle('failed', failed); };
+    for (let looks = 0;; looks++, known = await api('api/mcp')) {
+      const server = known.find(({ name }) => name === item.name); if (!server) return say('');
+      if (server.status === 'ready') return say(`Running, with ${server.tools.length} tool${server.tools.length === 1 ? '' : 's'}.`);
+      // It may not have begun yet at the first looks.
+      if (server.status !== 'starting' && (server.status !== 'stopped' || looks > 2)) return say('Added, but it isn’t running. Settings shows why.', true);
+      say('Added. Starting…'); await new Promise(resolve => setTimeout(resolve, 700));
+    }
+  }
+  let veniceOpen = false;
+  /** Venice has more on the list than everyone else together, so its items fold away. */
+  function veniceGroup(items, searching) {
+    const group = element('details', 'market-group'), title = element('summary', '', 'Venice MCP and skills '); title.append(element('small', '', `${items.length} item${items.length === 1 ? '' : 's'}`));
+    group.open = searching || veniceOpen; group.append(title, ...items.map(marketRow));
+    title.addEventListener('click', () => { if (!searching) veniceOpen = !group.open; }); return group;
   }
   function renderMarket() {
     const words = $('#market-search').value.toLowerCase().split(/\s+/), found = market.filter(item => words.every(word => `${item.title} ${item.description} ${item.by}`.toLowerCase().includes(word)));
-    $('#market-list').replaceChildren(...[['mcp', 'MCP servers'], ['skill', 'Skills']].flatMap(([kind, title]) => { const rows = found.filter(item => item.kind === kind).map(marketRow); return rows.length ? [element('h3', '', title), ...rows] : []; }));
+    const isVenice = item => item.by === 'Venice AI', venice = found.filter(isVenice).sort((a, b) => (b.kind === 'mcp') - (a.kind === 'mcp'));
+    $('#market-list').replaceChildren(...(venice.length ? [veniceGroup(venice, words.some(Boolean))] : []), ...[['mcp', 'MCP servers'], ['skill', 'Skills']].flatMap(([kind, title]) => { const rows = found.filter(item => item.kind === kind && !isVenice(item)).map(marketRow); return rows.length ? [element('h3', '', title), ...rows] : []; }));
     if (!found.length && market.length) $('#market-list').append(element('p', '', 'Nothing matches.'));
   }
   $('#market-search').addEventListener('input', renderMarket);
-  $('#marketplace').addEventListener('click', async () => {
+  async function openMarket() {
+    $('#settings-dialog').close(); if ($('#marketplace-dialog').open) return;
     market = []; $('#market-search').value = ''; renderMarket(); $('#market-status').textContent = 'Loading…'; $('#marketplace-dialog').showModal();
     try { const { online, items } = await api('api/marketplace'); market = items; renderMarket(); $('#market-status').textContent = online ? '' : 'The newest list couldn’t be reached, so this is the one that came with this version of Pip.'; }
     catch (error) { $('#market-status').textContent = error.message; }
+  }
+  for (const button of [$('#marketplace'), ...document.querySelectorAll('[data-market]')]) button.addEventListener('click', openMarket);
+  // Something on the list may have been removed in Settings.
+  $('#settings-dialog').addEventListener('close', async () => {
+    if (!$('#marketplace-dialog').open) return;
+    try { const { items } = await api('api/marketplace'), added = list => JSON.stringify(list.filter(item => item.added).map(item => item.title)); if (added(items) !== added(market)) { market = items; renderMarket(); } } catch {}
   });
   let servers = [], shownServers = '';
   const openServers = new Set(), serverStates = { off: 'Off', starting: 'Starting…', ready: 'Running', failed: 'Couldn’t start', stopped: 'Not running' };

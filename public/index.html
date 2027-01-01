@@ -103,6 +103,7 @@
   </section>
   <section id="skills-panel" role="tabpanel" aria-labelledby="skills-tab" hidden>
   <p>Instructions Pip can load when a job calls for them. He follows the ones you switch on, so read a skill first if you didn’t write it.</p>
+  <button class="rail-button market-link" type="button" data-market>Browse the marketplace</button>
   <details id="add-skill"><summary>Add skill…</summary>
     <form class="field" id="add-skill-form"><label for="skill-source">A folder on the computer Pip is using, or a GitHub link</label><div><input id="skill-source" required autocomplete="off" spellcheck="false" placeholder="https://github.com/someone/skills"><button class="send" id="skill-folder" type="button" hidden>Choose folder…</button><button class="send" id="skill-look">Look</button></div></form>
     <p id="add-skill-status" role="status"></p>
@@ -115,6 +116,7 @@
   </section>
   <section id="mcp-panel" role="tabpanel" aria-labelledby="mcp-tab" hidden>
   <p>Programs that give Pip extra tools. They run on the computer he is using and can do anything you can, so only add ones you trust. <span id="mcp-asks"></span></p>
+  <button class="rail-button market-link" type="button" data-market>Browse the marketplace</button>
   <details id="add-mcp"><summary>Add server…</summary>
     <form class="field" id="mcp-form"><label for="mcp-command">Command, or the JSON from its instructions</label><div><textarea id="mcp-command" rows="3" required autocomplete="off" spellcheck="false" placeholder="npx -y @modelcontextprotocol/server-memory"></textarea></div>
       <div id="mcp-more"><label for="mcp-name">Name</label><div><input id="mcp-name" maxlength="30" autocomplete="off" spellcheck="false" placeholder="memory"></div><label for="mcp-env">Keys it needs, if any<small>One on each line, as NAME=value.</small></label><div><textarea id="mcp-env" rows="2" autocomplete="off" spellcheck="false"></textarea></div></div>

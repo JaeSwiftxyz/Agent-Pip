@@ -2,6 +2,12 @@
 
 Agent Pip is extremely early alpha. Releases are grouped by date, newest first. Downloads and full release notes are on [GitHub Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases).
 
+## Unreleased
+
+- Venice’s server and skills now fold away in one group at the top of the Marketplace.
+- Adding something from the Marketplace keeps it open, and shows whether a server started. Settings opens on top, and its Skills and MCP tabs link back.
+- Clicking the background closes any window.
+
 ## 1 January 2027
 
 ### 0.16.0

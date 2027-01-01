@@ -149,3 +149,12 @@ test('a dragged line stays under the mouse, however many moves the drag is made 
   listeners.pointerdown(at(500)); for (let y = 501; y <= 560; y++) { listeners.pointermove(at(y)); assert.equal(size, 300 + y - 500); }
   listeners.pointerup(at(560)); listeners.pointerdown(at(560)); listeners.pointermove(at(550)); assert.equal(size, 350);
 });
+
+test('a window closes when its background is clicked, and not when a press began or ended inside', async () => {
+  const app = await read('app.js'), source = app.slice(app.indexOf('  function closeOutside('), app.indexOf('  closeOutside(document);')), on: Record<string, Function> = {};
+  let closed = 0; const dialog = { tagName: 'DIALOG', getBoundingClientRect: () => ({ left: 100, right: 200, top: 100, bottom: 200 }), close: () => { closed++; } };
+  new Function('page', `${source}; closeOutside(page);`)({ addEventListener: (name: string, run: Function) => { on[name] = run; } });
+  const click = (from: number, to: number, target: object = dialog) => { on.pointerdown({ target, clientX: from, clientY: 150 }); on.click({ target, clientX: to, clientY: 150 }); };
+  click(150, 150); click(150, 50); click(50, 150); click(50, 50, { tagName: 'BUTTON' }); assert.equal(closed, 0);
+  click(50, 50); assert.equal(closed, 1); on.click({ target: dialog, clientX: 50, clientY: 150 }); assert.equal(closed, 1);
+});
