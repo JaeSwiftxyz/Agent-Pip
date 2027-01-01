@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Agent Pip</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="styles.css"></head><body class="panes">
 <main class="app">
   <header class="topbar">
-    <div class="brand"><img class="brand-mark" src="icon.png" alt=""><div><h1>Agent Pip</h1><p>A tiny companion for thoughtful work</p></div></div>
+    <div class="brand"><img class="brand-mark" src="icon.png" alt=""><div><div class="brand-name"><h1>Agent Pip</h1><button type="button" id="version" disabled><span id="version-now"></span><span id="version-state" role="status">Checking…</span></button></div><p>A tiny companion for thoughtful work</p></div></div>
     <div class="project"><button id="focus-view" class="focus-toggle" type="button" hidden aria-pressed="false" title="Bigger picture, chat on the right"><svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M8 2.5v11M1.5 6h6.5"/></svg><span>Focus view</span></button><div class="time-controls" id="where" role="group" aria-label="Where Pip works" hidden><button type="button" id="this-computer">This computer</button><button type="button" id="pips-pc">Pip’s PC</button></div><button class="project-name" type="button" title="Where Pip works">Home</button></div>
   </header>
   <div class="app-body">

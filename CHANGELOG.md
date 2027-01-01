@@ -2,6 +2,11 @@
 
 Agent Pip is extremely early alpha. Releases are grouped by date, newest first. Downloads and full release notes are on [GitHub Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases).
 
+## Unreleased
+
+- The version is now beside Pip’s name at the top, and says whether it is up to date. Click it to look for updates.
+- On Pip’s PC, the update window no longer offers a download that could not update it.
+
 ## 1 January 2027
 
 ### 0.17.0

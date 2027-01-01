@@ -930,33 +930,41 @@
   addEventListener('blur', () => setTimeout(() => { if (document.activeElement?.tagName === 'IFRAME' && !document.activeElement.matches(':hover')) $('#prompt').focus(); }));
   $('#full-screen').addEventListener('click', () => $('#screen').requestFullscreen().catch(report));
   function showUpdate(update) {
-    availableUpdate = update;
-    if (!update) return;
     $('#update-title').textContent = `Agent Pip ${update.version} is ready`;
-    $('#update-about').textContent = `You have ${update.current || 'this version'}. ${update.prerelease ? 'This is an early prerelease.' : 'A new release is available.'} Nothing is downloaded or changed until you choose it.`;
+    $('#update-about').textContent = `${config?.ownComputer ? 'Pip’s PC has' : 'You have'} ${update.current}. ${update.prerelease ? 'This is an early prerelease.' : 'A new release is available.'} Nothing is downloaded or changed until you choose it.`;
     $('#update-notes').replaceChildren(markdownView(update.notes || 'See the release page for what changed.'));
     $('#update-how').textContent = config?.ownComputer ? 'On Pip’s PC, update the server with the Docker command in the guide. The app itself only opens the release page.' : 'Download the update, then install it as you did before. The Mac app is unsigned, so macOS may ask you to choose Open Anyway. Your chats and settings stay on this computer.';
     $('#update-link').href = update.url;
-    const suffix = /Mac/.test(navigator.platform) ? '-arm64.dmg' : /Linux/.test(navigator.platform) ? '-linux-x86_64.AppImage' : null;
+    // The downloads are for this computer, and cannot update Pip's PC.
+    const suffix = config?.ownComputer ? null : /Mac/.test(navigator.platform) ? '-arm64.dmg' : /Linux/.test(navigator.platform) ? '-linux-x86_64.AppImage' : null;
     const asset = suffix && update.assets?.find(asset => asset.name.endsWith(suffix));
     $('#update-download').hidden = !asset;
     if (asset) { $('#update-download').href = asset.url; $('#update-download').textContent = `Download ${asset.name}`; }
-    $('#update-dialog').showModal();
+    if (!$('#update-dialog').open) $('#update-dialog').showModal();
+    $('#update-notes').scrollTop = $('#update-dialog').scrollTop = 0;
   }
-  async function checkForUpdate() {
+  /** `asked` is when the user clicked for it, so the answer is always shown. */
+  async function checkForUpdate(asked = false) {
+    const button = $('#version'), say = (text, kind = '') => { $('#version-state').textContent = text; button.className = kind; };
+    button.disabled = true; say('Checking…');
     try {
-      const result = await api('api/update');
-      if (!result.update || updateDismissed === result.update.version) return;
-      result.update.current = result.current;
-      availableUpdate = result.update;
-      // Do not cover the first-run key dialog or a dialog the user is already using.
-      if (!document.querySelector('dialog[open]')) showUpdate(result.update);
-      else availableUpdate = result.update;
-    } catch { /* GitHub is optional; the next daily check tries again. */ }
+      const { current: now, update, unavailable } = await api('api/update'), whose = config?.ownComputer ? 'Pip’s PC has' : 'You have';
+      $('#version-now').textContent = now; availableUpdate = update && { ...update, current: now };
+      button.title = update ? `${whose} ${now}. See what is new in ${update.version}.` : `${whose} ${now}. Click to look for a newer version.`;
+      if (unavailable) { say('Couldn’t check'); if (asked) window.pipRoom.toast('GitHub didn’t answer. Try again in a while.'); }
+      else if (!update) { say('Up to date', 'current'); if (asked) window.pipRoom.toast(`${now} is the newest version.`); }
+      else {
+        say(`${update.version} available`, 'update');
+        // Do not cover the first-run key dialog or a dialog the user is already using.
+        if (asked || (updateDismissed !== update.version && !document.querySelector('dialog[open]'))) showUpdate(availableUpdate);
+      }
+    } catch (error) { say('Couldn’t check'); if (asked) report(error); }
+    finally { button.disabled = false; }
   }
+  $('#version').addEventListener('click', () => checkForUpdate(true));
   $('#update-dismiss').addEventListener('click', () => { if (availableUpdate) { updateDismissed = availableUpdate.version; try { localStorage.setItem('pip-update-dismissed', updateDismissed); } catch {} } $('#update-dialog').close(); });
   try { updateDismissed = localStorage.getItem('pip-update-dismissed'); } catch {}
-  setInterval(checkForUpdate, 24 * 60 * 60 * 1000);
+  setInterval(() => checkForUpdate(), 24 * 60 * 60 * 1000);
   async function showProvider() {
     config = await api('api/config');
     if (config.settings) { settings = { ...settings, ...config.settings }; applySettings(); }

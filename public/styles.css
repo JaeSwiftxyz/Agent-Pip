@@ -6,6 +6,7 @@
     .app{max-width:1500px;height:100dvh;min-height:600px;margin:auto;display:flex;flex-direction:column}
     .topbar{flex:none;height:56px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 20px;border-bottom:1px solid var(--line);background:#1d1e28}
     .topbar .project,.brand{min-width:0}.brand-mark{flex:none;width:36px;height:36px}
+    .brand-name{display:flex;align-items:center;gap:8px}#version{display:flex;gap:5px;padding:1px 7px;border:1px solid var(--line);border-radius:4px;background:var(--raised);color:var(--muted);font-size:11px;white-space:nowrap}#version-now:not(:empty)::after{content:' ·'}#version:hover:enabled{border-color:#8e6c57;color:var(--cream)}#version:disabled{cursor:default}#version.current #version-state{color:var(--sage)}#version.update{border-color:var(--gold);color:var(--gold)}
     .brand h1{margin:0;font-size:16px;font-weight:600;white-space:nowrap}.brand p{margin:0;font-size:11px;color:var(--muted);white-space:nowrap}
     .app-body{display:grid;grid-template:minmax(0,1fr)/218px minmax(0,1fr);flex:1;min-height:0}
     .session-rail{display:flex;flex-direction:column;min-height:0;padding:14px 12px;background:#1d1e27;border-right:1px solid var(--line)}

@@ -179,3 +179,17 @@ test('says what Pip is doing at every moment of a reply', async () => {
   assert.match(say([{ type: 'approval', createdAt, data: { id: 'x', allow: false } }]), /^Waiting for Venice/); assert.equal(say(asked('write', { args: {} }).slice(0, 1)), 'Waiting for your answer');
   assert.match(say(asked('command', { args: { argv: ['npm', 'test'] } })), /^Running npm test/); assert.match(say(asked('image', { args: { count: 2 } })), /^Making the images/); assert.match(say(asked('mcp', { args: {}, mcp: { tool: 'add', server: 'notes' } })), /^Using add from notes/);
 });
+
+test('the version button says how Pip stands, and always answers a click', async () => {
+  const app = await read('app.js'), source = app.slice(app.indexOf('  async function checkForUpdate('), app.indexOf("  $('#version').addEventListener"));
+  const check = async (answer: object | null, asked: boolean, { dismissed = null as string | null, open = false } = {}) => {
+    const nodes: Record<string, any> = {}, shown: string[] = [], told: string[] = [], $ = (name: string) => nodes[name] ||= {};
+    await new Function('$', 'api', 'config', 'showUpdate', 'window', 'document', 'report', `let availableUpdate, updateDismissed = ${JSON.stringify(dismissed)}; ${source}; return checkForUpdate(${asked})`)($, async () => { if (!answer) throw new Error('offline'); return answer; }, {}, (update: any) => shown.push(update.version), { pipRoom: { toast: (text: string) => told.push(text) } }, { querySelector: () => open || null }, (error: Error) => told.push(error.message));
+    assert.equal(nodes['#version'].disabled, false); return [nodes['#version-state'].textContent, shown.length, told.length];
+  };
+  const none = { current: '1.0.0', update: null }, newer = { current: '1.0.0', update: { version: '1.1.0' } };
+  assert.deepEqual(await check(none, false), ['Up to date', 0, 0]); assert.deepEqual(await check(none, true), ['Up to date', 0, 1]);
+  assert.deepEqual(await check(newer, false), ['1.1.0 available', 1, 0]); assert.deepEqual(await check(newer, false, { open: true }), ['1.1.0 available', 0, 0]);
+  assert.deepEqual(await check(newer, false, { dismissed: '1.1.0' }), ['1.1.0 available', 0, 0]); assert.deepEqual(await check(newer, true, { dismissed: '1.1.0' }), ['1.1.0 available', 1, 0]);
+  for (const failed of [{ ...none, unavailable: true }, null]) { assert.deepEqual(await check(failed, false), ['Couldn’t check', 0, 0]); assert.deepEqual(await check(failed, true), ['Couldn’t check', 0, 1]); }
+});
