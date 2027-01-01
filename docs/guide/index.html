@@ -64,6 +64,7 @@
         <li><a href="#first-open">Open him and add the key</a></li>
         <li><a href="#folder">Give him a folder</a></li>
         <li><a href="#first-job">Your first job</a></li>
+        <li><a href="#watch">Watch him work</a></li>
         <li><a href="#yes-no">Saying yes or no</a></li>
         <li><a href="#undo">See changes and undo</a></li>
         <li><a href="#asks">Things to ask</a></li>
@@ -75,11 +76,13 @@
         <li><a href="#chat">Getting more from the chat</a></li>
         <li><a href="#sessions">Sessions</a></li>
         <li><a href="#models">Models and cost</a></li>
+        <li><a href="#media">Images and videos</a></li>
         <li><a href="#running">Things that keep running</a></li>
         <li><a href="#squeak">Squeak, his helper</a></li>
         <li><a href="#budget">His budget jar</a></li>
         <li><a href="#things">Things he makes</a></li>
         <li><a href="#settings">Settings</a></li>
+        <li><a href="#updates">Keep him up to date</a></li>
       </ul></li>
     <li><a href="#advanced">Advanced</a>
       <ul>
@@ -245,7 +248,7 @@ npm start</code></pre></div>
     <div class="say">
       <h3>Open him and add the key</h3>
       <p>The first time he opens, Pip asks for your Venice key. Paste it in and choose <strong>Save key</strong>.</p>
-      <p>He checks it with Venice before saving it. On a Mac it is encrypted with your keychain. To change it later, use <strong>Settings</strong>, then <strong>Venice key…</strong></p>
+      <p>He checks it with Venice before saving it. On a Mac it is encrypted with your keychain. To change it later, open <strong>Settings → Models</strong> and choose <strong>Change Venice key…</strong></p>
       <p>Your Mac may ask whether Agent Pip can use your keychain. That’s him unlocking his own key.</p>
       <p>On another platform, open the address Pip prints, choose <strong>New session</strong>, and he asks for the key there.</p>
     </div>
@@ -280,7 +283,7 @@ npm start</code></pre></div>
       </div>
       <div class="more">
         <p>Pip wakes up and goes to his computer. Above the message box you can see what he’s doing. When he needs a yes from you, he waves.</p>
-        <p>When he’s done, open the folder and double-click <code>index.html</code>. The page opens in your browser.</p>
+        <p>The page appears beside him as he makes it. <strong>Open</strong>, above it, shows it in your browser. Later, you can open the folder and double-click <code>index.html</code>.</p>
         <p>Then just carry on talking: “make the red darker”, “add our opening hours”.</p>
       </div>
     </div>
@@ -288,6 +291,31 @@ npm start</code></pre></div>
       <a href="media/bakery.webp"><img src="media/bakery.webp" width="1360" height="871" loading="lazy" alt="The finished page: Rainy Day Bakery in large letters on dark pink, with a menu, prices and an address."></a>
       <figcaption>The page from the recording at the top. Yours will look different, because he makes each one afresh.</figcaption>
     </figure>
+  </section>
+
+  <section class="step" id="watch">
+    <div class="say">
+      <h3>Watch him work</h3>
+      <p>Once there’s something to see, a screen opens beside Pip. While you’re only chatting, it stays hidden.</p>
+      <ul>
+        <li><strong>Preview</strong> shows the page he’s building, and refreshes as he changes it. It also shows a site he’s running, and images and videos he makes.</li>
+        <li><strong>Console</strong> shows his commands and what they print, as they run.</li>
+      </ul>
+      <p>It follows whatever he’s doing until you pick one. <strong>Pip</strong>, <strong>Both</strong> and <strong>His work</strong>, under the picture, choose what you see. Drag the lines to resize things, and double-click one to put it back.</p>
+      <div class="note">
+        <h4>If a page asks for the internet</h4>
+        <p>Pages he writes open without it. If one wants something online, such as a font, you see which site. <strong>Allow internet</strong> lets it through in this chat until you close Pip, but the page could then send out files from your project too. A site he’s running himself isn’t held back like this.</p>
+      </div>
+    </div>
+    <div>
+      <figure>
+        <a href="media/work.webp"><img src="media/work.webp" width="1360" height="991" loading="lazy" alt="Pip on his webcam, with the bakery page he has just made beside him in Preview and the chat below."></a>
+        <figcaption>The page appears beside him as he makes it.</figcaption>
+      </figure>
+      <figure>
+        <a href="media/console.webp"><img src="media/console.webp" width="898" height="560" loading="lazy" alt="The Console tab, showing a command Pip is running and the lines it has printed so far."></a>
+      </figure>
+    </div>
   </section>
 
   <section class="step" id="yes-no">
@@ -353,7 +381,7 @@ npm start</code></pre></div>
       <h3>Plan and Build</h3>
       <p>Two buttons above the chat set how much he may do.</p>
       <ul>
-        <li><strong>Plan</strong> is for thinking. He reads your files and the web and suggests what to do, but can’t edit or run anything.</li>
+        <li><strong>Plan</strong> is for thinking. He reads your files and the web and suggests what to do, but can’t edit, run or make anything.</li>
         <li><strong>Build</strong> is for doing, with your approval.</li>
       </ul>
       <p>For anything bigger than a small fix, start in Plan. Ask what he’d do, change what you don’t like, then switch to Build and say “go ahead”.</p>
@@ -412,16 +440,38 @@ npm start</code></pre></div>
       <p>The price above the chat is what Venice has charged for that session. To spend less, pick a cheaper model for simple jobs, start fresh chats, hand big reading jobs to <a href="#squeak">Squeak</a>, and give Pip a <a href="#budget">budget</a>.</p>
     </div>
     <figure>
-      <a href="media/models.webp"><img src="media/models.webp" width="1120" height="1256" loading="lazy" alt="The list of models, each marked private or anonymised, with whether it sees images and what it costs."></a>
+      <a href="media/models.webp"><img src="media/models.webp" width="1120" height="1134" loading="lazy" alt="The list of models, each marked private or anonymised, with whether it sees images and what it costs."></a>
       <figcaption>Type “private” in the search box to see only those. Prices change, so check the list in the app.</figcaption>
     </figure>
+  </section>
+
+  <section class="step" id="media">
+    <div class="say">
+      <h3>Images and videos</h3>
+      <p>Ask in <strong>Build</strong>: “make a picture of a bakery window in the rain”. Pip shows the description, the model and roughly what it costs, and waits for your yes. What he makes appears in the chat and is saved in your project, in <code>images</code> or <code>videos</code>.</p>
+      <ul>
+        <li><strong>Choose how.</strong> Click the model’s name under the message box, then <strong>Images</strong> or <strong>Videos</strong>. Pick a model, a shape and how many images or how long a video. The price is beside your choices.</li>
+        <li><strong>Skip the question.</strong> <strong>Always allow images</strong> stops him asking about images. He asks about every video, because one can cost dollars.</li>
+        <li><strong>Give videos time.</strong> They take minutes. If you stop waiting you have still paid, so ask him to fetch it within a day instead of making it again.</li>
+      </ul>
+      <p>Both come out of his <a href="#budget">budget jar</a>. He can’t see what he made, so tell him what to change.</p>
+    </div>
+    <div>
+      <figure>
+        <a href="media/image-ask.webp"><img src="media/image-ask.webp" width="1060" height="358" loading="lazy" alt="Pip asks to make an image for about $0.01, with its description and Allow, Always allow images and Deny buttons."></a>
+      </figure>
+      <figure>
+        <a href="media/image-models.webp"><img src="media/image-models.webp" width="1120" height="1445" loading="lazy" alt="The Images tab of the model list, with how many, shape and price at the top and the image models below."></a>
+        <figcaption>Each model has its own choices and price.</figcaption>
+      </figure>
+    </div>
   </section>
 
   <section class="step" id="running">
     <div class="say">
       <h3>Things that keep running</h3>
       <p>Some commands don’t finish, such as one that shows a preview of your site. Pip starts those in the background, with your yes, and carries on.</p>
-      <p><strong>Running</strong>, above the chat, shows what each one prints, a link if there’s a page to open, and <strong>Stop</strong>. They all stop when you quit the app.</p>
+      <p><strong>Running</strong>, above the chat, shows what each one prints, a link if there’s a page to open, and <strong>Stop</strong>. The page shows in <a href="#watch">Preview</a> as well. They all stop when you quit the app.</p>
     </div>
     <figure>
       <a href="media/running.webp"><img src="media/running.webp" width="1066" height="608" loading="lazy" alt="The Running in the background box, with npm start running, a Stop button and an Open in browser link."></a>
@@ -436,7 +486,7 @@ npm start</code></pre></div>
       </div>
       <div class="more">
         <p>Pip decides when to call him, or you can ask: “get Squeak to look through this”. Squeak follows the same rules, so he asks you too. Click the blue line above the message box to read his chat.</p>
-        <p>He uses a cheap private model. Change it, or have no helper, under <strong>Settings</strong>, then <strong>Squeak’s model…</strong></p>
+        <p>He uses a cheap private model. Change it, or have no helper, under <strong>Settings → Models</strong>.</p>
       </div>
     </div>
     <figure>
@@ -481,7 +531,7 @@ npm start</code></pre></div>
   <section class="step" id="settings">
     <div class="say">
       <h3>Settings</h3>
-      <p>Open it at the bottom left, or press <code>Cmd</code> and <code>,</code> (<code>Ctrl</code> and <code>,</code> on Linux). These are the ones worth a look:</p>
+      <p>Open it at the bottom left, or press <code>Cmd</code> and <code>,</code> (<code>Ctrl</code> and <code>,</code> on Linux). There’s a tab for each part: Pip, Models, Chat, Skills, MCP, Hooks, Budget and Pip’s things. These are worth a look, the first two under <strong>Pip</strong> and the rest under <strong>Chat</strong>:</p>
       <ul>
         <li><strong>Personal instructions</strong> go with every message. Tell him how you like things: “explain in plain words”, “never use Python”.</li>
         <li><strong>New chats start in</strong> Plan, if you’d like him to think first every time.</li>
@@ -492,7 +542,19 @@ npm start</code></pre></div>
       </ul>
     </div>
     <figure>
-      <a href="media/settings.webp"><img src="media/settings.webp" width="1360" height="1211" loading="lazy" alt="Settings, with personal instructions filled in and two command rules: allow npm test, deny git push."></a>
+      <a href="media/settings.webp"><img src="media/settings.webp" width="1360" height="1288" loading="lazy" alt="Settings, with a row of tabs and the Pip tab open: personal instructions filled in and two command rules, allow npm test and deny git push."></a>
+    </figure>
+  </section>
+
+  <section class="step" id="updates">
+    <div class="say">
+      <h3>Keep him up to date</h3>
+      <p>The button beside his name, at the top, shows which version you have and whether it’s the newest. Click it to look for a new one. Pip also looks when he opens and once a day.</p>
+      <p>When there is one, you see what changed and a download button. Nothing installs by itself: download it, quit Pip and install it as you did the first time. Your Mac may ask for <strong>Open Anyway</strong> again. Your chats, settings and key stay as they are.</p>
+      <p>If you run him in your browser, stop him, run <code>git pull</code> in the <code>Agent-Pip</code> folder and start him again. <a href="#pc-care">Pip’s own PC</a> is updated separately.</p>
+    </div>
+    <figure>
+      <a href="media/version.webp"><img src="media/version.webp" width="560" height="112" loading="lazy" alt="Agent Pip at the top of the window, with a button beside it that says 0.18.0, Up to date."></a>
     </figure>
   </section>
 
@@ -526,7 +588,7 @@ npm start</code></pre></div>
       <p><strong>Add skill…</strong> takes a folder or a public GitHub link, shows you what’s in it and copies the ones you choose. He also finds skills you already keep in <code>.agents/skills</code>, <code>.opencode/skills</code> or <code>.claude/skills</code>.</p>
       <p>He follows what a skill says, so read it first if you didn’t write it.</p>
     </div>
-    <figure><a href="media/skills.webp"><img src="media/skills.webp" width="1200" height="1163" loading="lazy" alt="The Skills list, with one skill from the project and two personal ones. Two are switched on."></a></figure>
+    <figure><a href="media/skills.webp"><img src="media/skills.webp" width="1200" height="1137" loading="lazy" alt="The Skills tab in Settings, with one skill from the project and two personal ones. Two are switched on."></a></figure>
   </section>
 
   <section class="step" id="mcp">
@@ -542,15 +604,15 @@ npm start</code></pre></div>
       </ul>
       <p>Each tool makes every message a little longer, so switch off what you don’t use. A server can do anything you can, whatever its tools are set to, and keys you give it are stored unencrypted. Only add ones you trust.</p>
     </div>
-    <figure><a href="media/mcp.webp"><img src="media/mcp.webp" width="1200" height="930" loading="lazy" alt="The MCP servers list, with a recipes server whose three tools are set to Allow Plan too, Ask and Off."></a></figure>
+    <figure><a href="media/mcp.webp"><img src="media/mcp.webp" width="1200" height="884" loading="lazy" alt="The MCP tab in Settings, with a recipes server whose three tools are set to Allow Plan too, Ask and Off."></a></figure>
   </section>
 
   <section class="step" id="market">
     <div class="say">
       <h3>Marketplace and memory</h3>
-      <p>The <strong>Marketplace</strong> is a short, hand-picked list of skills and MCP servers, each held to the version that was picked. It covers web design, debugging, testing, PDFs, Word documents, spreadsheets, research, a browser, GitHub, up-to-date library documentation and Venice’s own skills and tools. Most servers need <a href="https://nodejs.org">Node.js</a>.</p>
+      <p>The <strong>Marketplace</strong> is a short, hand-picked list of skills and MCP servers, each held to the version that was picked. It covers web design, debugging, testing, PDFs, Word documents, spreadsheets, research, a browser, GitHub and up-to-date library documentation. Venice’s own skills and tools are in a group at the top. Skills you add start switched off, under <strong>Settings → Skills</strong>. Most servers need <a href="https://nodejs.org">Node.js</a>.</p>
       <h4>Give him a memory</h4>
-      <p><strong>Memory</strong> lets Pip remember things between chats. A new Pip starts with it, along with <strong>Context7</strong> for library documentation:</p>
+      <p><strong>Memory</strong> lets Pip remember things between chats. A new Pip starts with it, along with <strong>Context7</strong>, which looks up library documentation and sends what he asks to its maker, Upstash. To use his memory:</p>
       <ol>
         <li>If it isn’t under <strong>Settings → MCP</strong>, add it from the Marketplace.</li>
         <li>There, set <strong>All tools</strong> to the choice ending in <strong>Plan too</strong>.</li>
@@ -558,7 +620,7 @@ npm start</code></pre></div>
       </ol>
       <p>It’s an ordinary file, <code>agent-pip-memory.jsonl</code>, in your home folder.</p>
     </div>
-    <figure><a href="media/marketplace.webp"><img src="media/marketplace.webp" width="1200" height="1269" loading="lazy" alt="The Marketplace, listing skills such as Frontend design and Systematic debugging, each with its maker and an Add button."></a></figure>
+    <figure><a href="media/marketplace.webp"><img src="media/marketplace.webp" width="1200" height="1271" loading="lazy" alt="The Marketplace, with a Venice group at the top, then servers such as Memory and Context7, each with its maker, its command and an Add and start button."></a></figure>
   </section>
 
   <section class="step" id="hooks">
@@ -572,7 +634,7 @@ case "$PIP_FILE" in *.env) echo "Hands off"; exit 1;; esac</code></pre></div>
       <p>You also get <code>PIP_EVENT</code>, <code>PIP_PROJECT</code>, <code>PIP_TOOL</code> and <code>PIP_COMMAND</code>, and the full details as JSON on standard input. A hook has a minute to finish, and runs without asking.</p>
       <p>A hook before edits doesn’t see files changed by a command, so it isn’t a lock.</p>
     </div>
-    <figure><a href="media/hooks.webp"><img src="media/hooks.webp" width="1200" height="933" loading="lazy" alt="The Hooks list, with one that tidies files after edits and one that keeps Pip out of .env files."></a></figure>
+    <figure><a href="media/hooks.webp"><img src="media/hooks.webp" width="1200" height="868" loading="lazy" alt="The Hooks tab in Settings, with one that tidies files after edits and one that keeps Pip out of .env files."></a></figure>
   </section>
 
   <section class="step" id="long">
@@ -820,7 +882,7 @@ sudo nginx -t &amp;&amp; sudo systemctl reload nginx</code></pre></div>
   <div>
     <h2>Off you go, then</h2>
     <p>Agent Pip is made by <a href="https://jaeswift.xyz/">JaeSwift</a> and free under the MIT licence. The code, downloads and issues are on <a href="https://github.com/JaeSwiftxyz/Agent-Pip">GitHub</a>.</p>
-    <p>The recordings show the real app following a script, so the prices in them are made up and your replies will be worded differently. Written for version 0.18.0. Some pictures are from older versions.</p>
+    <p>The recordings show the real app following a script, so the prices in them are made up and your replies will be worded differently. Some were made with an older version, so the sidebar and Settings look a little different. Written for version 0.18.0.</p>
   </div>
   <span class="pip tea" aria-hidden="true"></span>
 </footer>

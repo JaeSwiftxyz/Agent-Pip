@@ -15,7 +15,7 @@ Above, sped up, he is on [a computer of his own](#give-pip-his-own-computer). On
 
 ## Download
 
-Get the latest app from [Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases). Pip checks GitHub for a newer release when he opens and once a day, and shows a popup with the release notes, a **Download update** button and a link to the [changelog](CHANGELOG.md). Nothing is downloaded or installed until you choose it. **Not now** hides that release until the next one. If GitHub cannot be reached, Pip carries on quietly.
+Get the latest app from [Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases). Pip checks GitHub for a newer release when he opens and once a day, and shows a popup with the release notes, a **Download update** button and a link to the [changelog](CHANGELOG.md). Nothing is downloaded or installed until you choose it. **Not now** hides that release until the next one. If GitHub cannot be reached, Pip carries on quietly. The button beside his name at the top shows your version and whether it is the newest; click it to look again at any time.
 
 **Mac:** needs Apple silicon (M1 or newer) and macOS 13 or later. Open the `.dmg` and drag Agent Pip to Applications. It is not signed with an Apple developer certificate, so macOS will block it the first time. Try to open it once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**. Your Venice key is encrypted with your Mac's keychain and stays on your Mac.
 
@@ -73,7 +73,7 @@ Type `@` to point Pip at a file or folder in the project. The session list shows
 
 <img src="docs/approval.png" width="760" alt="Pip waves from his webcam while the chat shows one added line in index.html, with buttons to allow the edit, allow all edits or deny it.">
 
-On Pip's PC, drag the line between the picture and the chat to resize them, and double-click it to reset.
+Drag the line between the picture and the chat to resize them, and double-click it to reset.
 
 ## Long chats
 
@@ -121,7 +121,7 @@ In **Plan**, Pip can read, list and search, in the project and on the web, but c
 
 A skill is a folder with a `SKILL.md`: instructions for one kind of work, in the format OpenCode and Claude Code use. **Settings → Skills** lists the ones on the computer Pip is using. They all start switched off. Pip sees the name and description of each one you switch on, and loads the rest when a job calls for it. **Use now** starts your message with a request for one.
 
-<img src="docs/skills.png" width="560" alt="The Skills list, with one skill from the project and two personal ones. Two are switched on.">
+<img src="docs/skills.png" width="560" alt="The Skills tab in Settings, with one skill from the project and two personal ones. Two are switched on.">
 
 **Add skill** takes a folder or a link to a public GitHub repository, shows you what is in it, and copies the ones you choose into Pip's data folder. A GitHub link is held to the commit you were shown. **Remove** deletes that copy. To update one, remove it and add it again.
 
@@ -136,7 +136,7 @@ Skills written for tools Pip doesn't have may only partly work.
 
 A hook is a command of yours that runs by itself: when a session starts, before or after a tool, or before a long conversation is compacted. **Settings → Hooks** lists them. It runs in the project's folder through the shell, for up to a minute, without your Venice key. Pip sees what it prints. If one that runs *before* a tool fails, the tool doesn't run.
 
-<img src="docs/hooks.png" width="560" alt="The Hooks list, with one that tidies files after edits and one that keeps Pip out of .env files.">
+<img src="docs/hooks.png" width="560" alt="The Hooks tab in Settings, with one that tidies files after edits and one that keeps Pip out of .env files.">
 
 ```sh
 npx prettier --write "$PIP_FILE"                    # after edits
@@ -152,7 +152,7 @@ case "$PIP_FILE" in *.env) echo "Hands off"; exit 1;; esac   # before edits
 
 An MCP server is a program that gives Pip extra tools, such as a database or an issue tracker. **Settings → MCP** lists yours. A new Pip starts with two, **Memory** and **Context7**, described under [Marketplace](#marketplace); switch them off or remove them there if you don’t want them. Add one by its command, or by pasting the JSON block its instructions give for other apps. It runs on the computer Pip is using, starts when he needs it and stops when you quit.
 
-<img src="docs/mcp.png" width="560" alt="The MCP servers list, with a running recipes server and a choice of Ask, Allow, Allow Plan too or Off for each of its tools.">
+<img src="docs/mcp.png" width="560" alt="The MCP tab in Settings, with a running recipes server and a choice of Ask, Allow, Allow Plan too or Off for each of its tools.">
 
 Set each tool to **Ask**, **Allow**, **Allow, Plan too** or **Off**, or use **All tools** to set a whole server at once. He asks before every use until you choose **Allow**, and asks again if the server changes what the tool says it does. In Plan he has only the tools set to **Plan too**, which suits a memory server; Plan can't promise that nothing changes if you choose it for others. On his own computer he never asks, but **Off** still holds. Every tool that is on makes each message a little longer, so switch off the ones you don't need.
 
@@ -165,7 +165,7 @@ Servers on other computers, and MCP resources and prompts, are not supported yet
 
 **Marketplace** in the sidebar is a short, hand-picked list of skills and MCP servers made by other people. Each item comes from its maker's own repository or package, held to the version that was picked, so a later change by its maker doesn't reach you. The list itself is [`public/marketplace.json`](public/marketplace.json) here, so it can grow without a new version of Pip; without a connection he shows the copy he came with.
 
-<img src="docs/marketplace.png" width="560" alt="The Marketplace, listing skills such as Frontend design and Systematic debugging, each with its maker and an Add button.">
+<img src="docs/marketplace.png" width="560" alt="The Marketplace, with a Venice group at the top, then servers such as Memory and Context7, each with its maker, its command and an Add and start button.">
 
 The servers are Venice, Memory, Context7 for up-to-date library documentation, a Playwright browser, GitHub, your Documents folder and Chrome DevTools. The skills cover web design, debugging, testing, PDFs, Word documents, spreadsheets, building MCP servers, researching the last 30 days and working out a website's API, along with all 28 of [Venice's own](https://github.com/veniceai/skills). Skills you add wait under **Settings → Skills**, switched off.
 
