@@ -10,6 +10,7 @@ Agent Pip is extremely early alpha. Releases are grouped by date, newest first. 
 - His weather is closer to yours: drizzle, rain and downpours look different, clouds match how overcast it is, and one kind of weather fades into the next.
 - **Live**, beside **Daylight** and **Evening**, follows the real sky. It is on unless you choose one of the others, which used to stick without saying so.
 - Ask Pip in a chat to make something for his room and he puts it there, in the place you name. Before, he could only save a picture as a file.
+- A finished reply no longer sometimes says it was cut short.
 
 ### 0.20.2
 

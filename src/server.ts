@@ -61,10 +61,12 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
   engine.ownComputer = Boolean(options.ownComputer);
   const previews = new Previews();
   const defaultRoot = options.root === null ? null : await realpath(resolve(options.root || process.cwd()));
-  const describe = async (session: Session) => {
+  /** Taken before a chat is read. If he finishes in between, the page asks again, rather than stopping without the end of it. */
+  const stateOf = (id: string) => ({ busy: engine.isBusy(id), version: engine.version(id), helper: engine.helper(id) });
+  const describe = async (session: Session, state: ReturnType<typeof stateOf>) => {
     const { tokens, canCompact } = contextOf(session);
     const [rules, allowed] = await Promise.all([loadInstructions(session.root, store.directory), store.allowedCommands(session.root)]);
-    return { ...session, busy: engine.isBusy(session.id), version: engine.version(session.id), helper: engine.helper(session.id), tokens, canCompact, instructions: rules.map(rule => rule.path), allowed };
+    return { ...session, ...state, tokens, canCompact, instructions: rules.map(rule => rule.path), allowed };
   };
   let credit: { now: number; full: number } | null = null, checked = { at: 0, key: '' }, checking: Promise<void> | null = null;
   /** The balance, asked for again once it is `age` old. If Venice does not answer, the last one stands. */
@@ -237,21 +239,21 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         if (!root) return json(response, 400, { error: 'Choose a project folder.' });
         const created = await store.create(root);
         if ((await store.settings()).autoEdits) await store.setAutoEdits(created.id, true);
-        return json(response, 201, await describe(await store.get(created.id)));
+        return json(response, 201, await describe(await store.get(created.id), stateOf(created.id)));
       }
       if (url.pathname === '/api/choose-folder' && request.method === 'POST') return json(response, 200, { root: await (options.chooseFolder || chooseFolderOnMac)((await body(request)).for === 'skill' ? 'Choose a skill for Pip' : 'Choose a project for Pip') });
       const match = url.pathname.match(/^\/api\/sessions\/([0-9a-f-]{36})(?:\/(prompt|compact|undo|disallow|withdraw|rename|auto-edits|commands|files|end-command|delete|stop|events|live|made|preview))?$/);
       if (match) {
         const id = match[1], action = match[2];
         if (action === 'live' && request.method === 'GET') return json(response, 200, engine.live(id));
-        const session = await store.get(id);
+        const state = stateOf(id), session = await store.get(id);
         if (session.parent && request.method === 'POST') return json(response, 400, { error: 'That is the helper’s own chat.' });
         if (!action && request.method === 'GET') {
           const after = url.searchParams.get('after');
-          if (after === null) return json(response, 200, await describe(session));
+          if (after === null) return json(response, 200, await describe(session, state));
           if (!/^\d+$/.test(after)) return json(response, 400, { error: 'After must be a number of events.' });
           // Long chats run to many megabytes, so the page asks only for what it has not seen.
-          return json(response, 200, { ...await describe(session), messages: undefined, events: session.events.slice(Number(after)) });
+          return json(response, 200, { ...await describe(session, state), messages: undefined, events: session.events.slice(Number(after)) });
         }
         // On his own computer the page shows his screen instead.
         if (action === 'preview' && !options.ownComputer) {

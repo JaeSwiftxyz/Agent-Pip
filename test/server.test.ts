@@ -144,6 +144,19 @@ test('returns the chosen folder, or null when the chooser is cancelled', async (
   } finally { await app.close(); }
 });
 
+test('a chat that ends while it is being read still counts as busy, so the page comes back for the end', async () => {
+  let finish!: () => void;
+  const { app, base, store, root } = await setup(() => new Promise(resolve => { finish = () => resolve({ content: 'Done.' }); })), session = await store.create(root), url = `${base}/api/sessions/${session.id}?after=0`;
+  try {
+    await post(`${base}/api/sessions/${session.id}/prompt`, { text: 'Hello' }); while (!finish) await new Promise(resolve => setTimeout(resolve, 5));
+    // Hands over the chat as it was, once he has finished.
+    const get = store.get.bind(store); let slow = true;
+    store.get = async id => { const found = await get(id); if (slow) { slow = false; finish(); while ((await (await fetch(`${base}/api/sessions/${id}/live`)).json()).busy) await new Promise(resolve => setTimeout(resolve, 5)); } return found; };
+    const caught = await (await fetch(url)).json(), idle = (chat: any) => chat.events.at(-1).type === 'activity' && chat.events.at(-1).text === 'idle';
+    assert.ok(caught.busy || idle(caught)); const after = await (await fetch(url)).json(); assert.equal(after.busy, false); assert.ok(idle(after));
+  } finally { await app.close(); }
+});
+
 test('reports a session as busy only while Pip is working', async () => {
   let finish!: () => void;
   const { app, base, store, root } = await setup(() => new Promise(resolve => { finish = () => resolve({ content: 'Done.' }); }));
