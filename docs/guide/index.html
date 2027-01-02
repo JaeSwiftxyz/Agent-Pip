@@ -82,6 +82,8 @@
         <li><a href="#squeak">Squeak, his helper</a></li>
         <li><a href="#budget">His budget jar</a></li>
         <li><a href="#things">Things he makes</a></li>
+        <li><a href="#gallery">His gallery</a></li>
+        <li><a href="#fur">When he’s losing his fur</a></li>
         <li><a href="#settings">Settings</a></li>
         <li><a href="#updates">Keep him up to date</a></li>
       </ul></li>
@@ -403,6 +405,7 @@ npm start</code></pre></div>
         <li><strong>Interrupt him.</strong> Send a message while he works and it waits as Pending until his next step. <strong>Take back</strong> returns it to you.</li>
         <li><strong>Stop him.</strong> <strong>Stop</strong> ends the reply and the command he was running.</li>
         <li><strong>Send him to the web.</strong> He can search and read public pages. Each search or page costs $0.01 on top of the model. He asks before opening an address that didn’t come from you or a search.</li>
+        <li><strong>Jump to the end.</strong> When you’ve scrolled up, <strong>Latest</strong> at the bottom right takes you back down. It says <strong>New reply</strong> if he has answered since.</li>
       </ul>
     </div>
     <div>
@@ -422,10 +425,10 @@ npm start</code></pre></div>
       <h3>Sessions</h3>
       <p>The list on the left holds your past chats, and each stays with its folder. It also shows which are <strong>Working…</strong> and which are <strong>Waiting for you</strong>, so you can have several going at once.</p>
       <p>Start a new session for each new job. A long chat costs more, because all of it is sent again with every step.</p>
-      <p>The <strong>⋯</strong> beside a name lets you rename or delete it. Deleting a chat leaves your files alone.</p>
+      <p>The <strong>⋯</strong> beside a name lets you rename it, delete it, or <a href="#gallery">scrap its project</a> if you’ve given up on it. Deleting a chat leaves your files alone.</p>
     </div>
     <figure>
-      <a href="media/session.webp"><img src="media/session.webp" width="1120" height="392" loading="lazy" alt="The Session box, with a field for the name, a Rename button and a Delete session button."></a>
+      <a href="media/session.webp"><img src="media/session.webp" width="1120" height="568" loading="lazy" alt="The Session box, with a field for the name, a Rename button, a Scrap this project button and a Delete session button."></a>
     </figure>
   </section>
 
@@ -516,25 +519,49 @@ npm start</code></pre></div>
     <div class="say">
       <div class="more">
         <h3>Things he makes</h3>
-        <p>When you finish a project, Pip makes something small to remember it by, like a loaf for a bakery website. He holds it up. Keep it and it goes in his room, or bin it.</p>
+        <p>When you finish a project, Pip makes something small to remember it by, like a loaf for a bakery website. He holds it up. Keep it and it goes in his room, or bin it and he offers to draw another.</p>
         <p>He does this once for each project, and at most once a day. Each one is a small extra request to his model, usually a few cents or less.</p>
       </div>
       <div class="more">
-        <p>There’s room for six. After that, a new one replaces the thing whose project you’ve left alone longest, and the old one goes in his box.</p>
+        <p>There’s room for six. After that, a new one replaces the thing whose project you’ve left alone longest, and the old one goes in his box. Everything you keep is also in <a href="#gallery">his gallery</a>.</p>
         <p>Click anything in his room to move it, pin it so it stays, or throw it away. <strong>Pip’s things</strong> in Settings shows the box, makes one when you ask, and has the switch to stop him doing it by himself.</p>
-      </div>
-      <div class="more">
-        <h3>His gallery</h3>
-        <p>Press the arrow on the right of his webcam. It slides across to shelves of everything you’ve kept, with Pip looking up at them. Point at something and he tells you what it is and when you made it. Click it to go back to where that chat began, then press <strong>Latest</strong> to return to the end.</p>
-        <p>Given up on something? Press <strong>⋯</strong> beside its chat, then <strong>Scrap this project</strong>. It goes in the box on the gallery floor. Nothing is deleted, and <strong>Give it another go</strong> brings it back.</p>
-      </div>
-      <div class="more">
-        <h3>When it isn’t going well</h3>
-        <p>Pip gets scruffier the more goes wrong in a chat, until he’s nearly bald. When something works at last he shakes, spins, and his fur is back.</p>
       </div>
     </div>
     <figure>
       <video src="media/things.mp4" poster="media/things.webp" width="1360" height="1020" muted loop playsinline controls preload="none" aria-label="Asked for something to remember a bakery website by, Pip holds up a small loaf. It is kept, and appears on his bookshelf."></video>
+    </figure>
+  </section>
+
+  <section class="step wide" id="gallery">
+    <div class="say">
+      <div class="more">
+        <h3>His gallery</h3>
+        <p>Press the arrow on the right of his webcam. It slides across to shelves of everything you’ve kept, newest first, with Pip on the floor looking up at them. The arrow on the left takes you back.</p>
+        <p>Point at something and he tells you what it is and when you made it. Click it to open that chat where it began, then press <strong>Latest</strong> to go to the end. If you’ve deleted the chat, the thing stays on the shelf to remember it by.</p>
+      </div>
+      <div class="more">
+        <p>Given up on a project? Press <strong>⋯</strong> beside one of its chats, then <strong>Scrap this project</strong>. What Pip made for it goes in the box on the gallery floor. If he hadn’t made anything, you’ll find a crumpled page of plans instead.</p>
+        <p>Click the box to tip it out, and click something in it to open its chat. <strong>Give it another go</strong> puts the project back. Scrapping deletes nothing: your files and chats stay as they were.</p>
+      </div>
+    </div>
+    <figure>
+      <video src="media/gallery.mp4" poster="media/gallery.webp" width="1360" height="1020" muted loop playsinline controls preload="none" aria-label="The webcam slides across to Pip’s gallery, where he says what a few things are and when they were made. Clicking a loaf opens the bakery chat at its start. Then the scrap box is tipped out, and a tin robot is given another go and returns to the shelf."></video>
+    </figure>
+  </section>
+
+  <section class="step wide" id="fur">
+    <div class="say">
+      <div class="more">
+        <h3>When he’s losing his fur</h3>
+        <p>Commands that fail, and errors, wear Pip out. After three in a chat his fur is ruffled, after six it’s patchy, and after ten he’s nearly bald. It’s only for show: he works just as well.</p>
+      </div>
+      <div class="more">
+        <p>When the tests pass, or something that failed works at last, he shakes, spins, and his fur is back. Saying no to him or stopping him doesn’t count against him. Each chat has its own.</p>
+        <p>If he’s nearly bald and still stuck, stop him and tell him what you expected to happen, or try a stronger <a href="#models">model</a>.</p>
+      </div>
+    </div>
+    <figure>
+      <video src="media/fur.mp4" poster="media/fur.webp" width="1360" height="1020" muted loop playsinline controls preload="none" aria-label="Pip’s check of an order form fails again and again, and he loses his fur until he is nearly bald. He finds the mistake, the check passes, and he shakes, spins and has all his fur again."></video>
     </figure>
   </section>
 
@@ -564,7 +591,7 @@ npm start</code></pre></div>
       <p>If you run him in your browser, stop him, run <code>git pull</code> in the <code>Agent-Pip</code> folder and start him again. <a href="#pc-care">Pip’s own PC</a> is updated separately.</p>
     </div>
     <figure>
-      <a href="media/version.webp"><img src="media/version.webp" width="560" height="112" loading="lazy" alt="Agent Pip at the top of the window, with a button beside it that says 0.18.0, Up to date."></a>
+      <a href="media/version.webp"><img src="media/version.webp" width="560" height="112" loading="lazy" alt="Agent Pip at the top of the window, with a button beside it that says 0.19.0, Up to date."></a>
     </figure>
   </section>
 
