@@ -226,20 +226,24 @@
   // When something works at last he shakes, spins, and his fur is back.
   const MEND = { shake: 900, done: 1900 };
   /** Squeak's `rise` goes from 0, below the edge, to 1, in his place. `worn` is how hard the chat has been on Pip, and `mending` how long ago that ended. */
-  function draw(ctx, t, { pose, since, night, tag, squeak, jar, things = [], offer, still, worn = 0, mending, day, weather, prop, diary }) {
-    const { width, height } = SCENE, seasons = window.pipSeasons;
-    seasons.drawSky(ctx, t, { x: 0, y: 0, width: 200, height: 200 }, { weather, night, still, day });
+  function draw(ctx, t, { pose, since, tag, squeak, jar, things = [], offer, still, worn = 0, mending, day, prop, diary, ...outside }) {
+    const { width, height } = SCENE, seasons = window.pipSeasons, { night = 0, warm = 0, sky } = outside;
+    seasons.drawSky(ctx, t, { x: 0, y: 0, width: 200, height: 200 }, { ...outside, still, day });
     if (!sheet.complete || !sheet.naturalWidth) return;
     ctx.drawImage(sheet, W, H * 4, width, height, 0, 0, width, height);
     // Something new on the wall takes the place of the fish.
     if (things.some(({ place }) => place === 'wall')) ctx.drawImage(sheet, W + 218, H * 4 + 140, 82, 68, 218, 71, 82, 68);
-    const lit = thing => night && thing.glow;
-    for (const thing of things) if (!lit(thing)) drawThing(ctx, thing);
-    ctx.fillStyle = night ? '#14122a40' : '#ffe2ad16'; ctx.fillRect(0, 0, width, height);
+    for (const thing of things) drawThing(ctx, thing);
+    ctx.fillStyle = seasons.mix('#ffe2ad16', '#14122a40', night); ctx.fillRect(0, 0, width, height);
+    // A low sun colours the room, and his lamps come into their own as it gets dark.
+    if (warm > .01) { ctx.fillStyle = seasons.mix('#ff9a5c00', '#ff9a5c24', warm * (1 - .8 * (sky?.grey ?? 1))); ctx.fillRect(0, 0, width, height); }
+    seasons.glow(ctx, 404, 176, 58, '#ffc76e', '38', night); if (!day || day === 'aprilFools') for (const [x, y] of [[224, 42], [251, 51], [282, 51], [307, 42]]) seasons.glow(ctx, x, y, 16, '#ffcf7a', '44', night);
 
-    for (const thing of things) if (lit(thing)) {
+    // What shines is drawn again over the dark, as far as it has come.
+    if (night > 0) for (const thing of things) if (thing.glow) {
+      ctx.globalAlpha = Number(night);
       const { x, y, width: wide, height: tall } = thingBox(thing), [cx, cy] = [x + wide / 2, y + tall / 2], shine = ctx.createRadialGradient(cx, cy, 6, cx, cy, 46);
-      shine.addColorStop(0, `${thing.glow}88`); shine.addColorStop(1, `${thing.glow}00`); ctx.fillStyle = shine; ctx.fillRect(cx - 46, cy - 46, 92, 92); drawThing(ctx, thing);
+      shine.addColorStop(0, `${thing.glow}88`); shine.addColorStop(1, `${thing.glow}00`); ctx.fillStyle = shine; ctx.fillRect(cx - 46, cy - 46, 92, 92); drawThing(ctx, thing); ctx.globalAlpha = 1;
     }
 
     if (day) { seasons.drawWalls(ctx, t, day, { night, still }); seasons.drawCorner(ctx, t, day, { night, still }); }
@@ -277,7 +281,7 @@
       ctx.drawImage(offer.picture, Math.round(middle - wide / 2), top, wide, tall); hold(middle - wide / 2 - 14, middle + wide / 2 + 14, height - 50);
     }
     // The light of the screen, which flickers a little.
-    const light = ctx.createRadialGradient(width / 2, height + 30, 10, width / 2, height + 30, width * .6), strength = (night ? .2 : .09) + Math.sin(t / 700) * .015;
+    const light = ctx.createRadialGradient(width / 2, height + 30, 10, width / 2, height + 30, width * .6), strength = .09 + night * .11 + Math.sin(t / 700) * .015;
     light.addColorStop(0, `rgba(150,200,235,${strength})`); light.addColorStop(1, 'rgba(150,200,235,0)');
     ctx.fillStyle = light; ctx.fillRect(0, 0, width, height);
   }

@@ -2,6 +2,13 @@
 
 Agent Pip is extremely early alpha. Releases are grouped by date, newest first. Downloads and full release notes are on [GitHub Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases).
 
+## Not released yet
+
+- Day turns to night gradually outside Pip's window, in real time. With your town set, the sun rises and sets when it does where you live, through pink and gold on a clear day and grey on a wet one, and his lamps come up as it gets dark. Without a town it happens around 7am and 7pm.
+- His weather is closer to yours: drizzle, rain and downpours look different, clouds match how overcast it is, and one kind of weather fades into the next.
+- **Live**, beside **Daylight** and **Evening**, follows the real sky. It is on unless you choose one of the others, which used to stick without saying so.
+- Ask Pip in a chat to make something for his room and he puts it there, in the place you name. Before, he could only save a picture as a file.
+
 ## 2 January 2027
 
 ### 0.20.2

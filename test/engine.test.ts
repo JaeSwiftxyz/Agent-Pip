@@ -473,7 +473,7 @@ test('a plan message sent during a manual compaction is still only a plan', asyn
   for (let i = 0; i < 2; i++) await store.append(session.id, { type: 'message', data: { role: 'user', content: 'x'.repeat(60_000) } });
   const compacting = engine.compact(session.id); await waitFor(() => tools.length === 2);
   await engine.send(session.id, 'Two', { mode: 'plan' }); finish({ content: 'A summary.' }); await compacting;
-  assert.deepEqual(tools, [14, 14, 8]);
+  assert.deepEqual(tools, [15, 15, 8]);
 });
 
 test('fills in tool results lost in a crash before going on', async () => {

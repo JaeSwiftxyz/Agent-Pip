@@ -22,6 +22,25 @@ test('he dresses up only on days the user keeps, and for a birthday first', () =
   const leap = { birthday: '02-29' }; assert.equal(on(2, 28, leap), 'birthday'); assert.equal(on(2, 28, leap, 2028), null); assert.equal(on(2, 29, leap, 2028), 'birthday');
 });
 
+test('the sun rises and sets when it does where the user lives, and the light follows it gradually', () => {
+  const { sunAt, lightAt } = window.pipSeasons, home = { latitude: 53.7, longitude: -2.3 }, at = (time: string, town: object = home) => lightAt(null, new Date(time), town);
+  // The sun's edge shows when its middle is .83 degrees down. Open-Meteo gives these times for the town.
+  for (const [time, town] of [['2027-01-02T08:26Z', home], ['2027-01-02T16:00Z', home], ['2027-06-21T03:38Z', home], ['2027-06-21T20:42Z', home]] as const) { const { height } = sunAt(Date.parse(time), town); assert.ok(Math.abs(height + .83) < .5, `${time} ${height}`); }
+  assert.equal(at('2027-01-02T07:00Z').night, 1); assert.equal(at('2027-01-02T12:00Z').night, 0); assert.ok(at('2027-06-21T20:00Z').night < .1); assert.ok(at('2027-01-02T08:26Z').rising); assert.ok(!at('2027-01-02T16:00Z').rising);
+  let last = 1; for (let minute = 0; minute < 180; minute++) { const { night } = at(new Date(Date.parse('2027-01-02T07:00Z') + minute * 60_000).toISOString()); assert.ok(night <= last && last - night < .04, String(minute)); last = night; } assert.equal(last, 0);
+  // No sun all day in an arctic winter, and none of it stuck halfway.
+  assert.equal(at('2027-01-02T12:00Z', { latitude: 78, longitude: 15 }).night, 1);
+  const clock = (hour: number, minute = 0) => lightAt(null, new Date(2027, 0, 2, hour, minute), null); assert.equal(clock(5).night, 1); assert.equal(clock(12).night, 0); assert.ok(clock(7).night > .2 && clock(7).night < .8); assert.equal(clock(21).night, 1);
+  assert.equal(lightAt('day', new Date(2027, 0, 2, 3), home).night, 0); assert.equal(lightAt('night', new Date(2027, 0, 2, 12), home).night, 1);
+});
+
+test('one kind of weather turns into another a little at a time', () => {
+  const { skyOf, ease, mix, skyWords } = window.pipSeasons, dry = skyOf({ kind: 'clear', amount: 0, cloud: .1 }), wet = skyOf({ kind: 'rain', amount: 1, cloud: 1 });
+  let now = dry; now = ease(now, wet, .1); assert.ok(now.rain > 0 && now.rain < .2); for (let i = 0; i < 200; i++) now = ease(now, wet, .1); assert.deepEqual(now, wet); assert.ok(skyOf({ kind: 'rain', amount: .25, cloud: 1 }).rain < wet.rain);
+  assert.equal(mix('#000000', '#ffffff', .5), '#808080ff'); assert.equal(mix('#ff000000', '#ff0000', 2), '#ff0000ff');
+  const light = { night: 0, warm: 0, rising: false }; assert.equal(skyWords({ kind: 'rain', amount: .25, cloud: 1, town: 'York' }, light), 'drizzling in York'); assert.equal(skyWords({ kind: 'clear', amount: 0, cloud: 0, town: 'York' }, { night: .4, warm: 1, rising: true }), 'sunrise in York');
+});
+
 test('settings take a real birthday and only a rough place', () => {
   assert.equal(cleanSettings({ birthday: '02-29' }).birthday, '02-29'); for (const birthday of ['02-30', '13-01', '04-31', '5-4', '00-10', 7, null]) assert.throws(() => cleanSettings({ birthday }), /birthday/);
   const kept = cleanSettings({ town: { name: 'Rawtenstall', latitude: 53.70076, longitude: -2.28442, extra: 1 } }); assert.deepEqual(kept.town, { name: 'Rawtenstall', latitude: 53.7, longitude: -2.3 });
@@ -34,7 +53,7 @@ test('the weather is asked for by rough position, and every code means something
   const asked: string[] = [], answer = (body: object) => (async (url: string) => { asked.push(url); return Response.json(body); }) as any;
   assert.deepEqual(await findTowns('St Helens & co', answer({ results: [{ name: 'York', admin1: 'England', admin2: 'York', country: 'United Kingdom', latitude: 1, longitude: 2 }] })), [{ name: 'York, England, United Kingdom', latitude: 1, longitude: 2 }]);
   assert.match(asked[0], /name=St%20Helens%20%26%20co$/); assert.deepEqual(await findTowns('Nowhere', answer({})), []);
-  assert.deepEqual(await readWeather({ name: 'York', latitude: 1, longitude: 2 }, answer({ current: { weather_code: 73, is_day: 0 } })), { kind: 'snow', day: false });
+  assert.deepEqual(await readWeather({ name: 'York', latitude: 1, longitude: 2 }, answer({ current: { weather_code: 73, cloud_cover: 80 } })), { kind: 'snow', amount: .6, cloud: .8 });
 });
 
 const now = new Date(2027, 0, 2, 9), page = (name: string, extract = '', description = '') => ({ titles: { normalized: name.replaceAll('_', ' ') }, extract, description, content_urls: { desktop: { page: `https://en.wikipedia.org/wiki/${name}` } } });
@@ -93,13 +112,13 @@ test('once a day he looks at the news if asked to, pays from the jar, and stops 
 
 test('the page gets the weather, the news and the diary, and can tear a page out', async () => {
   const data = await mkdtemp(join(tmpdir(), 'agent-pip-days-')), store = new SessionStore(join(data, 'data')), engine = new AgentEngine(store, (async () => { throw new Error('unused'); }) as any), today = new Date(), day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  const asked: string[] = []; engine.fetcher = (async (url: string) => { asked.push(String(url)); return String(url).includes('geocoding') ? Response.json({ results: [] }) : Response.json({ current: { weather_code: 75, is_day: 1 } }); }) as any;
+  const asked: string[] = []; engine.fetcher = (async (url: string) => { asked.push(String(url)); return String(url).includes('geocoding') ? Response.json({ results: [] }) : Response.json({ current: { weather_code: 75, cloud_cover: 100 } }); }) as any;
   const app = await createServer({ store, engine, port: 0, root: data, credit: async () => 5 }), base = `http://127.0.0.1:${app.port}/api/`, get = async (path: string) => (await fetch(base + path)).json();
   try {
     await store.saveNews({ day, line: 'Hello Moon.', title: 'Moon', url: moon, art: { palette: {}, rows: [] } }); await store.changeDiary(() => [{ day: '2026-12-30', text: 'Loaf.' }, { day: '2026-12-31', text: 'Buns.' }]);
     let room = await get('room'); assert.deepEqual([room.weather, room.news, room.diary], [null, null, '2026-12-31']); assert.equal(asked.length, 0);
     await store.saveSettings({ news: true, town: { name: 'York, England', latitude: 53.9, longitude: -1.1 } }); await get('room'); await new Promise(resolve => setTimeout(resolve, 30)); room = await get('room');
-    assert.deepEqual(room.weather, { kind: 'snow', day: true, town: 'York' }); assert.equal(room.news.line, 'Hello Moon.'); assert.equal(asked.length, 1);
+    assert.deepEqual(room.weather, { kind: 'snow', amount: 1, cloud: 1, town: 'York' }); assert.equal(room.news.line, 'Hello Moon.'); assert.equal(asked.length, 1);
     await store.saveNews({ day: '2020-01-01', line: 'Old.' }); assert.equal((await get('room')).news, null);
     const torn = await (await fetch(`${base}diary`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tear: '2026-12-31' }) })).json(); assert.deepEqual(torn, [{ day: '2026-12-30', text: 'Loaf.' }]); assert.equal((await store.diary()).length, 2); assert.equal((await get('room')).diary, '2026-12-30');
     assert.deepEqual(await get('towns?name=Nowhere'), []); assert.equal((await fetch(`${base}towns?name=%20`)).status, 400);

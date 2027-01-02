@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { LOGOS } from './logos.ts';
+import { definition, schema } from './tools.ts';
 import type { Message, Session } from './types.ts';
 
 /** A pixel picture. Each character of a row is a colour in the palette, or a dot for nothing. `glow` is the colour of its light in the evening. */
@@ -53,6 +54,26 @@ palette and rows: pixel art of the object, 18 to 24 rows of 18 to 24 characters,
   { role: 'user', content: [`Project: ${session.root.split(/[\\/]/).at(-1)}`, `Chat: ${session.title}`, ...(summary ? [`Earlier summary:\n${cut(summary, 2500)}`] : []),
     `What the user asked for:\n${said('user').slice(-10).map(message => `- ${cut(message.content, 400)}`).join('\n')}`, ...(files.length ? [`Files changed: ${files.slice(-30).join(', ')}`] : []),
     `Your last reply:\n${cut(said('assistant').at(-1)?.content || '', 1500)}`, ...(others.length ? [`Already made, so choose something different: ${others.map(thing => thing.name).join(', ')}`] : [])].join('\n\n') }];
+}
+
+/** Lets him put something in his own room when the user asks for it in a chat. He draws it himself, so it costs no more than the reply. */
+export function roomTool(things: Thing[]) {
+  const there = (place: string) => things.find(thing => thing.state === 'kept' && thing.place === place);
+  return definition('put_in_room', `Make a small pixel-art object and put it in your own room: the cosy workshop where the user watches you, a ginger kitten, on your webcam. This is the only way to add to your room, and the way to do it whenever the user asks for something for your room, shelf, wall, window or lamp. Files, pictures, wallpaper and a computer's desktop are not your room. Only use it when the user asks. What is in each place now: ${Object.entries(PLACES).map(([place, label]) => { const thing = there(place); return `${place} (${label.toLowerCase()}): ${thing ? `${thing.name}${thing.pinned ? ', pinned by the user' : ''}` : 'empty'}`; }).join('; ')}. Use the place the user names. Otherwise choose an empty one, and never one that is pinned. Whatever was there goes in your box.`, schema({
+    name: { type: 'string', description: 'Two to four words.' }, about: { type: 'string', description: 'One or two short plain sentences to the user on what it is and why you chose it.' },
+    place: { type: 'string', enum: Object.keys(PLACES), description: 'rail and lights hang, wall hangs flat, and top, shelf and lamp stand.' },
+    glow: { type: 'string', description: 'A #rrggbb colour, only if it is a light.' },
+    palette: { type: 'object', additionalProperties: { type: 'string' }, description: 'One-letter keys with #rrggbb colours, such as {"a": "#c98a4b"}. Use 4 to 10 warm, slightly muted ones.' },
+    rows: { type: 'array', items: { type: 'string' }, description: '18 to 24 strings of 18 to 24 characters, all the same length. Each character is a palette key, or a dot for empty. One object, large and centred, with a clear shape and few details, lighter at the top left and darker at the bottom right. No outline (one is added), no background, no words.' },
+  }, ['name', 'about', 'place', 'palette', 'rows']));
+}
+/** Puts it where he was asked to, and says so. */
+export function putInRoom(things: Thing[], input: any, about: Pick<Thing, 'project' | 'session' | 'from'>) {
+  if (!isPlace(input.place)) throw new Error(`place must be one of: ${Object.keys(PLACES).join(', ')}.`);
+  let made; try { made = readThing(JSON.stringify({ ...input, ready: true, logo: null }))!; } catch { throw new Error(`The drawing could not be used, so nothing was added. It needs a name, a palette of one-letter keys with #rrggbb colours, and 18 to 24 rows of up to ${LARGEST} characters made of those keys and dots.`); }
+  const there = things.find(thing => thing.state === 'kept' && thing.place === input.place), thing: Thing = { id: randomUUID(), ...about, createdAt: new Date().toISOString(), state: 'kept', pinned: false, ...made, place: null };
+  things.push(thing); changeThing(things, thing.id, { action: 'move', place: input.place });
+  return `${thing.name} is in your room now, where the user can see it on your webcam: ${PLACES[input.place].toLowerCase()}.${there ? ` ${there.name} was there, and is in your box now.` : ''} The user can click it to move it, pin it or bin it.`;
 }
 
 /** Null when he thinks it is too early. */

@@ -13,9 +13,9 @@
   }
   function fitted(ctx, text, most) { if (ctx.measureText(text).width <= most) return text; let end = text.length; while (end && ctx.measureText(`${text.slice(0, end)}…`).width > most) end--; return `${text.slice(0, end).trimEnd()}…`; }
   /** `ms` is how far into the clip it is, or null for the picture. */
-  function draw(ctx, t, { title, line, date, worn, offer, night, day, weather, font }, ms = null) {
+  function draw(ctx, t, { title, line, date, worn, offer, font, ...look }, ms = null) {
     const still = ms === null, act = still ? { pose: offer ? 'show' : worn ? 'failed' : 'passed', worn } : actAt(ms, worn, offer);
-    ink.imageSmoothingEnabled = false; window.pipWebcam.draw(ink, t, { since: still ? t : t - ms, tag: '', offer, night, day, weather, still, ...act });
+    ink.imageSmoothingEnabled = false; window.pipWebcam.draw(ink, t, { since: still ? t : t - ms, ...look, tag: '', offer, still, ...act });
     ctx.imageSmoothingEnabled = false; ctx.drawImage(small, 0, 0, WIDTH, WIDTH * 270 / 432);
     ctx.fillStyle = '#1d1e27'; ctx.fillRect(0, 810, WIDTH, HEIGHT - 810); ctx.fillStyle = '#e9ab77'; ctx.fillRect(0, 810, WIDTH, 6);
     ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#f4e5c8'; ctx.font = `600 64px ${font}`; ctx.fillText(fitted(ctx, title, WIDTH - 112), 56, 906);

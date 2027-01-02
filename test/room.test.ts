@@ -137,3 +137,14 @@ test('the page gets the jar and the things, and can change them', async () => {
     assert.deepEqual((await post('things', { action: 'revive', id: scrapped.id })).things, []); await post('things', { action: 'scrap', session: session.id }); await store.remove(session.id); assert.equal((await (await fetch(`${base}room`)).json()).things[0].gone, true);
   } finally { if (key === undefined) delete process.env.VENICE_API_KEY; else process.env.VENICE_API_KEY = key; await app.close(); }
 });
+
+test('asked in a chat, he puts something in the place he is told to, and what was there goes in his box', async () => {
+  let offered: any[] = []; const shuttle = { name: 'Blackburn shuttle', about: 'For your birthplace.', place: 'top', ...loaf }, tries = [{ ...shuttle, rows: ['a'] }, { ...shuttle, place: 'roof' }, shuttle, { ...shuttle, name: 'Red rose' }];
+  const { store, session } = await setup(() => ({ content: '' })), engine = new AgentEngine(store, (async (messages: any[], tools: any[]) => { const tool = tools.find(tool => tool.function.name === 'put_in_room'); offered.push(tool?.function.description); const next = tool && tries.shift(); return next ? { content: '', tool_calls: [{ id: String(tries.length), type: 'function', function: { name: 'put_in_room', arguments: JSON.stringify(next) } }] } : { content: 'Done.' }; }) as any);
+  await engine.prompt(session.id, 'Make something for your shelf.'); const things = await store.things(), results = (await store.get(session.id)).messages.filter(message => message.role === 'tool').map(message => message.content);
+  assert.match(results[0], /could not be used/); assert.match(results[1], /place must be one of/); assert.match(results[2], /in your room now.*top shelf/); assert.match(results[3], /Blackburn shuttle was there/);
+  assert.deepEqual(things.map(({ name, place, state }) => [name, place, state]), [['Blackburn shuttle', null, 'kept'], ['Red rose', 'top', 'kept']]);
+  assert.match(offered[0], /top \(top shelf\): empty/); assert.match(offered[3], /top \(top shelf\): Blackburn shuttle/);
+  // Plan mode changes nothing, and his room is no exception.
+  offered = []; await engine.prompt(session.id, 'And now?', { mode: 'plan' } as any); assert.deepEqual(offered, [undefined]);
+});

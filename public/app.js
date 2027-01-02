@@ -628,6 +628,7 @@
       lastEvent = session.events.at(-1)?.id || 0;
       const activity = fresh.findLast(event => event.type === 'activity'), failure = fresh.findLast(event => event.type === 'error');
       if (activity) window.pipRoom.setAction(activity.text);
+      if (fresh.some(event => event.type === 'tool' && event.data.tool === 'put_in_room')) refreshRoom();
       if (failure) window.pipRoom.toast(failure.text);
       renderSession(session);
       if (wasWorking && !busy && !live.helper) { alertMe(fresh.findLast(event => event.type === 'done')?.text === 'budget' ? 'Pip has paused' : 'Pip has finished', session.title); refreshRoom(true); await refreshSessions(); await refreshCommands(); }

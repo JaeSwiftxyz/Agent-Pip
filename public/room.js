@@ -5,9 +5,9 @@
   ctx.imageSmoothingEnabled = false;
   const $ = s => document.querySelector(s);
   const seasons = window.pipSeasons;
-  // The sun where the user lives, if that is known, or the clock.
-  const byClock = () => { const hour = new Date().getHours(); return (weather ? weather.day : hour >= 7 && hour < 19) ? 'day' : 'night'; };
-  let model = '', action = 'idle', asking = false, webcam = false, squeak = null, pipAt = { x: 0, y: 0 }, deskBound = false, since = 0, pastime = 'watch', pastimeUntil = 0, boopUntil = 0, boopWave = false, boopText = '', time, toastTimer;
+  // The light and the sky as they are drawn, which move towards what they should be. `picked` is the lighting button pressed, or null to follow the sun.
+  let light = null, sky = null, lightNow = null, skyNow = null, picked = null;
+  let model = '', action = 'idle', asking = false, webcam = false, squeak = null, pipAt = { x: 0, y: 0 }, deskBound = false, since = 0, pastime = 'watch', pastimeUntil = 0, boopUntil = 0, boopWave = false, boopText = '', toastTimer;
   // `coins` moves towards how full the jar is, so they can be seen going in and out. `offer` is something new he holds up.
   let jar = null, coins = 0, things = [], offer = null;
   // What is outside, the days the user keeps and which of them it is, something from the news, and his diary once there is a page in it.
@@ -26,7 +26,7 @@
   function plant(x,y,s=1){p(x,y+14*s,15*s,11*s,C.red);p(x+2*s,y+24*s,11*s,3*s,'#8b5149');p(x+7*s,y,2*s,15*s,C.green);p(x+2*s,y+3*s,6*s,4*s,C.green);p(x+8*s,y+6*s,6*s,4*s,C.greenHi);p(x+4*s,y-2*s,4*s,5*s,C.greenHi);p(x+1*s,y+9*s,7*s,3*s,'#5b754e')}
   function mug(x,y){p(x,y,8,7,C.cream);p(x+8,y+2,3,4,C.cream);p(x+9,y+3,1,2,C.wall);p(x+1,y+1,6,2,'#86563c');p(x+2,y+8,5,1,C.woodDark)}
   function book(x,y,w,h,c){p(x,y,w,h,c);p(x+1,y+2,w-2,1,C.cream);p(x+1,y+h-3,w-2,1,'#49323a')}
-  const view=(x,t)=>seasons.drawSky(ctx,t,{x,y:35,width:106,height:92},{weather,night:time==='night',still:!animations,day});
+  const view=(x,t)=>seasons.drawSky(ctx,t,{x,y:35,width:106,height:92},{...light,sky,still:!animations,day});
   function drawRoom(t){
     const W=canvas.width;
     ctx.clearRect(0,0,W,300);p(0,0,W,205,C.wall);p(0,0,W,12,'#29242f');p(0,204,W,96,C.floor);
@@ -45,14 +45,15 @@
     rect(327,32,48,58,'#725444','#b07d57');p(333,38,36,46,'#c19b73');p(338,65,26,15,'#6c7d64');p(340,56,10,10,'#79886a');p(352,48,8,18,'#7d8e6a');p(354,45,4,6,'#b7785c');p(332,37,37,2,'#d1ae81');
     p(400,41,24,29,'#d2b17c');p(403,45,16,2,'#9b765a');p(403,50,13,2,'#9b765a');p(403,55,16,2,'#9b765a');p(430,55,20,26,'#a98b73');p(433,59,12,2,'#6e635b');p(433,64,14,2,'#6e635b');
     // lamp glow behind furniture
-    if(time==='night')glow(390,127,112,'#d99b4b28');else glow(95,78,150,'#e4d58d20');
+    const {night,warm}=light,lit=(colour,much)=>seasons.mix(`${colour.slice(0,7)}00`,colour,much);
+    glow(390,127,112,lit('#d99b4b28',night));glow(95,78,150,lit('#e4d58d20',1-night));glow(95,78,170,lit('#ff9a5c38',warm*(1-.8*sky.grey)));glow(576,78,170,lit('#ff9a5c38',warm*(1-.8*sky.grey)));
     // workbench
     p(185,151,212,9,C.woodHi);p(180,158,220,7,C.woodDark);p(190,164,9,74,C.wood);p(379,164,9,74,C.wood);p(194,169,184,5,C.woodDark);p(211,163,1,65,'#9b6849');p(296,174,83,24,C.wood);p(299,177,77,18,C.woodDark);p(337,182,15,3,C.woodHi);
     // computer
     p(276,105,74,45,C.ink);p(280,109,66,35,'#475657');p(284,113,58,27,'#303f44');p(309,150,6,6,C.ink);p(295,155,36,3,C.ink);p(268,158,52,4,'#382e30');
     for(let i=0;i<5;i++)p(289,118+i*4,18+(i*13%30),1,i===3?'#b69463':'#7b9d8e');
     // lamp
-    p(374,151,30,4,C.woodDark);p(387,111,4,42,C.gold);p(375,108,28,5,C.gold);p(380,101,18,9,'#d9aa66');p(376,108,26,4,'#e2b76f');p(384,113,12,3,'#f6d38a');if(time==='night')p(383,116,14,3,'#f5c46a');
+    p(374,151,30,4,C.woodDark);p(387,111,4,42,C.gold);p(375,108,28,5,C.gold);p(380,101,18,9,'#d9aa66');p(376,108,26,4,'#e2b76f');p(384,113,12,3,'#f6d38a');p(383,116,14,3,lit('#f5c46aff',night));
     mug(240,143);plant(350,126,.65);
     // pegboard with tools
     p(410,113,49,50,'#65463b');for(let y=118;y<157;y+=7)for(let x=415;x<455;x+=8)p(x,y,1,1,'#8b6150');p(418,120,3,21,'#a68b6b');p(415,117,9,5,'#a0a19a');p(435,121,3,20,'#b69268');p(432,118,9,5,'#9b8d7d');p(447,125,3,17,'#b69268');
@@ -72,7 +73,7 @@
     // foreground plant
     plant(20,230,1.7);p(11,268,42,4,'#68473e');
     // warm pools
-    if(time==='night'){glow(393,148,87,'#e8ae5422');glow(311,150,60,'#81a39a0b')}
+    glow(393,148,87,lit('#e8ae5422',night));glow(311,150,60,lit('#81a39a0b',night));
     // dust motes
     for(let i=0;i<14;i++){const x=(i*53+Math.sin(t/1700+i)*7)%(W-40)+20,y=105+(i*19%105);p(x,y,1,1,'#e0bb7344')}
   }
@@ -145,6 +146,7 @@
   function draw(t){
     if(!animations){if(stillDrawn){previousFrame=t;return requestAnimationFrame(draw)}stillDrawn=true}else stillDrawn=false;
     const dt=Math.min((t-previousFrame)/1000,.04);previousFrame=t;
+    light=seasons.ease(light,lightNow,animations?1-Math.exp(-dt/.8):1);sky=seasons.ease(sky,skyNow,animations?1-Math.exp(-dt/5):1);
     if(actor.jump){
       actor.jump.elapsed+=dt;const j=actor.jump,progress=Math.min(j.elapsed/.55,1);
       actor.y=j.startY-(j.startY-j.endY)*progress-Math.sin(progress*Math.PI)*22;
@@ -170,9 +172,9 @@
       const rise=!squeak||!animations?1:squeak.left?1-(t-squeak.left)/450:Math.min(1,Math.max(0,(t-squeak.came)/450));
       const helping=squeak&&{...squeak,rise:Math.max(0,rise)};pipAt=window.pipWebcam.pipAt(helping);
       const gone=animations?Math.min(Math.max((t-slidAt)/650,0),1):1;slide=slideFrom+(wall-slideFrom)*gone*gone*(3-2*gone);
-      const night=time==='night',panel=(at,paint)=>{if(Math.abs(at-slide)>=1)return;ctx.save();ctx.translate(Math.round((at-slide)*canvas.width),0);ctx.beginPath();ctx.rect(0,0,canvas.width,canvas.height);ctx.clip();paint();ctx.restore()};
-      panel(0,()=>window.pipWebcam.draw(ctx,t,{pose:boopUntil>t?boopWave?'wave':'passed':asking?'wave':doing,since,night,tag:model,squeak:helping,weather,day,prop:news,diary,jar:jar&&{fill:coins},things,offer,still:!animations,worn,mending:mending&&{ms:t-mending.at,worn:mending.worn}}));
-      for(const at of new Set([Math.floor(slide),Math.ceil(slide)]))if(at>0)panel(at,()=>window.pipGallery.draw(ctx,t,{items:gallery,wall:at-1,tipped,hovered,night,sprites,talking:hovered!==null,worn,day,still:!animations}));
+      const panel=(at,paint)=>{if(Math.abs(at-slide)>=1)return;ctx.save();ctx.translate(Math.round((at-slide)*canvas.width),0);ctx.beginPath();ctx.rect(0,0,canvas.width,canvas.height);ctx.clip();paint();ctx.restore()};
+      panel(0,()=>window.pipWebcam.draw(ctx,t,{pose:boopUntil>t?boopWave?'wave':'passed':asking?'wave':doing,since,...light,sky,tag:model,squeak:helping,day,prop:news,diary,jar:jar&&{fill:coins},things,offer,still:!animations,worn,mending:mending&&{ms:t-mending.at,worn:mending.worn}}));
+      for(const at of new Set([Math.floor(slide),Math.ceil(slide)]))if(at>0)panel(at,()=>window.pipGallery.draw(ctx,t,{items:gallery,wall:at-1,tipped,hovered,night:light.night,sprites,talking:hovered!==null,worn,day,still:!animations}));
       if(wall&&slide===wall)layOut();
       const speech=$('#speech'),scale=canvas.offsetWidth/canvas.width;
       speech.style.left=`${Math.round(canvas.offsetLeft+(128+pipAt.x)*scale)}px`;speech.style.top=`${Math.round(canvas.offsetTop+((doing==='asleep'&&!asking?46:28)-(day?day==='aprilFools'?-44:42:0)+pipAt.y)*scale)}px`;
@@ -251,7 +253,7 @@
     /** The days the user keeps, from Settings. */
     setDays(next){days=next;follow();speak();describe();},
     /** How the room looks now, for a picture of it. */
-    look:()=>({night:time==='night',weather,day}),
+    look:()=>({...light,sky,day}),
     showWall,
     toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').classList.add('show');toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),2500)}
   };
@@ -317,15 +319,16 @@
   });
   window.pipRoom.boop=boop;
   window.pipRoom.setAnimations=on=>{animations=!!on;if(!on&&deskBound&&!webcam)showWebcam(true)};
-  function setTime(next){
-    time=next;$('#weather').textContent=seasons.skyWords(weather,time==='night');stillDrawn=false;
-    document.querySelectorAll('[data-time]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.time===time)));
+  /** What the light and the sky should be now. They start there, and after that they get there gradually. */
+  function follow(){
+    const was=day,now=new Date();day=seasons.dayFor(now,days);
+    lightNow=seasons.lightAt(picked,now,days.town);skyNow=seasons.skyOf(weather);light??=lightNow;sky??=skyNow;
+    $('#weather').textContent=seasons.skyWords(weather,lightNow);stillDrawn=false;
+    document.querySelectorAll('[data-time]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.time===(picked||'live'))));
+    if(was!==day){speak();describe()}
   }
-  // The room follows the clock until a button is pressed.
-  let picked=null;
-  function follow(){const was=day;day=seasons.dayFor(new Date(),days);setTime(picked||byClock());if(was!==day){speak();describe()}}
   follow();setInterval(follow,60_000);window.addEventListener?.('resize',speak);
-  document.querySelectorAll('[data-time]').forEach(b=>b.addEventListener('click',()=>{picked=b.dataset.time;follow()}));
+  document.querySelectorAll('[data-time]').forEach(button=>button.addEventListener('click',()=>{picked=button.dataset.time==='live'?null:button.dataset.time;follow()}));
   // Kept until the app is opened again, so reloading or visiting Pip’s PC does not send him back to sleep.
   if(sessionStorage.getItem('pip-at-desk')){deskBound=true;showWebcam(true)}
   showArrows();requestAnimationFrame(draw);

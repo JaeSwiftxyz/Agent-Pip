@@ -54,7 +54,7 @@
   }
 
   /** One wall, in the webcam's 432 by 270. `talking` turns him round, and `sprites` is his sheet for the workshop. */
-  function draw(ctx, t, { items, wall, tipped, hovered, night, sprites, talking, worn, still, day }) {
+  function draw(ctx, t, { items, wall, tipped, hovered, night = 0, sprites, talking, worn, still, day }) {
     const box = (x, y, w, h, colour) => { ctx.fillStyle = colour; ctx.fillRect(Math.round(x), Math.round(y), w, h); }, { width, height } = window.pipWebcam.SCENE;
     box(0, 0, width, FLOOR, '#4b2d35'); for (let x = 0; x < width; x += 36) box(x, 0, 1, FLOOR, '#54343b');
     box(0, 0, width, 7, '#33202a'); box(0, 7, width, 1, '#6b4439');
@@ -63,16 +63,16 @@
     box(14, 224, 250, 42, '#6f4038'); box(18, 227, 242, 36, '#87554a'); box(22, 230, 234, 30, '#7a4a42');
     for (const y of SHELVES) { box(14, y + 6, width - 28, 4, '#2c1b22'); box(12, y, width - 24, 6, '#7c4f38'); box(12, y, width - 24, 1, '#a87350'); for (const x of [26, 214, 402]) box(x, y + 6, 4, 7, '#5d3a2c'); }
     // Fairy lights along the top.
-    for (let i = 0; i < 12; i++) { const x = 20 + i * 36, y = 14 + [0, 3, 4, 3][i % 4]; box(x, y, 3, 4, night ? '#ffd98a' : '#d8b878'); if (night) { const shine = ctx.createRadialGradient(x + 1, y + 2, 1, x + 1, y + 2, 20); shine.addColorStop(0, '#ffcf7a44'); shine.addColorStop(1, '#ffcf7a00'); ctx.fillStyle = shine; ctx.fillRect(x - 20, y - 18, 42, 42); } }
+    for (let i = 0; i < 12; i++) { const x = 20 + i * 36, y = 14 + [0, 3, 4, 3][i % 4]; box(x, y, 3, 4, window.pipSeasons.mix('#d8b878', '#ffd98a', night)); if (night > 0) { ctx.globalAlpha = night; const shine = ctx.createRadialGradient(x + 1, y + 2, 1, x + 1, y + 2, 20); shine.addColorStop(0, '#ffcf7a44'); shine.addColorStop(1, '#ffcf7a00'); ctx.fillStyle = shine; ctx.fillRect(x - 20, y - 18, 42, 42); ctx.globalAlpha = 1; } }
     const show = ({ thing, x, y, width: wide, height: tall }) => {
-      if (night && thing.glow && !thing.scrapped) { const cx = x + wide / 2, cy = y + tall / 2, shine = ctx.createRadialGradient(cx, cy, 5, cx, cy, 34); shine.addColorStop(0, `${thing.glow}88`); shine.addColorStop(1, `${thing.glow}00`); ctx.fillStyle = shine; ctx.fillRect(cx - 34, cy - 34, 68, 68); }
+      if (night > 0 && thing.glow && !thing.scrapped) { ctx.globalAlpha = night; const cx = x + wide / 2, cy = y + tall / 2, shine = ctx.createRadialGradient(cx, cy, 5, cx, cy, 34); shine.addColorStop(0, `${thing.glow}88`); shine.addColorStop(1, `${thing.glow}00`); ctx.fillStyle = shine; ctx.fillRect(cx - 34, cy - 34, 68, 68); ctx.globalAlpha = 1; }
       const lift = hovered === thing.id ? 3 : 0;
       box(x + 2, y + tall, wide - 4, 1, '#1d121766'); ctx.save();
       if (thing.scrapped && !lift) ctx.filter = 'grayscale(.55) brightness(.85)';
       ctx.drawImage(thing.picture, x, y - lift); ctx.restore();
     };
     for (const each of layout(items, wall, false)) show(each);
-    if (!night) box(0, 0, width, height, '#ffe2ad12'); else box(0, 0, width, height, '#14122a33');
+    box(0, 0, width, height, window.pipSeasons.mix('#ffe2ad12', '#14122a33', night));
     if (tipped) box(0, 0, width, height, '#120d14a6');
     drawBox(ctx, box, items.scrap, tipped);
     if (tipped) for (const each of layout(items, wall, true)) show(each);

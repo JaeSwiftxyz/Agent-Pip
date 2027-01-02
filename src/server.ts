@@ -78,12 +78,12 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
     await checking; return credit;
   };
   let sky: { town: string; at: number; asked: number; now: Weather | null } = { town: '', at: 0, asked: 0, now: null };
-  /** The weather where the user lives, looked up every 20 minutes without keeping the page waiting. One over three hours old is no longer worth showing. */
+  /** The weather where the user lives, looked up every 15 minutes, which is how often it changes, without keeping the page waiting. One over three hours old is no longer worth showing. */
   const weatherNow = (town: Town | null) => {
     if (!town) return null;
     const place = `${town.latitude},${town.longitude}`; if (sky.town !== place) sky = { town: place, at: 0, asked: 0, now: null };
     const mine = sky, at = Date.now();
-    if (at - mine.asked > (mine.now && mine.at === mine.asked ? 1_200_000 : 60_000)) { mine.asked = at; readWeather(town, engine.fetcher).then(now => { mine.now = now; mine.at = mine.asked; }, () => {}); }
+    if (at - mine.asked > (mine.now && mine.at === mine.asked ? 900_000 : 60_000)) { mine.asked = at; readWeather(town, engine.fetcher).then(now => { mine.now = now; mine.at = mine.asked; }, () => {}); }
     return mine.now && at - mine.at < 10_800_000 ? { ...mine.now, town: town.name.split(',')[0] } : null;
   };
   /** The jar, the things in his room and what is going on in it, for the page. */
