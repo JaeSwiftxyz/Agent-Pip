@@ -31,10 +31,10 @@ test('saves settings, rejects bad ones, and honours defaults for new sessions', 
   try {
     const config = await (await fetch(`${base}/api/config`)).json();
     assert.equal(config.home, homedir()); assert.equal(config.settings.maxSteps, 0); assert.equal(config.settings.compactionBuffer, 15);
-    const saved = await post({ maxSteps: 25, thinking: 'expanded', autoEdits: true });
+    const saved = await post({ maxSteps: 25, thinking: 'expanded', toolCalls: 'hidden', autoEdits: true });
     assert.equal(saved.status, 200); assert.equal((await saved.json()).maxSteps, 25);
     assert.equal((await (await fetch(`${base}/api/settings`)).json()).thinking, 'expanded');
-    for (const bad of [{ thinking: 'sometimes' }, { maxSteps: -1 }, { maxSteps: 1.5 }, { compactionBuffer: 0 }, { permissions: [{ pattern: 'ls *', effect: 'maybe' }] }, { permissions: [{ pattern: '', effect: 'allow' }] }, { sendOnEnter: 'yes' }, { instructions: 42 }]) assert.equal((await post(bad)).status, 400, JSON.stringify(bad));
+    for (const bad of [{ thinking: 'sometimes' }, { toolCalls: 'sometimes' }, { maxSteps: -1 }, { maxSteps: 1.5 }, { compactionBuffer: 0 }, { permissions: [{ pattern: 'ls *', effect: 'maybe' }] }, { permissions: [{ pattern: '', effect: 'allow' }] }, { sendOnEnter: 'yes' }, { instructions: 42 }]) assert.equal((await post(bad)).status, 400, JSON.stringify(bad));
     const created = await (await fetch(`${base}/api/sessions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).json();
     assert.equal(created.autoEdits, true);
   } finally { await app.close(); }

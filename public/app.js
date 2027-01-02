@@ -172,7 +172,7 @@
     if (message.content) article.append(message.role === 'assistant' ? markdownView(message.content) : element('p', '', message.content));
     // His own screenshots are for him; his desktop is right there to watch.
     if (message.images && message.role === 'user') article.append(imagesView(message.images));
-    (message.tool_calls || []).forEach((call, index) => {
+    if (settings.toolCalls !== 'hidden') (message.tool_calls || []).forEach((call, index) => {
       const summary = callSummary(call), tool = foldedView(`${event.id} ${index}`, [toolName(call.function.name), summary].filter(Boolean).join(' · '), settings.toolCalls === 'expanded', ...(summary ? [element('pre', '', summary)] : []));
       calls.set(call.id, tool); article.append(tool);
     });
@@ -184,8 +184,10 @@
       if (e.type === 'tool' && e.data.made) views.push(madeView(e));
       if (e.type === 'compact') views.push(compactView(e));
       if (e.type !== 'message' || !(e.data.content || e.data.tool_calls || e.data.images || e.text)) continue;
+      if (settings.toolCalls === 'hidden' && (e.data.role === 'tool' || e.data.from)) continue;
       const call = e.data.role === 'tool' && calls.get(e.data.tool_call_id);
-      if (!call) { views.push(messageView(e, calls, names)); continue; }
+      // With what he did hidden, a step may leave nothing but his name.
+      if (!call) { const view = messageView(e, calls, names); if (view.childElementCount > 1) views.push(view); continue; }
       call.append(element('pre', '', e.data.content));
       const helper = e.data.name === 'ask_helper' && /^Squeak has started \(helper ([\w-]+)\)/.exec(e.data.content);
       if (helper) call.append(readChat(helper[1]));
@@ -492,7 +494,7 @@
     if (live.tool) liveParts.tool.head.textContent = `Preparing ${toolName(live.tool.name)}`;
     for (const name of ['reasoning', 'tool', 'output']) {
       const text = { reasoning: live.reasoning, tool: preview, output: live.output }[name], { part, body } = liveParts[name];
-      part.hidden = !text || (name === 'reasoning' && settings.thinking === 'hidden');
+      part.hidden = !text || settings[name === 'reasoning' ? 'thinking' : 'toolCalls'] === 'hidden';
       if (part.shown === text) continue;
       part.shown = text; body.textContent = text || ''; body.scrollTop = body.scrollHeight;
     }
@@ -500,7 +502,7 @@
     if (!target.startsWith(revealed)) resetReveal();
     if (!settings.animations || !target) { if (revealFrame) cancelAnimationFrame(revealFrame); revealFrame = 0; revealed = target; paintText(target); }
     else if (!revealFrame) revealFrame = requestAnimationFrame(revealTick);
-    liveView.hidden = !busy || !(live.text || live.tool || live.output || (live.reasoning && settings.thinking !== 'hidden'));
+    liveView.hidden = !busy || !(live.text || ((live.tool || live.output) && settings.toolCalls !== 'hidden') || (live.reasoning && settings.thinking !== 'hidden'));
     const arrived = sending && (current?.id !== sending.session || (sending.sent && !busy) || current.events.slice(sending.after).some(e => e.type === 'message' && e.data.role === 'user' && !e.data.from) || live.pending?.length > sending.pending);
     if (arrived) sending = null;
     const pending = [...(live.pending || []), ...(sending ? [sending] : [])], waiting = pending.map(message => message.id || 'sending').join();

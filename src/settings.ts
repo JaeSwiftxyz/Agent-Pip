@@ -4,7 +4,7 @@ import type { Town } from './weather.ts';
 export type PermissionRule = { pattern: string; effect: 'allow' | 'ask' | 'deny' };
 export type Settings = {
   sendOnEnter: boolean; composerHints: boolean;
-  thinking: 'collapsed' | 'expanded' | 'hidden'; toolCalls: 'collapsed' | 'expanded';
+  thinking: 'collapsed' | 'expanded' | 'hidden'; toolCalls: 'collapsed' | 'expanded' | 'hidden';
   submitScroll: 'bottom' | 'keep'; animations: boolean; fontSize: 'small' | 'normal' | 'large';
   notifications: boolean; sound: boolean;
   defaultMode: 'build' | 'plan'; autoEdits: boolean;
@@ -77,7 +77,7 @@ export function cleanSettings(input: any, base: Settings = DEFAULT_SETTINGS): Se
         return { event: hook.event, tools: hook.tools, command: hook.command.trim(), on: hook.on };
       });
     } else {
-      const choices: Record<string, string[]> = { thinking: ['collapsed', 'expanded', 'hidden'], toolCalls: ['collapsed', 'expanded'], submitScroll: ['bottom', 'keep'], fontSize: ['small', 'normal', 'large'], defaultMode: ['build', 'plan'] };
+      const choices: Record<string, string[]> = { thinking: ['collapsed', 'expanded', 'hidden'], toolCalls: ['collapsed', 'expanded', 'hidden'], submitScroll: ['bottom', 'keep'], fontSize: ['small', 'normal', 'large'], defaultMode: ['build', 'plan'] };
       if (!oneOf(value, choices[key])) throw new Error(`${key} must be one of ${choices[key].join(', ')}.`);
       (next as any)[key] = value;
     }
