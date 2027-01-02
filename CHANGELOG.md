@@ -2,6 +2,10 @@
 
 Agent Pip is extremely early alpha. Releases are grouped by date, newest first. Downloads and full release notes are on [GitHub Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases).
 
+## Not released yet
+
+- The folder and model windows say plainly what is private: on a private model, nothing you send is stored.
+
 ## 2 January 2027
 
 ### 0.19.0

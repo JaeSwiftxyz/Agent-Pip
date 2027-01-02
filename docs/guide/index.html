@@ -96,6 +96,7 @@
         <li><a href="#hooks">Hooks</a></li>
         <li><a href="#long">Long chats</a></li>
         <li><a href="#terminal">Browser and terminal</a></li>
+        <li><a href="#privacy">What’s private</a></li>
         <li><a href="#data">Where things are kept</a></li>
       </ul></li>
     <li><a href="#his-pc">Pip’s own PC</a>
@@ -115,7 +116,7 @@
       <h3>What you need</h3>
       <ul>
         <li><strong>A Mac, Linux or Windows computer.</strong> The Mac app needs Apple silicon (M1 or newer) and macOS 13 or later, and the Linux app is for ordinary 64-bit Intel and AMD computers. There is no Windows app yet: Windows users start him in a browser, or in Docker. Neither has been tested on Windows yet.</li>
-        <li><strong>A Venice account with some credit.</strong> <a href="https://venice.ai">Venice</a> runs the AI models Pip thinks with, and charges for each reply. You see the running price above every chat.</li>
+        <li><strong>A Venice account with some credit.</strong> <a href="https://venice.ai">Venice</a> runs the AI models Pip thinks with, and charges for each reply. You see the running price above every chat. Pip starts on a private model, so <a href="#privacy">nothing you send is stored</a>.</li>
         <li><strong>A folder for him to work in.</strong> An empty one is best to begin with.</li>
       </ul>
       <p>You don’t need to know how to code.</p>
@@ -123,7 +124,7 @@
     <div class="warn">
       <h3>He’s an early alpha</h3>
       <p>Pip is new and still changing, so expect rough edges. He can edit files and run commands on your computer.</p>
-      <p>Use him on folders you have a copy of, and read what he asks before you allow it. Keep passwords and private documents out of any folder you give him, because whatever he reads is sent to Venice.</p>
+      <p>Use him on folders you have a copy of, and read what he asks before you allow it. Keep passwords out of any folder you give him, because he can read everything in it without asking.</p>
     </div>
   </div>
 
@@ -272,7 +273,7 @@ npm start</code></pre></div>
       <p>He can read anything in there without asking, so don’t give him your whole home folder.</p>
     </div>
     <figure>
-      <a href="media/project-dialog.webp"><img src="media/project-dialog.webp" width="1120" height="488" loading="lazy" alt="The Where should Pip work? box, with a Choose folder button and a field for typing a path."></a>
+      <a href="media/project-dialog.webp"><img src="media/project-dialog.webp" width="1120" height="456" loading="lazy" alt="The Where should Pip work? box, with a Choose folder button and a field for typing a path."></a>
       <figcaption>If you know the folder’s full path, you can type it instead.</figcaption>
     </figure>
   </section>
@@ -437,14 +438,14 @@ npm start</code></pre></div>
       <h3>Models and cost</h3>
       <p>Click the model’s name under the message box to change it. Each one shows its price for a million tokens, going in and coming out. Pip’s collar shows which one he’s using.</p>
       <ul>
-        <li><strong>Private</strong> models don’t keep what you send.</li>
-        <li><strong>Anonymised</strong> models belong to other companies. They aren’t told who you are, but they see what Pip sends and may keep it.</li>
+        <li><strong>Private</strong> models store nothing you send, and neither does Venice. Pip starts on one.</li>
+        <li><strong>Anonymised</strong> models, such as ChatGPT and Claude, belong to other companies. Venice hides who you are from them, but they see what Pip sends and may keep it.</li>
         <li><strong>Chat only</strong> models can’t use his tools, so they can’t see your files.</li>
       </ul>
       <p>The price above the chat is what Venice has charged for that session. To spend less, pick a cheaper model for simple jobs, start fresh chats, hand big reading jobs to <a href="#squeak">Squeak</a>, and give Pip a <a href="#budget">budget</a>.</p>
     </div>
     <figure>
-      <a href="media/models.webp"><img src="media/models.webp" width="1120" height="1134" loading="lazy" alt="The list of models, each marked private or anonymised, with whether it sees images and what it costs."></a>
+      <a href="media/models.webp"><img src="media/models.webp" width="1240" height="1208" loading="lazy" alt="The list of models, each marked private or anonymised, with whether it sees images and what it costs."></a>
       <figcaption>Type “private” in the search box to see only those. Prices change, so check the list in the app.</figcaption>
     </figure>
   </section>
@@ -465,7 +466,7 @@ npm start</code></pre></div>
         <a href="media/image-ask.webp"><img src="media/image-ask.webp" width="1060" height="358" loading="lazy" alt="Pip asks to make an image for about $0.01, with its description and Allow, Always allow images and Deny buttons."></a>
       </figure>
       <figure>
-        <a href="media/image-models.webp"><img src="media/image-models.webp" width="1120" height="1445" loading="lazy" alt="The Images tab of the model list, with how many, shape and price at the top and the image models below."></a>
+        <a href="media/image-models.webp"><img src="media/image-models.webp" width="1240" height="1436" loading="lazy" alt="The Images tab of the model list, with how many, shape and price at the top and the image models below."></a>
         <figcaption>Each model has its own choices and price.</figcaption>
       </figure>
     </div>
@@ -710,9 +711,24 @@ npm run dist</code></pre></div>
     </div>
   </section>
 
+  <section class="step wide" id="privacy">
+    <div class="say">
+      <div class="more">
+        <h3>What’s private</h3>
+        <p>Your chats are files on your computer. There’s no Agent Pip server for them to go to.</p>
+        <p>To answer you, the model has to read your message and the files Pip opens for the job. They reach it through Venice, over an encrypted connection, and Venice doesn’t store them.</p>
+      </div>
+      <div class="more">
+        <p>On a <strong>private</strong> model, whoever runs it keeps no copy either. Pip, Squeak, images and videos all start on private models.</p>
+        <p>An <strong>anonymised</strong> model belongs to another company, such as OpenAI or Anthropic. Venice hides who you are from it, but the company can read what Pip sends and may keep it. Use a private one for anything confidential.</p>
+        <p>Venice records what it needs to bill you, like the time and the model, but not your words. It holds a video until Pip has downloaded it. There’s more on <a href="https://docs.venice.ai/overview/privacy">Venice’s privacy page</a>.</p>
+      </div>
+    </div>
+  </section>
+
   <section class="block" id="data">
     <h3>Where things are kept</h3>
-    <p class="lead">Nothing goes to a server of ours, because there isn’t one. Your chats are files on your computer, and what Pip reads and writes goes to Venice so the model can answer.</p>
+    <p class="lead">Everything Pip remembers is in files on your computer.</p>
     <div class="scroll"><table>
       <thead><tr><th>What</th><th>Where</th></tr></thead>
       <tbody>

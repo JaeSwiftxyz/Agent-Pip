@@ -5,7 +5,7 @@
 > [!WARNING]
 > **Extremely early alpha.** Agent Pip may not work properly, or at all, at times. He is being actively developed, so expect things to break and change. He can edit files and run commands on your computer: use him on projects you have backed up, and read what he asks before you allow it.
 
-A cosy coding agent for your computer: a ginger cat in a rainy pixel workshop who reads your project, edits files, runs commands and looks things up, asking before anything risky. You can add to what he knows and can do with [skills](#skills), [MCP servers](#mcp-servers) and [hooks](#hooks), or pick from the [marketplace](#marketplace). He thinks through [Venice](https://venice.ai), so you need a Venice API key. There is a Mac app and a Linux app for now; Windows is still to come.
+A cosy coding agent for your computer: a ginger cat in a rainy pixel workshop who reads your project, edits files, runs commands and looks things up, asking before anything risky. You can add to what he knows and can do with [skills](#skills), [MCP servers](#mcp-servers) and [hooks](#hooks), or pick from the [marketplace](#marketplace). He thinks through [Venice](https://venice.ai), so you need a Venice API key. He starts on a private model, so [nothing you send is stored](#privacy) by Venice or anyone else. There is a Mac app and a Linux app for now; Windows is still to come.
 
 Above, sped up, he is on [a computer of his own](#give-pip-his-own-computer). On yours, he lives in his workshop:
 
@@ -207,11 +207,11 @@ When a command prints more than 4,000 characters, Pip is given the start and the
 
 ## Models and images
 
-Click the model's name below the message box to choose another Venice model. The list shows which are private and which are anonymised, meaning another company receives what Pip sends. **Chat only** models cannot use Pip's tools, so they cannot see your project. Venice may refuse models your account has no access to. The choice is used by every session and by the command line, and is kept in `model.json` beside the sessions. On his webcam, the tag on Pip's collar shows a short name for it, such as OPUS 5.6.
+Click the model's name below the message box to choose another Venice model. The list shows which are private and which are anonymised: see [Privacy](#privacy). **Chat only** models cannot use Pip's tools, so they cannot see your project. Venice may refuse models your account has no access to. The choice is used by every session and by the command line, and is kept in `model.json` beside the sessions. On his webcam, the tag on Pip's collar shows a short name for it, such as OPUS 5.6.
 
 <img src="docs/models.png" width="500" alt="The model list, showing whether each model is private or anonymised, whether it sees images, its size and its price.">
 
-Paste, drop or add images to show them to Pip. They are shrunk, stored in `images` beside the sessions and sent to Venice again with each step, up to the number the model accepts.
+Paste, drop or add images to show them to Pip. They are shrunk, stored in `images` beside the sessions on your computer and given to the model again with each step, up to the number the model accepts.
 
 ## Watching him work
 
@@ -233,15 +233,24 @@ Pip can't see what he made. Plan, Squeak and the command line can't make images 
 
 ## Rules and trusted commands
 
-Pip follows `AGENTS.md` from the project folder and from its repository above it. Personal rules come from `AGENTS.md` beside the sessions or, if there is none, OpenCode's `~/.config/opencode/AGENTS.md`. These are sent to Venice with each message.
+Pip follows `AGENTS.md` from the project folder and from its repository above it. Personal rules come from `AGENTS.md` beside the sessions or, if there is none, OpenCode's `~/.config/opencode/AGENTS.md`. The model is given these with each message.
 
 **Always allow** on a command lets Pip run that exact command in that project without asking. **Always allowed** above the chat lists them and removes them. The one-shot CLI ignores this list.
+
+## Privacy
+
+Agent Pip has no server of his own, and your chats are kept on your computer. To answer you, the model has to read your message and whatever Pip opened for the job. That reaches it through Venice, over an encrypted connection, and Venice doesn't store it. What happens next depends on the model:
+
+- **Private models store nothing.** Whoever runs the model uses what you send to answer you and keeps no copy. Arlen, which Pip starts with, is private, and so are Squeak's model and the ones first chosen for images and videos.
+- **Anonymised models**, such as ChatGPT and Claude, belong to other companies. Venice hides who you are from them, but they can read what Pip sends and may keep it under their own rules. Choose a private model for anything confidential.
+
+Venice does record what it needs to bill you, such as the time, the model and the number of tokens, but not the words. It holds a video until Pip has downloaded it. Web searches go to a search company through Venice, and an MCP server you add has rules of its own. Venice explains all this on [its privacy page](https://docs.venice.ai/overview/privacy).
 
 ## Boundaries and data
 
 Tools are confined to the session's approved project root, including symlinks. Reads and searches do not prompt; every edit shows a diff before changing a file, unless you auto-accept edits; commands run as an argv array, without a shell, with a timeout and the Venice key removed from the child environment. Command approval is still a real trust decision: the approved command runs with your user's normal privileges, so review its arguments. The one-shot CLI denies both categories unless explicitly allowed; the browser waits for your answer in its approval card.
 
-What Pip reads is sent to Venice, so choose a project folder rather than your home folder. While Pip works, the chat shows its thinking, reply, tool calls and command output as they arrive. Thinking and tool calls are collapsed to one line each by default; click one to see the rest. Thinking is saved with the session and is not sent back to the model. Replies ease in as text arrives. **Settings** covers defaults for new chats (Build or Plan, auto-accepting edits), personal instructions, permission rules for commands (`allow`, `ask` or `deny` patterns, last match winning), how thinking and tool calls open, text size, animations, Enter versus Cmd/Ctrl+Enter, and notifications or a soft sound. There is no step limit unless you set one; with one set, his last step is a text wrap-up with tools off. **Changes** lists the edits Pip wrote in a session; files altered by an approved command are not tracked. **Undo** takes back the latest edit to a file, unless the file has changed since; the earlier contents are kept in `backups` beside the sessions. **Stop** ends the reply and any command it started, and quitting the server does the same.
+Pip can read everything in the folder you choose without asking, so choose a project folder rather than your home folder. While Pip works, the chat shows its thinking, reply, tool calls and command output as they arrive. Thinking and tool calls are collapsed to one line each by default; click one to see the rest. Thinking is saved with the session and is not sent back to the model. Replies ease in as text arrives. **Settings** covers defaults for new chats (Build or Plan, auto-accepting edits), personal instructions, permission rules for commands (`allow`, `ask` or `deny` patterns, last match winning), how thinking and tool calls open, text size, animations, Enter versus Cmd/Ctrl+Enter, and notifications or a soft sound. There is no step limit unless you set one; with one set, his last step is a text wrap-up with tools off. **Changes** lists the edits Pip wrote in a session; files altered by an approved command are not tracked. **Undo** takes back the latest edit to a file, unless the file has changed since; the earlier contents are kept in `backups` beside the sessions. **Stop** ends the reply and any command it started, and quitting the server does the same.
 
 Sessions are JSON in `~/Library/Application Support/agent-pip` on a Mac or `~/.local/share/agent-pip` on Linux, unless `AGENT_PIP_DATA_DIR` overrides it. Session content includes prompts, replies, tool arguments and results; the Venice API key is not saved there. No remote service is run by Agent Pip, no automatic publishing or git push is performed, and the HTTP server binds to `127.0.0.1` only, unless you set `AGENT_PIP_HOST` as Pip’s PC does inside its container.
 

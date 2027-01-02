@@ -56,7 +56,7 @@
 </main>
 <dialog id="project-dialog" aria-labelledby="project-title">
   <div class="dialog-head"><h2 id="project-title">Where should Pip work?</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
-  <p>Pip can read anything in this folder without asking, and what it reads is sent to Venice. Edits and commands still need your approval.</p>
+  <p>Pip can read anything in this folder without asking. On a private model, nothing he reads is stored by Venice or anyone else. Edits and commands still need your approval.</p>
   <div id="recent-projects"></div>
   <button class="send" id="choose-folder" type="button" hidden>Choose folder…</button>
   <form class="field" id="project-form"><label for="project-path">Or type the full path</label><div><input id="project-path" required autocomplete="off" spellcheck="false" placeholder="~/Documents/my-project"><button class="send">Start session</button></div></form>
@@ -171,7 +171,7 @@
   <div class="dialog-head"><h2 id="model-title">Which model should Pip use?</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
   <div class="tabs" role="group" aria-label="What the model is for" id="model-kinds"><button type="button" data-kind="chat" aria-pressed="true">Chat</button><button type="button" data-kind="image" aria-pressed="false">Images</button><button type="button" data-kind="video" aria-pressed="false">Videos</button></div>
   <p id="helper-note" hidden>Squeak is Pip’s helper. Pip gives him jobs that need a lot of reading or many commands, and only his report comes back, so a cheap model saves the most. He asks before the same things as Pip.</p>
-  <p><strong>Private</strong> models don’t keep what you send. <strong>Anonymised</strong> models belong to other companies: they aren’t told who you are, but they see what Pip sends and may keep it. <span id="model-about"></span></p>
+  <p><strong>Private</strong> models store nothing you send, and neither does Venice. <strong>Anonymised</strong> models, such as ChatGPT and Claude, belong to other companies. Venice hides who you are from them, but they see what Pip sends and may keep it. <span id="model-about"></span></p>
   <div id="media-options" hidden></div>
   <div class="field"><div><input id="model-search" type="search" aria-label="Search models" placeholder="Search, or type private…" autocomplete="off" spellcheck="false"></div></div>
   <p id="model-error" role="alert"></p>
