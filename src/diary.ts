@@ -24,7 +24,7 @@ export function diaryRequest(sessions: Session[], day: string): Message[] {
     const tools = events.filter(event => event.type === 'tool').map(event => event.data as any), files = [...new Set(tools.filter(({ tool }) => ['write_file', 'edit_file'].includes(tool)).map(({ path, args }) => path ?? args.path))];
     const failed = tools.filter(({ tool, result }) => tool === 'run_command' && /\nExit code: [1-9]/.test(`\n${result}`)).map(({ args }) => args.argv.join(' '));
     return [`Chat: ${session.title}`, `Folder: ${session.root.split(/[\\/]/).at(-1)}`, `The user asked:\n${said(events, 'user').slice(-10).map(message => `- ${cut(message.content, 300)}`).join('\n')}`,
-      ...(files.length ? [`Files you changed: ${files.slice(-20).join(', ')}`] : []), ...(failed.length ? [`Commands that failed: ${failed.length}, such as ${cut(failed.at(-1)!, 120)}`] : []), `Your last words that day:\n${cut(said(events, 'assistant').at(-1)?.content || 'none', 1000)}`].join('\n');
+      ...(files.length ? [`Files you changed: ${files.slice(-20).join(', ')}`] : []), ...(failed.length ? [`Failures: ${failed.length}. The last was the command ${cut(failed.at(-1)!, 120)}`] : []), `Your last words that day:\n${cut(said(events, 'assistant').at(-1)?.content || 'none', 1000)}`].join('\n');
   });
   return [{ role: 'system', content: `You are Pip, a ginger kitten who builds software with the user from a cosy workshop. Write today's page of your diary, which the user will read to remember where you both were.
 
