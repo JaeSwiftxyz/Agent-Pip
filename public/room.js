@@ -8,6 +8,8 @@
   let model = '', action = 'idle', asking = false, webcam = false, squeak = null, pipAt = { x: 0, y: 0 }, deskBound = false, since = 0, pastime = 'watch', pastimeUntil = 0, boopUntil = 0, boopWave = false, boopText = '', time, toastTimer;
   // `coins` moves towards how full the jar is, so they can be seen going in and out. `offer` is something new he holds up.
   let jar = null, coins = 0, things = [], offer = null;
+  // The webcam is 0, and the gallery's walls follow to its right. `slide` is where the picture is on the way from one to another.
+  let gallery = { shelf: [], scrap: [] }, wall = 0, slide = 0, slideFrom = 0, slidAt = 0, tipped = false, hovered = null, laidOut = '', worn = 0, mending = null;
   // Where his things go in the workshop, as in webcam.js.
   const shopPlaces = { rail: { x: 76, y: 29, hang: 8 }, lights: { x: 553, y: 29, hang: 8 }, wall: { x: 484, y: 34, hang: 8 }, top: { x: 222, y: 32 }, shelf: { x: 270, y: 32 }, lamp: { x: 612, y: 132 } };
   const actor = {x:261, y:266, facing:1, travel:0, path:[], arrived:true, since:0, jump:null};
@@ -110,7 +112,7 @@
   }
   function speak(){
     const showing=webcam&&!asking&&action==='idle'&&(offer?{label:'showing you something',speech:'Look what I made!'}:jar?.low&&{label:'asking about his budget',speech:'My jar’s nearly empty…'});
-    if(boopUntil>performance.now()){$('#speech').textContent=boopText;$('#speech').hidden=false;$('#scene-state').textContent=webcam?'saying hello':'being fussed over';stillDrawn=false;return;}
+    if(boopUntil>performance.now()){$('#speech').textContent=boopText;$('#speech').hidden=false;$('#scene-state').textContent=mending?'good as new':webcam?'saying hello':'being fussed over';stillDrawn=false;return;}
     // At his desk he does not walk anywhere.
     const state=showing||(webcam||deskBound?action==='idle'?pastimes[pastime]:{...states[action],...atDesk[action]}:states[action]);
     $('#speech').textContent=!webcam&&!actor.arrived?'On my way…':asking?'Is this all right?':state.speech||'';
@@ -130,14 +132,14 @@
     canvas.parentElement.classList.toggle('webcam',webcam);window.pipRoom?.onPicture?.();
     $('#scene-name').textContent=webcam?'Pip’s webcam':'Pip’s workshop';
     describe();
-    speak();
+    speak();showArrows();
   }
   function sizePicture(){
     const scene=window.pipWebcam.SCENE;stillDrawn=false;
     [canvas.width,canvas.height]=webcam?[scene.width,scene.height]:[720,300];ctx.imageSmoothingEnabled=false;
   }
   function describe(){
-    canvas.setAttribute('aria-label',webcam?`Pip, a ginger pixel-art kitten, face on at his computer, as his webcam sees him.${model&&` The tag on his collar says ${model}.`}${squeak?` Squeak, his blue-grey helper, sits beside him.${squeak.tag&&` His tag says ${squeak.tag}.`}`:''}${jar?` His budget jar is ${Math.round(jar.fill*100)}% full.`:''}${things.length?` In the room: ${things.map(thing=>thing.name).join(', ')}.`:''}`:'A cosy pixel-art workshop. Pip, a small cat companion, moves between the bookshelf, workbench and terminal.');
+    canvas.setAttribute('aria-label',wall?'Pip’s gallery: shelves of what you have made together, with Pip on the floor looking up at them.':webcam?`Pip, a ginger pixel-art kitten, face on at his computer, as his webcam sees him.${['',' His fur is a bit ruffled.',' He looks worn out, and his fur is patchy.',' He has hardly any fur left on his head.'][worn]}${model&&` The tag on his collar says ${model}.`}${squeak?` Squeak, his blue-grey helper, sits beside him.${squeak.tag&&` His tag says ${squeak.tag}.`}`:''}${jar?` His budget jar is ${Math.round(jar.fill*100)}% full.`:''}${things.length?` In the room: ${things.map(thing=>thing.name).join(', ')}.`:''}`:'A cosy pixel-art workshop. Pip, a small cat companion, moves between the bookshelf, workbench and terminal.');
   }
   let previousFrame=0,animations=true,stillDrawn=false;
   function draw(t){
@@ -154,7 +156,8 @@
       else if(dist<=step){actor.x=dest.x;actor.y=dest.y;actor.path.shift();if(!actor.path.length)arrive()}
       else{actor.x+=dx/dist*step;actor.y+=dy/dist*step;actor.travel+=step}
     }
-    if(boopUntil&&t>=boopUntil){boopUntil=0;speak();}
+    if(mending&&boopText==='Brrrrr!'&&t-mending.at>window.pipWebcam.MEND.shake){boopText='Ahh. Good as new!';speak();}
+    if(boopUntil&&t>=boopUntil){boopUntil=0;mending=null;speak();}
     if(jar)coins=animations?coins+Math.sign(jar.fill-coins)*Math.min(Math.abs(jar.fill-coins),dt*.3):jar.fill;
     if(webcam){
       if(action==='idle'&&t>pastimeUntil){
@@ -166,7 +169,11 @@
       if(squeak?.left&&(!animations||t-squeak.left>450)){squeak=null;describe();}
       const rise=!squeak||!animations?1:squeak.left?1-(t-squeak.left)/450:Math.min(1,Math.max(0,(t-squeak.came)/450));
       const helping=squeak&&{...squeak,rise:Math.max(0,rise)};pipAt=window.pipWebcam.pipAt(helping);
-      window.pipWebcam.draw(ctx,t,{pose:boopUntil>t?boopWave?'wave':'passed':asking?'wave':doing,since,night:time==='night',tag:model,squeak:helping,jar:jar&&{fill:coins},things,offer,still:!animations});
+      const gone=animations?Math.min(Math.max((t-slidAt)/650,0),1):1;slide=slideFrom+(wall-slideFrom)*gone*gone*(3-2*gone);
+      const night=time==='night',panel=(at,paint)=>{if(Math.abs(at-slide)>=1)return;ctx.save();ctx.translate(Math.round((at-slide)*canvas.width),0);ctx.beginPath();ctx.rect(0,0,canvas.width,canvas.height);ctx.clip();paint();ctx.restore()};
+      panel(0,()=>window.pipWebcam.draw(ctx,t,{pose:boopUntil>t?boopWave?'wave':'passed':asking?'wave':doing,since,night,tag:model,squeak:helping,jar:jar&&{fill:coins},things,offer,still:!animations,worn,mending:mending&&{ms:t-mending.at,worn:mending.worn}}));
+      for(const at of new Set([Math.floor(slide),Math.ceil(slide)]))if(at>0)panel(at,()=>window.pipGallery.draw(ctx,t,{items:gallery,wall:at-1,tipped,hovered,night,sprites,talking:hovered!==null,worn,still:!animations}));
+      if(wall&&slide===wall)layOut();
       const speech=$('#speech'),scale=canvas.offsetWidth/canvas.width;
       speech.style.left=`${Math.round(canvas.offsetLeft+(128+pipAt.x)*scale)}px`;speech.style.top=`${Math.round(canvas.offsetTop+((doing==='asleep'&&!asking?46:28)+pipAt.y)*scale)}px`;
       return requestAnimationFrame(draw);
@@ -229,11 +236,19 @@
     /** The jar, or null when nobody knows the credit; the things in his room; and one he is holding up, if any. */
     setRoom(next){
       const was=offer?.id||jar?.low;if(!jar&&next.jar)coins=next.jar.fill;
-      ({jar,things,offer}=next);
+      ({jar,things,offer,gallery}=next);if(wall>window.pipGallery.wallsFor(gallery.shelf.length))showWall(wall-1);if(!gallery.scrap.length)tipped=false;showArrows();
       if((offer?.id||jar?.low)!==was&&action==='idle'){settle();if(offer||jar?.low)goToDesk();}
       stillDrawn=false;describe();speak();
     },
-    setAsking(on){if(asking!==on){asking=on;speak();}},
+    setAsking(on){if(asking!==on){asking=on;if(on)showWall(0);speak();}},
+    /** How many failures in a row the open chat has had. `fresh` is another chat, where nothing has just got better. */
+    setStrain(count,fresh){
+      const next=window.pipGallery.wornBy(count);if(next===worn&&!fresh)return;
+      if(fresh)mending=null;
+      else if(worn&&!next){mending={at:performance.now(),worn};boopUntil=mending.at+window.pipWebcam.MEND.done+1800;boopWave=false;boopText='Brrrrr!';}
+      worn=next;stillDrawn=false;describe();speak();
+    },
+    showWall,
     toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').classList.add('show');toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),2500)}
   };
   // A boop makes him look up happily; two clicks and he waves. It also wakes him from a nap.
@@ -245,6 +260,43 @@
     if(webcam&&action==='idle'){pastime='watch';pastimeUntil=boopUntil+3000;}
     actor.since=performance.now();speak();
   }
+  const inGallery=$('#gallery'),says=$('#gallery-says'),next=$('#wall-next'),back=$('#wall-back');
+  function showArrows(){
+    next.hidden=wall>=window.pipGallery.wallsFor(gallery.shelf.length);back.hidden=!wall;
+    const ahead=wall?'More of what you have made':'See everything you have made together',behind=wall>1?'Back to the last wall':'Back to Pip’s webcam';
+    next.title=ahead;next.setAttribute('aria-label',ahead);back.title=behind;back.setAttribute('aria-label',behind);
+  }
+  function showWall(to){
+    if(to===wall)return;
+    // Asleep in his workshop, he gets up to show you.
+    if(to&&!webcam){settleAtDesk();showWebcam(true);}
+    slideFrom=slide;wall=to;slidAt=performance.now();tipped=false;hovered=null;laidOut='';stillDrawn=false;
+    inGallery.hidden=true;inGallery.replaceChildren();says.textContent='';canvas.parentElement.classList.toggle('gallery',wall>0);
+    const focused=document.activeElement;showArrows();if([next,back].includes(focused)&&focused.hidden)(next.hidden?back:next).focus();
+    $('#scene-name').textContent=wall?'Pip’s gallery':webcam?'Pip’s webcam':'Pip’s workshop';describe();
+  }
+  const quiet=()=>tipped?'The ones that got away. Shall we give any of them another go?':gallery.shelf.length?`Look at it all. ${gallery.shelf.length===1?'One thing':`${gallery.shelf.length} things`} we made together.`:'Nothing on the shelves yet. Let’s make something!';
+  /** Real buttons over the picture, so the gallery works from a keyboard and for screen readers too. */
+  function layOut(){
+    canvas.parentElement.classList.toggle('small',canvas.offsetWidth<300);
+    const shown=window.pipGallery.layout(gallery,wall-1,tipped),key=JSON.stringify([wall,tipped,gallery.scrap.length,gallery.shelf.length,shown.map(({thing})=>[thing.id,thing.says])]);
+    if(key===laidOut)return;laidOut=key;
+    const focused=inGallery.contains(document.activeElement)?document.activeElement.dataset.id:null;
+    const place=(id,label,says_,{x,y,width,height},onClick)=>{
+      const button=document.createElement('button');button.type='button';button.dataset.id=id;button.setAttribute('aria-label',label);
+      for(const [side,part,whole] of [['left',x-3,canvas.width],['top',y-4,canvas.height],['width',width+6,canvas.width],['height',height+6,canvas.height]])button.style[side]=`${part/whole*100}%`;
+      const look=()=>{hovered=id;says.textContent=says_;stillDrawn=false},away=()=>{if(hovered===id){hovered=null;says.textContent=quiet();stillDrawn=false}};
+      button.addEventListener('pointerenter',look);button.addEventListener('focus',look);button.addEventListener('pointerleave',away);button.addEventListener('blur',away);
+      button.addEventListener('click',onClick);return button;
+    };
+    const many=gallery.scrap.length;
+    canvas.parentElement.classList.toggle('tipped',tipped);
+    inGallery.replaceChildren(...shown.map(({thing,...at})=>place(thing.id,`${thing.name}. ${thing.says}`,`${thing.name}. ${thing.says}`,at,()=>window.pipRoom.onProject?.(thing))),
+      place('box',many?`Scrap box, ${many} ${many===1?'project':'projects'}`:'Scrap box, empty',tipped?'Shall I put them back in the box?':many?`The scrap box. ${many===1?'One project':`${many} projects`} we gave up on.`:'The scrap box. It’s empty. Long may that last!',window.pipGallery.BOX,()=>{if(many){tipped=!tipped;hovered=null;stillDrawn=false}}));
+    hovered=null;says.textContent=quiet();inGallery.hidden=false;stillDrawn=false;
+    if(focused)inGallery.querySelector(`[data-id="${focused}"]`)?.focus();
+  }
+  next.addEventListener('click',()=>showWall(wall+1));back.addEventListener('click',()=>showWall(wall-1));
   const pointAt=event=>[event.offsetX*canvas.width/canvas.clientWidth,event.offsetY*canvas.height/canvas.clientHeight];
   const onPip=(x,y)=>{const dx=(x-pipAt.x-128)/70,dy=(y-pipAt.y-78)/62;return dx*dx+dy*dy<1};
   const under=(x,y)=>webcam&&!onPip(x,y)?window.pipWebcam.whatIsAt(x,y,things,jar):null;
@@ -269,5 +321,5 @@
   document.querySelectorAll('[data-time]').forEach(b=>b.addEventListener('click',()=>{clearInterval(clock);setTime(b.dataset.time)}));
   // Kept until the app is opened again, so reloading or visiting Pip’s PC does not send him back to sleep.
   if(sessionStorage.getItem('pip-at-desk')){deskBound=true;showWebcam(true)}
-  requestAnimationFrame(draw);
+  showArrows();requestAnimationFrame(draw);
 })();

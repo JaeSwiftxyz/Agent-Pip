@@ -6,7 +6,7 @@ import { dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addSkill, isLink, lookUp, removeSkill } from './add-skill.ts';
 import { contextOf } from './context.ts';
-import { AgentEngine, projectOf } from './engine.ts';
+import { AgentEngine, nameOf, projectOf } from './engine.ts';
 import { addFirstServers, itemName, marketplace } from './marketplace.ts';
 import { isLow, jarFill } from './jar.ts';
 import { fitChoice, listMedia, priceOf, type MediaChoice, type MediaKind } from './media.ts';
@@ -15,7 +15,7 @@ import { isServerJson, readKeys, readServers } from './mcp.ts';
 import { loadInstructions } from './instructions.ts';
 import { findSkills, skillText } from './skills.ts';
 import { SessionStore } from './store.ts';
-import { changeThing, keepThing } from './things.ts';
+import { changeThing, keepThing, reviveProject, scrapProject } from './things.ts';
 import { contained, findFiles } from './tools.ts';
 import type { Model, Session } from './types.ts';
 import { listModels, readCredit } from './venice.ts';
@@ -78,7 +78,7 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
   /** The jar and the things in his room, for the page. */
   const room = async (age = 60_000) => {
     const [budget, things, credit] = await Promise.all([store.budget(), store.things(), creditNow(age)]);
-    return { jar: budget || credit ? { fill: jarFill(budget, credit), low: budget ? isLow(budget) : credit!.now < 0.05, budget, credit } : null, things: things.filter(thing => thing.state !== 'binned') };
+    return { jar: budget || credit ? { fill: jarFill(budget, credit), low: budget ? isLow(budget) : credit!.now < 0.05, budget, credit } : null, things: await Promise.all(things.filter(thing => thing.state !== 'binned').map(async thing => ({ ...thing, gone: !await store.has(thing.session) }))) };
   };
   const readImages = (images: unknown, model: Model) => {
     if (images === undefined) return [];
@@ -198,6 +198,13 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
           if (!/^[0-9a-f-]{36}$/.test(data.session)) return json(response, 400, { error: 'That is not a session.' });
           await engine.makeThing(data.session, true); return json(response, 200, await room());
         }
+        if (data.action === 'scrap') {
+          if (!/^[0-9a-f-]{36}$/.test(data.session)) return json(response, 400, { error: 'That is not a session.' });
+          const session = await store.get(data.session), project = await projectOf(session);
+          await store.changeThings(things => scrapProject(things, { project, session: session.id, from: nameOf(session, project), createdAt: session.createdAt }));
+          return json(response, 200, await room());
+        }
+        if (data.action === 'revive') { await store.changeThings(things => reviveProject(things, data.id)); return json(response, 200, await room()); }
         const lastWorked = new Map<string, string>();
         // Newest first, so the first chat of a project says when it was last worked on.
         if (data.action === 'keep') for (const session of await store.list()) { const project = await projectOf(session); if (!lastWorked.has(project)) lastWorked.set(project, session.updatedAt); }

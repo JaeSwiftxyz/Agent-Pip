@@ -43,12 +43,54 @@
     box('#4a2a17', middle - 2, top - 3, 5, 4); box('#f2d27c', middle - 1, top - 2, 3, 3);
     box('#4a2a17', left + 1, top, width - 2, 12); box('#4a2a17', left, top + 1, width, 10);
     box('#e6b84f', left + 1, top + 1, width - 2, 10); box('#f9e09a', left + 2, top + 1, width - 4, 1); box('#b9852f', left + 2, top + 10, width - 4, 1);
-    let x = left + 3; ctx.fillStyle = '#3a1d10';
-    for (const letter of name) {
+    write(ctx, name, left + 3, top + 2, '#3a1d10');
+  }
+  function write(ctx, words, x, top, colour) {
+    ctx.fillStyle = colour;
+    for (const letter of words) {
       const [size, ...rows] = letters[letter];
-      rows.forEach((row, y) => { for (let i = 0; i < size; i++) if (parseInt(row, 32) >> (size - 1 - i) & 1) ctx.fillRect(x + i, top + 2 + y, 1, 1); });
+      rows.forEach((row, y) => { for (let i = 0; i < size; i++) if (parseInt(row, 32) >> (size - 1 - i) & 1) ctx.fillRect(x + i, top + y, 1, 1); });
       x += Number(size) + 1;
     }
+  }
+
+  // Bare patches for each stage, from the corner of a cell: the middle, and how far across and down.
+  const BARE = [[], [], [[108, 47, 13, 9], [152, 60, 11, 8], [78, 88, 8, 6]], [[129, 44, 43, 25], [72, 94, 10, 7], [188, 90, 8, 6]]], HEADS = ['head', 'leftEar', 'rightEar', 'tiltLeft', 'tiltRight', 'asleep', 'wave', 'wave2', 'cheer', 'sorry'];
+  const wornSheets = new Map();
+  /** His sheet with fur missing, made once for each stage. Every pose has his head in nearly the same place, so the patches follow the top of it. */
+  function wornSheet(level) {
+    if (!level || !sheet.naturalWidth) return sheet;
+    if (wornSheets.has(level)) return wornSheets.get(level);
+    const copy = document.createElement('canvas'), ctx = copy.getContext('2d', { willReadFrequently: true }); copy.width = sheet.naturalWidth; copy.height = sheet.naturalHeight; ctx.drawImage(sheet, 0, 0);
+    const dot = (colour, x, y, w = 1, h = 1) => { ctx.fillStyle = colour; ctx.fillRect(x, y, w, h); };
+    for (const name of HEADS) {
+      const left = cell[name] % 4 * W, top = Math.floor(cell[name] / 4) * H, image = ctx.getImageData(left, top, W, H), { data } = image;
+      let crown = 0; while (crown < 80 && !data[(crown * W + 128) * 4 + 3]) crown++;
+      const down = crown - 32;
+      for (const [cx, cy, rx, ry] of BARE[level]) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const at = (y * W + x) * 4, [r, g, b, a] = data.subarray(at, at + 4), away = Math.hypot((x - cx) / rx, (y - cy - down) / ry) + (x * 7 + y * 13) % 5 * .035;
+        // Only ginger: not his dark outline, pink ears or white cheeks.
+        if (away > 1 || !a || r < 150 || r - b < 60 || g - b < 20) continue;
+        const shine = Math.hypot((x - cx + rx * .3) / rx, (y - cy - down + ry * .35) / ry) < .22;
+        data.set(shine ? [253, 222, 203] : away > .88 ? [222, 150, 116] : y - cy - down > ry * .45 ? [232, 168, 143] : [242, 187, 163], at);
+      }
+      ctx.putImageData(image, left, top);
+      // Tufts that will not lie down, or the last few hairs.
+      for (const [x, lean, long] of level < 3 ? [[106, -.5, 9], [114, .35, 12], [127, -.2, 14], [136, .5, 11], [149, .3, 8]] : [[120, -.45, 13], [129, .15, 17], [137, .55, 12]]) for (let i = -3; i < long; i++) {
+        const bend = x + lean * i + (level === 3 ? Math.sin(i / 3) * 1.6 : 0), thick = level < 3 && i < long * .55 ? 3 : 1;
+        dot('#7a331b', left + Math.round(bend) - 1, top + crown - i, thick + 2); dot(i % 4 ? '#ec9747' : '#d6702f', left + Math.round(bend), top + crown - i, thick);
+      }
+      if (name !== 'asleep' && name !== 'cheer') for (const x of [98, 158]) { dot('#b5603a', left + x - 8, top + 116 + down, 16); dot('#c97443', left + x - 6, top + 117 + down, 12); if (level > 1) dot('#a9553a', left + x - 5, top + 119 + down, 10); }
+    }
+    if (level > 1) {
+      // Heavy lids over the top of his eyes.
+      const left = cell.eyes % 4 * W, top = Math.floor(cell.eyes / 4) * H, image = ctx.getImageData(left, top, W, H), { data } = image, rows = [];
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (data[(y * W + x) * 4 + 3]) rows.push([x, y]);
+      const first = Math.min(...rows.map(([, y]) => y)), lid = first + (level === 3 ? 9 : 7);
+      for (const [x, y] of rows) if (y <= lid) data.set(y === lid ? [70, 30, 24, 255] : [229, 145, 70, 255], (y * W + x) * 4);
+      ctx.putImageData(image, left, top);
+    }
+    wornSheets.set(level, copy); return copy;
   }
 
   // How wide the jar is at each height, as half of it: a rim, a neck, then round shoulders.
@@ -125,8 +167,8 @@
       if (t > twitchAt + 260) { twitchAt = t + between(3500, 11000); ear = Math.random() < .5 ? 'leftEar' : 'rightEar'; }
       return t > twitchAt && (t - twitchAt) % 170 < 100;
     }
-    return (ctx, t, { pose, since, tag, act }) => {
-      const part = (name, x = 0, y = 0, left = 0, width = W) => ctx.drawImage(sheet, cell[name] % 4 * W + left, Math.floor(cell[name] / 4) * H, width, H, x + left, y, width, H);
+    return (ctx, t, { pose, since, tag, act, fur = sheet }) => {
+      const part = (name, x = 0, y = 0, left = 0, width = W) => ctx.drawImage(fur, cell[name] % 4 * W + left, Math.floor(cell[name] / 4) * H, width, H, x + left, y, width, H);
       // Each side of the face on its own, for tilts and paws.
       const sides = (name, x, left, right) => { part(name, x, left, 0, W / 2); part(name, x, right, W / 2, W / 2); };
       const breath = t % 3600 < 1700 ? 0 : 1, poses = whole[pose];
@@ -169,8 +211,10 @@
 
   /** Where Pip's cell is: in the middle, or moved over for Squeak. */
   const pipAt = squeak => ({ x: Math.round(SCENE.pip.x + (SCENE.over.x - SCENE.pip.x) * (squeak?.rise || 0)), y: SCENE.pip.y });
-  /** Squeak's `rise` goes from 0, below the edge, to 1, in his place. */
-  function draw(ctx, t, { pose, since, night, tag, squeak, jar, things = [], offer, still }) {
+  // When something works at last he shakes, spins, and his fur is back.
+  const MEND = { shake: 900, done: 1900 };
+  /** Squeak's `rise` goes from 0, below the edge, to 1, in his place. `worn` is how hard the chat has been on Pip, and `mending` how long ago that ended. */
+  function draw(ctx, t, { pose, since, night, tag, squeak, jar, things = [], offer, still, worn = 0, mending }) {
     const { width, height } = SCENE;
     ctx.fillStyle = night ? '#263443' : '#8fabb0'; ctx.fillRect(0, 0, width, height);
     if (!sheet.complete || !sheet.naturalWidth) return;
@@ -191,7 +235,18 @@
     const at = ({ x, y }, cat, state) => { ctx.save(); ctx.translate(x, y); cat(ctx, t, state); ctx.restore(); };
     if (squeak) at({ x: SCENE.squeak.x, y: SCENE.squeak.y + Math.round((1 - squeak.rise) ** 2 * 100) }, drawSqueak, squeak);
     const pip = pipAt(squeak), middle = pip.x + W / 2, act = pose === 'jar' && jar ? jarAct(t - since, still) : null;
-    at(pip, drawPip, { pose: pose === 'jar' && !act ? 'watch' : pose, since, tag: pose === 'show' ? '' : tag, act });
+    const mend = !still && mending?.ms < MEND.done && mending, shaking = mend && mend.ms < MEND.shake, turn = mend && !shaking ? Math.cos((mend.ms - MEND.shake) / (MEND.done - MEND.shake) * Math.PI * 4) : 1;
+    ctx.save();
+    // Turning is his picture getting narrower about its middle, and never quite nothing.
+    if (shaking) ctx.translate(Math.floor(mend.ms / 55) % 2 ? 5 : -5, 0); else if (turn !== 1) { ctx.translate(middle, 0); ctx.scale(Math.sign(turn) * Math.max(Math.abs(turn), .08), 1); ctx.translate(-middle, 0); }
+    at(pip, drawPip, { pose: shaking ? 'failed' : mend ? 'passed' : pose === 'jar' && !act ? 'watch' : pose, since, tag: pose === 'show' ? '' : tag, act: mend ? null : act, fur: wornSheet(shaking ? mend.worn : mend ? 0 : worn) });
+    ctx.restore();
+    // Loose hairs: one now and then, or a cloud of them when he shakes.
+    const hairs = still ? 0 : shaking ? 26 : mend ? 0 : [0, 0, 3, 7][worn];
+    for (let i = 0; i < hairs; i++) {
+      const age = (t / (shaking ? 7 : 42) + i * 47) % 150, x = middle - 62 + i * 53 % 124 + Math.sin(age / 11 + i) * 7 * (shaking ? 2 : 1), y = pip.y + 34 + age;
+      ctx.fillStyle = i % 3 ? '#ec9747' : '#c9642b'; ctx.globalAlpha = Math.min(1, (150 - age) / 40); ctx.fillRect(Math.round(x), Math.round(y), 1, 3); ctx.fillRect(Math.round(x) + (i % 2 ? 1 : -1), Math.round(y) + 3, 1, 2); ctx.globalAlpha = 1;
+    }
     // His paws are twice as large when they are close, like whatever is between them.
     const hold = (left, right, y) => { ctx.drawImage(sheet, ...HOLD[0], Math.round(left) - 52, Math.round(y), 72, 80); ctx.drawImage(sheet, ...HOLD[1], Math.round(right) - 20, Math.round(y), 72, 80); };
     if (jar) {
@@ -214,5 +269,5 @@
     if (jar && Math.abs(x - jarAtRest.x) < JAR.width / 2 && y > jarAtRest.y - JAR.height) return 'jar';
     return things.find(thing => { const at = thingBox(thing); return x >= at.x && x < at.x + at.width && y >= at.y && y < at.y + at.height; });
   }
-  window.pipWebcam = { draw, drawThing, whatIsAt, pipAt, tagName, textWidth, TAG_ROOM, SCENE, PLACES };
+  window.pipWebcam = { draw, drawThing, write, MEND, whatIsAt, pipAt, tagName, textWidth, TAG_ROOM, SCENE, PLACES };
 })();

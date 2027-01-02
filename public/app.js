@@ -46,7 +46,7 @@
       button.append(element('strong', '', session.title), about);
       button.addEventListener('click', () => openSession(session.id));
       const row = element('div', 'session-row'), options = element('button', 'session-options', '⋯'); options.type = 'button';
-      options.title = 'Rename or delete'; options.setAttribute('aria-label', `Rename or delete ${session.title}`);
+      options.title = 'Rename, scrap or delete'; options.setAttribute('aria-label', `Rename, scrap or delete ${session.title}`);
       options.addEventListener('click', () => openSessionOptions(session)); row.append(button, options); list.append(row);
     }
     if (!sessions.length) list.append(element('span', 'rail-label', 'No workshops found.'));
@@ -66,8 +66,13 @@
   let chosen = null;
   function openSessionOptions(session) {
     chosen = session; $('#session-name').value = session.title; $('#session-error').textContent = '';
-    $('#delete-session').textContent = 'Delete session…'; $('#session-dialog').showModal();
+    $('#delete-session').textContent = 'Delete session…'; $('#scrap-session').textContent = scrappedFor(session) ? 'Give it another go' : 'Scrap this project'; $('#session-dialog').showModal();
   }
+  $('#scrap-session').addEventListener('click', async () => {
+    const scrapped = scrappedFor(chosen);
+    try { await changeRoom('api/things', scrapped ? { action: 'revive', id: scrapped.id } : { action: 'scrap', session: chosen.id }); $('#session-dialog').close(); window.pipRoom.toast(scrapped ? 'Dusted off, and ready for another go.' : 'It’s in the scrap box, on his gallery floor.'); }
+    catch (error) { $('#session-error').textContent = error.message; }
+  });
   async function changeSession(action, body) {
     try { await api(`api/sessions/${chosen.id}/${action}`, { method: 'POST', body: JSON.stringify(body) }); $('#session-dialog').close(); return true; }
     catch (error) { $('#session-error').textContent = error.message; return false; }
@@ -220,7 +225,9 @@
   const dollars = amount => `$${amount.toFixed(2)}`;
   let roomNow = { jar: null, things: [] };
   const pictures = new Map();
-  function pictureOf({ id, art }) {
+  // Something Pip never got round to making is a crumpled page of plans.
+  const PAPER = { palette: { o: '#4a3a33', w: '#efe3c8', s: '#cdbb98', d: '#a8926f', i: '#7f95a6' }, rows: ['....ooooo.......', '..oowwwwsooo....', '.owwswwswwwwoo..', '.owwwsswwwiiwso.', 'owswwwdswiwwwwso', 'owwswwwdwwwwswso', 'owiiswwdwwwswwdo', 'oswwisdswwswwwdo', 'owwwwdswwsdwwsdo', '.oswdwwwswwdwso.', '.osdwwiiswwwddo.', '..ooswwwwisddo..', '....oosssdoo....', '......oooo......'] };
+  function pictureOf({ id, art = PAPER }) {
     if (!pictures.has(id)) {
       const picture = element('canvas'), ctx = picture.getContext('2d'); picture.width = art.rows[0].length; picture.height = art.rows.length;
       art.rows.forEach((row, y) => [...row].forEach((letter, x) => { if (letter !== '.') { ctx.fillStyle = art.palette[letter]; ctx.fillRect(x, y, 1, 1); } })); pictures.set(id, picture);
@@ -231,9 +238,32 @@
   function pictureView(thing) { const from = pictureOf(thing), view = element('canvas', 'thing-picture'); view.width = from.width; view.height = from.height; view.getContext('2d').drawImage(from, 0, 0); return view; }
   function jarText({ budget, credit }) { return [budget ? `${dollars(Math.abs(budget.left))} ${budget.left < 0 ? 'over' : 'left of'} a budget of ${dollars(budget.amount)}.` : 'No budget set.', credit ? `Venice credit: ${dollars(credit.now)}.` : ''].filter(Boolean).join(' '); }
   function showRoom(next) {
-    roomNow = next; const { jar, things } = next, seen = thing => ({ id: thing.id, name: thing.name, place: thing.place, glow: thing.art.glow, picture: pictureOf(thing) }), offer = things.find(thing => thing.state === 'offered');
-    window.pipRoom.setRoom({ jar: jar && { fill: jar.fill, low: jar.low, about: jarText(jar) }, things: things.filter(thing => thing.state === 'kept' && thing.place).map(seen), offer: offer ? seen(offer) : null });
-    renderOffer(offer); renderBudget(); if (showsTab('things')) renderThings(); if (current) renderSession(current);
+    roomNow = next; const { jar, things } = next, seen = thing => ({ ...thing, glow: thing.art?.glow, picture: pictureOf(thing), says: aboutThing(thing) }), kept = things.filter(thing => thing.state === 'kept').map(seen).reverse(), offer = things.find(thing => thing.state === 'offered');
+    window.pipRoom.setRoom({ jar: jar && { fill: jar.fill, low: jar.low, about: jarText(jar) }, things: kept.filter(thing => thing.place), gallery: { shelf: kept.filter(thing => !thing.scrapped), scrap: kept.filter(thing => thing.scrapped) }, offer: offer ? seen(offer) : null });
+    renderOffer(offer); renderNote(); renderBudget(); if (showsTab('things')) renderThings(); if (current) renderSession(current);
+  }
+  /** What Pip says about a thing when it is pointed at in the gallery. */
+  function aboutThing({ about, from, createdAt, scrapped, art, gone }) {
+    const date = new Date(createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+    if (gone) return `${date}. I remember this one, but the chat’s gone.`;
+    return [`${date}.`, scrapped ? art ? `We gave up on ${from}.` : 'We never finished this one.' : `From ${from}.`, about].filter(Boolean).join(' ');
+  }
+  window.pipRoom.onProject = async thing => {
+    if (thing.gone) { window.pipRoom.toast('That chat was deleted, so there is nothing to open.'); return; }
+    if (await openSession(thing.session, true)) window.pipRoom.showWall(0);
+  };
+  const scrappedFor = session => session && roomNow.things.find(thing => thing.scrapped && [session.root, session.id].includes(thing.project));
+  let redraw = null;
+  /** A line above the message box: this project is in the scrap box, or its drawing was just binned. */
+  function renderNote() {
+    const box = $('#note'), scrapped = scrappedFor(current), again = !scrapped && redraw && redraw === current?.id, key = scrapped ? scrapped.id : again ? 'again' : '';
+    box.hidden = !key; if (box.dataset.key === key) return; box.dataset.key = key; box.replaceChildren(); if (!key) return;
+    const line = element('div', '', scrapped ? 'This project is in the scrap box.' : 'Binned. Shall Pip draw something else for it?');
+    const buttons = (scrapped ? [['Give it another go', () => changeRoom('api/things', { action: 'revive', id: scrapped.id })]] : [['Draw another', async () => { line.textContent = 'Pip is thinking of something, then drawing it. This can take a minute…'; try { await changeRoom('api/things', { action: 'make', session: redraw }); redraw = null; } catch (error) { line.textContent = 'That one didn’t come out. Shall Pip try again?'; throw error; } }], ['No thanks', async () => { redraw = null; }]]).map(([label, go]) => {
+      const button = element('button', 'send', label); button.type = 'button';
+      button.addEventListener('click', async () => { buttons.forEach(each => { each.disabled = true; }); try { await go(); } catch (error) { report(error); } finally { buttons.forEach(each => { each.disabled = false; }); renderNote(); } }); return button;
+    });
+    box.append(line, ...buttons);
   }
   async function refreshRoom(fresh = false) { try { showRoom(await api(`api/room${fresh ? '?fresh' : ''}`)); } catch { /* It asks again in a moment. */ } }
   const changeRoom = async (path, change) => showRoom(await api(path, { method: 'POST', body: JSON.stringify(change) }));
@@ -243,7 +273,7 @@
       const button = element('button', 'send', label); button.type = 'button';
       button.addEventListener('click', async () => {
         buttons.forEach(each => { each.disabled = true; });
-        try { await changeRoom('api/things', { action, id: thing.id }); if (action === 'keep') { const { place } = roomNow.things.find(({ id }) => id === thing.id); window.pipRoom.toast(place ? `It’s in his room now: ${places[place].toLowerCase()}.` : 'Everything in the room is pinned, so it’s in his box.'); } }
+        try { await changeRoom('api/things', { action, id: thing.id }); if (action === 'keep') { const { place } = roomNow.things.find(({ id }) => id === thing.id); window.pipRoom.toast(place ? `It’s in his room now: ${places[place].toLowerCase()}.` : 'Everything in the room is pinned, so it’s in his box.'); } else { redraw = thing.session; renderNote(); } }
         catch (error) { buttons.forEach(each => { each.disabled = false; }); report(error); }
       });
       return button;
@@ -277,7 +307,7 @@
   function thingTile(thing) {
     const tile = element('button', 'thing-tile'); tile.type = 'button'; tile.draggable = true; tile.dataset.id = thing.id; tile.setAttribute('aria-pressed', String(thing.id === pickedThing));
     tile.append(pictureView(thing), element('span', '', `${thing.name}${thing.pinned ? ' · pinned' : ''}`));
-    tile.addEventListener('click', () => { pickedThing = pickedThing === thing.id ? null : thing.id; renderThings(); $('#things-panel').querySelector(`[data-id="${thing.id}"]`)?.focus(); });
+    tile.addEventListener('click', () => { pickedThing = pickedThing === thing.id ? null : thing.id; renderThings(); $('#things-panel').querySelector(`[data-id="${thing.id}"]`)?.focus({ preventScroll: true }); $('#thing-about').scrollIntoView({ block: 'nearest' }); });
     tile.addEventListener('dragstart', event => { event.dataTransfer.setData('text/plain', thing.id); event.dataTransfer.effectAllowed = 'move'; });
     return tile;
   }
@@ -287,7 +317,8 @@
     node.addEventListener('drop', event => { event.preventDefault(); node.classList.remove('over'); const id = event.dataTransfer.getData('text/plain'); if (roomNow.things.some(thing => thing.id === id)) changeThing({ action: 'move', id, place }); });
   }
   function renderThings() {
-    const kept = roomNow.things.filter(thing => thing.state === 'kept'), boxed = kept.filter(thing => !thing.place), chosenThing = kept.find(thing => thing.id === pickedThing);
+    const all = roomNow.things.filter(thing => thing.state === 'kept'), kept = all.filter(thing => !thing.scrapped), scrapped = all.filter(thing => thing.scrapped), boxed = kept.filter(thing => !thing.place), chosenThing = all.find(thing => thing.id === pickedThing);
+    $('#things-scrapped').hidden = !scrapped.length; $('#things-scrapped .things-grid').replaceChildren(...scrapped.map(thing => { const tile = thingTile(thing); tile.draggable = false; return tile; }));
     $('#things-room').replaceChildren(...Object.entries(places).map(([place, label]) => {
       const slot = element('div', 'thing-slot'), thing = kept.find(thing => thing.place === place); slot.append(element('small', '', label), thing ? thingTile(thing) : element('span', 'thing-empty', 'Empty')); takesThings(slot, place); return slot;
     }));
@@ -298,8 +329,9 @@
     choice.setAttribute('aria-label', `Where ${name} goes`); choice.append(...Object.entries({ ...places, '': 'In the box' }).map(([value, label]) => { const option = element('option', '', label); option.value = value; return option; })); choice.value = place || '';
     choice.addEventListener('change', () => changeThing({ action: 'move', id, place: choice.value || null })); pin.type = bin.type = 'button';
     pin.addEventListener('click', () => changeThing({ action: 'pin', id, pinned: !pinned })); bin.addEventListener('click', () => { if (bin.textContent === 'Throw away') bin.textContent = 'Yes, for good'; else changeThing({ action: 'bin', id }); });
-    const controls = element('div', 'skill-controls'); controls.append(choice, pin, bin);
-    box.append(element('strong', '', name), element('p', '', `${about} From ${from}, ${new Date(createdAt).toLocaleDateString()}.`), controls);
+    const again = element('button', 'rail-button', 'Give it another go'); again.type = 'button'; again.addEventListener('click', () => changeThing({ action: 'revive', id }));
+    const controls = element('div', 'skill-controls'); controls.append(...(chosenThing.scrapped ? [again] : [choice, pin]), bin);
+    box.append(element('strong', '', name), element('p', '', `${about} From ${from}, ${new Date(createdAt).toLocaleDateString()}.`.trim()), controls);
   }
   takesThings($('#things-box'), null);
   function openThings(id = null) { pickedThing = id; $('#things-status').textContent = ''; renderThings(); showTab('things'); }
@@ -448,6 +480,7 @@
     if (switched) history.replaceState(null, '', `#${session.id}`);
     current = session; busy = session.busy; if (switched || !busy) live = { helper: session.helper, version: session.version };
     if (switched || !busy) resetReveal();
+    if (switched) seenEvents = session.events.length; renderNote();
     setMode(switched ? session.events.findLast(e => e.type === 'message' && e.data.mode)?.data.mode || settings.defaultMode : mode);
     $('#stop').hidden = !busy && !live.helper;
     renderLive();
@@ -466,6 +499,7 @@
     if (switched) { commands = []; pageNow = null; workPicked = false; shownWork = null; renderCommands(); refreshCommands(); refreshWork(); }
     renderWork(); if (key === rendered) return;
     rendered = key; if (!switched) refreshWork();
+    window.pipRoom.setStrain(window.pipGallery.strain(session.events), switched);
     const views = chatViews(session.events);
     views.push(...questions.map(approvalView));
     if (!busy && session.events.findLast(e => e.type === 'done')?.text === 'limit') views.push(continueView());
@@ -474,6 +508,7 @@
     const list = $('#messages'), follow = switched || atEnd(list);
     list.replaceChildren(...views, liveView, pendingList);
     if (follow) list.scrollTop = list.scrollHeight;
+    renderLatest();
     const files = writes(session).size;
     $('#changes').hidden = !files; $('#changes').textContent = `Changes (${files})`;
     $('#compact').hidden = busy || !session.canCompact; $('#compact').title = `About ${Math.round(session.tokens / 1000)}k tokens are sent with each step. Compacting replaces the older part with a summary; your chat stays here.`;
@@ -482,13 +517,24 @@
     document.querySelectorAll('.session').forEach(button => button.classList.toggle('active', button.dataset.id === session.id));
     if (focusOn) renderTabs(currentSessions);
   }
-  async function openSession(id) {
+  /** Opens a chat at its newest message, or where it began. Says whether it could. */
+  async function openSession(id, atStart = false) {
     try {
       const session = await api(`api/sessions/${id}?after=0`);
-      lastEvent = session.events.at(-1)?.id || 0; renderSession(session);
+      lastEvent = session.events.at(-1)?.id || 0; renderSession(session); if (atStart) { $('#messages').scrollTop = 0; renderLatest(); }
       window.pipRoom.setAction(busy ? session.events.findLast(e => e.type === 'activity')?.text || 'tea' : 'idle');
-    } catch (error) { report(error); }
+      return true;
+    } catch (error) { report(error); return false; }
   }
+  let seenEvents = 0;
+  /** The way back to the end of a chat, while the end is out of sight. */
+  function renderLatest() {
+    const list = $('#messages'), end = atEnd(list); if (end) seenEvents = current?.events.length || 0;
+    $('#latest').hidden = end;
+    if (!end) $('#latest span').textContent = current.events.slice(seenEvents).some(event => event.type === 'message' && event.data.role === 'assistant' && event.data.content) ? 'New reply' : 'Latest';
+  }
+  $('#messages').addEventListener('scroll', renderLatest, { passive: true });
+  $('#latest').addEventListener('click', () => { const list = $('#messages'); list.scrollTop = list.scrollHeight; renderLatest(); $('#prompt').focus({ preventScroll: true }); });
   async function loadEvents() {
     const id = current.id, known = current.events;
     try {

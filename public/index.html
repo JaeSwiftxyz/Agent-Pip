@@ -24,6 +24,8 @@
         <div class="scene-label"><strong id="scene-name">Pip’s workshop</strong><span class="weather"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M3 8h10M4 5l-1-2m5 2V2m4 3 1-2M4 11l-1 2m5-2v3m4-3 1 2"/></svg><span id="weather">rainy evening</span></span></div>
         <div class="scene-badge"><i></i><span id="scene-state">asleep on the rug</span></div>
         <div class="speech" id="speech">Zzz…</div>
+        <div id="gallery" role="group" aria-label="What you and Pip have made" hidden></div><p class="speech" id="gallery-says" aria-live="polite"></p>
+        <button class="wall-arrow" id="wall-back" type="button" hidden><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button><button class="wall-arrow" id="wall-next" type="button" hidden><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
       </div>
       <div class="splitter split-h" id="split-panes" role="separator" aria-orientation="vertical" aria-label="Resize Pip and his screen" tabindex="0" title="Drag to resize. Double-click for equal sizes."></div>
       <div id="screen">
@@ -46,7 +48,8 @@
     <section class="conversation" aria-label="Agent conversation">
       <div class="conversation-head"><h2>Let’s make something</h2><div><span id="cost" title="What Venice has charged for this session, counted since version 0.9. A reply you stop part-way is not counted, because Venice only gives the price at the end." hidden></span><button id="auto-edits" type="button" role="switch" aria-checked="false" title="When on, Pip edits files in this session without asking. Commands still ask." hidden>Auto-accept edits</button><button id="commands" type="button" hidden></button><button id="changes" type="button" hidden></button><button id="allowed" type="button" hidden></button><button id="compact" type="button" hidden>Compact</button></div></div>
       <div class="messages" id="messages"></div>
-      <form class="composer" id="composer"><div id="offer" role="group" aria-label="Something Pip made" hidden></div><button id="helper" type="button" title="Read Squeak’s chat" hidden></button><div id="working" hidden><i></i><i></i><i></i><span id="working-text"></span></div><div class="composer-box"><div id="file-list" role="listbox" aria-label="Files in this project" hidden></div><div id="attachments" hidden></div><textarea id="prompt" aria-label="Message Pip" aria-autocomplete="list" aria-controls="file-list" placeholder="Ask Pip to make something…"></textarea><div class="composer-bottom"><span class="composer-hint" id="composer-hint">Enter to send · @ to point at a file</span><div><button id="provider" type="button" title="Choose a model" disabled><span id="provider-status">Connecting…</span></button><button id="attach" type="button">Add image</button><button class="send" id="stop" type="button" hidden>Stop</button><button class="send" id="send" type="submit">Send ↗</button></div><input id="image-files" type="file" accept="image/*" multiple hidden></div></div><p class="footer-note" id="footer-note"></p></form>
+      <div class="latest-line"><button id="latest" type="button" title="Go to the end of this chat" hidden><span>Latest</span> ↓</button></div>
+      <form class="composer" id="composer"><div id="offer" role="group" aria-label="Something Pip made" hidden></div><div id="note" role="group" aria-label="About this project" hidden></div><button id="helper" type="button" title="Read Squeak’s chat" hidden></button><div id="working" hidden><i></i><i></i><i></i><span id="working-text"></span></div><div class="composer-box"><div id="file-list" role="listbox" aria-label="Files in this project" hidden></div><div id="attachments" hidden></div><textarea id="prompt" aria-label="Message Pip" aria-autocomplete="list" aria-controls="file-list" placeholder="Ask Pip to make something…"></textarea><div class="composer-bottom"><span class="composer-hint" id="composer-hint">Enter to send · @ to point at a file</span><div><button id="provider" type="button" title="Choose a model" disabled><span id="provider-status">Connecting…</span></button><button id="attach" type="button">Add image</button><button class="send" id="stop" type="button" hidden>Stop</button><button class="send" id="send" type="submit">Send ↗</button></div><input id="image-files" type="file" accept="image/*" multiple hidden></div></div><p class="footer-note" id="footer-note"></p></form>
     </section>
   </div>
   </div>
@@ -62,6 +65,8 @@
 <dialog id="session-dialog" aria-labelledby="session-title">
   <div class="dialog-head"><h2 id="session-title">Session</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
   <form class="field" id="rename-form"><label for="session-name">Name</label><div><input id="session-name" required maxlength="100" autocomplete="off"><button class="send">Rename</button></div></form>
+  <p>Scrapping puts the whole project in the box on Pip’s gallery floor. Nothing is deleted, and you can give it another go at any time.</p>
+  <button class="send" id="scrap-session" type="button">Scrap this project</button>
   <p>Deleting removes this conversation for good. Files in your project are not touched.</p>
   <p id="session-error" role="alert"></p>
   <button class="send" id="delete-session" type="button">Delete session…</button>
@@ -156,6 +161,7 @@
   <h3>In his room</h3><div id="things-room" class="things-grid"></div>
   <div id="thing-about" hidden></div>
   <h3>In the box</h3><div id="things-box" class="things-grid"></div>
+  <div id="things-scrapped" hidden><h3>Scrapped projects</h3><div class="things-grid"></div></div>
   <label class="setting-row" for="set-things"><span>Let Pip make things by himself<small>At most one a day, and one for each project. Each is a small extra request to his model.</small></span><input type="checkbox" id="set-things"></label>
   <button class="send" id="make-thing" type="button">Make one for this chat</button>
   <p id="things-status" role="status"></p>
@@ -222,4 +228,4 @@
   <div class="settings-buttons"><a class="send" id="update-download" target="_blank" rel="noreferrer">Download update</a><a class="rail-button" id="update-link" target="_blank" rel="noreferrer">Open release page</a><a class="rail-button" id="update-changelog" href="https://github.com/JaeSwiftxyz/Agent-Pip/blob/main/CHANGELOG.md" target="_blank" rel="noreferrer">Changelog</a><button class="rail-button" type="button" id="update-dismiss">Not now</button></div>
 </dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="layout.js"></script><script src="stream.js"></script><script src="webcam.js"></script><script src="room.js"></script><script src="markdown.js"></script><script src="app.js"></script></body></html>
+<script src="layout.js"></script><script src="stream.js"></script><script src="webcam.js"></script><script src="gallery.js"></script><script src="room.js"></script><script src="markdown.js"></script><script src="app.js"></script></body></html>

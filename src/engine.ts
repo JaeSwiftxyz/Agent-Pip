@@ -51,6 +51,8 @@ const helperRole = `
 In this chat you are not Pip but Squeak, his helper: a second cat who takes on whole jobs. The messages here are from Pip, not from the user, and he sees nothing but your last message, so make that your report: what you found or did, the exact file paths, addresses and results he needs, and anything that failed or is left. Be complete but do not paste long output. Nobody can answer questions, so if something is unclear, do the sensible thing and say so.`;
 /** The project a chat belongs to. In the home folder, where chats have little to do with each other, each is its own. */
 export const projectOf = async ({ root, id }: Pick<Session, 'root' | 'id'>) => root === await realpath(homedir()).catch(homedir) ? id : root;
+/** What to call a project: its folder, or the chat where that is the whole home folder. */
+export const nameOf = ({ id, title, root }: Session, project: string) => project === id ? title : root.split(/[\\/]/).at(-1)!;
 const compactRequest = `Write a detailed summary that will replace the conversation above, so you can continue the work from it alone. Do not call tools, and do not mention this request. Use these headings, leaving out any with nothing to say:
 - What the user asked for: every request, requirement, correction and preference, quoted word for word where the wording matters.
 - About the user: names, facts and ways of working they told you.
@@ -371,13 +373,13 @@ export class AgentEngine {
       if (!session.messages.some(message => message.role === 'assistant' && message.content)) throw new Error('Make something together in this chat first.');
     // One for each project, and no more than one a day.
     } else if (low || done < 5 || done < (this.tooEarly.get(sessionId) || 0) + 8 && this.tooEarly.has(sessionId) || !(await this.store.settings()).things
-      || things.some(thing => thing.state === 'offered' || thing.project === project || Date.now() - Date.parse(thing.createdAt) < 86_400_000)) return null;
+      || things.some(thing => thing.state === 'offered' || thing.project === project || !(thing.scrapped && !thing.art) && Date.now() - Date.parse(thing.createdAt) < 86_400_000)) return null;
     this.tooEarly.set(sessionId, done);
     let cost: Cost | undefined;
-    const reply = await this.transport(thingRequest(session, things.filter(thing => thing.state === 'kept'), asked), [], signal, event => { if (event.type === 'cost') cost = event; }, (await this.store.model()).id);
+    const reply = await this.transport(thingRequest(session, things.filter(thing => thing.state === 'kept' ? thing.art : thing.project === project), asked), [], signal, event => { if (event.type === 'cost') cost = event; }, (await this.store.model()).id);
     if (cost) await this.store.addCost(sessionId, cost);
     const made = readThing(reply.content); if (!made) return null;
-    const thing: Thing = { id: randomUUID(), project, session: sessionId, from: project === sessionId ? session.title : session.root.split(/[\\/]/).at(-1)!, createdAt: new Date().toISOString(), state: 'offered', pinned: false, ...made };
+    const thing: Thing = { id: randomUUID(), project, session: sessionId, from: nameOf(session, project), createdAt: new Date().toISOString(), state: 'offered', pinned: false, ...made };
     await this.store.changeThings(things => { things.push(thing); });
     return thing;
   }

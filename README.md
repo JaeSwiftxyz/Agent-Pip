@@ -107,7 +107,19 @@ When a project is finished, or a clear part of it, Pip makes something for his r
 
 <img src="docs/pips-things.gif" width="760" alt="Pip is asked to make something for a bakery website. He holds up a small pixel-art loaf, the user keeps it, and it appears on his bookshelf.">
 
-There are six places: the curtain rail, the fairy lights, the wall, two shelves and beside the lamp. A new thing takes an empty one. When the room is full, it replaces the thing whose project you left alone longest, and that one goes in his box. Click anything in the room, or open **Settings → Pip's things**, to move it, pin it so it is never replaced, or throw it away. Everything you kept and took down is in the box.
+There are six places: the curtain rail, the fairy lights, the wall, two shelves and beside the lamp. A new thing takes an empty one. When the room is full, it replaces the thing whose project you left alone longest, and that one goes in his box. Click anything in the room, or open **Settings → Pip's things**, to move it, pin it so it is never replaced, or throw it away. Everything you kept and took down is in the box. If you bin something he holds up, he offers to draw another.
+
+### His gallery
+
+<img src="docs/gallery.png" width="760" alt="Pip's gallery: shelves of pixel-art loaves and logos, with Pip waving from the floor, telling the user about one of them, and a cardboard box marked Scrap.">
+
+The arrow on the right of his webcam slides across to his gallery: shelves of everything you kept, newest first, with Pip on the floor looking up at them. Point at something and he says what it is and when you made it. Click it to open its chat where it began. **Latest**, at the bottom right of the chat, takes you to the end again. If you deleted the chat, the thing stays as a keepsake.
+
+To give up on a project, press **⋯** beside one of its chats and choose **Scrap this project**. What Pip made for it goes in the scrap box on the gallery floor, or a crumpled page of plans if he had made nothing. Click the box to tip it out. **Give it another go** puts the project back. Scrapping deletes nothing: your files and chats stay as they were.
+
+### His fur
+
+Commands that fail, and errors, wear Pip out. After three in a chat his fur is ruffled, after six it is patchy, and after ten he is nearly bald. When the tests pass, a command that failed works, or a reply ends on a command that works, he shakes, spins, and his fur is back. Saying no to him, stopping him, and searches that find nothing don't count. Each chat has its own.
 
 He makes one thing for each project and at most one a day, after Build replies that changed files or ran commands. Your model is sent the chat's title, your last few requests, his last reply and the names of files he changed, and it draws the picture. With Arlen that cost between 0.3 and 8.4 cents when tried. Switch it off, or ask for one now, under **Pip's things**. Eight well-known logos are drawn already: Solana, Bitcoin, Ethereum, JavaScript, TypeScript, Python, React and Docker. They belong to their owners.
 

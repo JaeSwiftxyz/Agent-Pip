@@ -37,9 +37,10 @@ test('the webcam view draws every pose from inside its picture, with nothing cut
 /** Runs room.js on a stand-in page. `seen.pose` is what the webcam was last asked to draw. */
 async function room(storage = new Map<string, string>()) {
   const nodes = new Map<string, any>(), anything: any = new Proxy(function () {}, { get: (_target, key) => key === Symbol.toPrimitive ? () => 0 : anything, set: () => true, apply: () => anything });
-  const node = (name: string) => { if (!nodes.has(name)) nodes.set(name, { style: {}, setAttribute() {}, addEventListener() {}, parentElement: { classList: { toggle() {} } }, offsetWidth: 100, offsetLeft: 0, offsetTop: 0, width: 720, height: 300, getContext: () => anything }); return nodes.get(name); };
-  let next: any; const seen: any = { pose: '' }, timers: (() => void)[] = [], window: any = { pipWebcam: { SCENE: { width: 432, height: 270 }, pipAt: () => ({ x: 88, y: 110 }), tagName: (name: string) => name.toUpperCase(), draw: (_ctx: unknown, _t: number, state: any) => { seen.pose = state.pose; seen.squeak = state.squeak; } } };
-  const page = { querySelector: node, querySelectorAll: () => [] }, session = { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) };
+  const node = (name: string) => { if (!nodes.has(name)) nodes.set(name, { style: {}, setAttribute() {}, addEventListener(name: string, run: () => void) { this[`on${name}`] = run; }, replaceChildren(...children: any[]) { this.children = children; }, contains: () => false, dataset: {}, parentElement: { classList: { toggle() {} } }, offsetWidth: 100, offsetLeft: 0, offsetTop: 0, width: 720, height: 300, getContext: () => anything }); return nodes.get(name); };
+  let next: any; const seen: any = { pose: '' }, timers: (() => void)[] = [], window: any = { pipWebcam: { SCENE: { width: 432, height: 270 }, pipAt: () => ({ x: 88, y: 110 }), tagName: (name: string) => name.toUpperCase(), draw: (_ctx: unknown, _t: number, state: any) => { seen.pose = state.pose; seen.squeak = state.squeak; seen.worn = state.worn; seen.mending = state.mending; }, MEND: { shake: 900, done: 1900 } } };
+  new Function('window', await read('gallery.js'))(window); window.pipGallery.draw = (_ctx: unknown, _t: number, state: any) => { seen.wall = state.wall; };
+  const page = { querySelector: node, querySelectorAll: () => [], createElement: (name: string) => node(`${name} ${nodes.size}`) }, session = { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) };
   new Function('window', 'document', 'Image', 'requestAnimationFrame', 'setInterval', 'setTimeout', 'sessionStorage', await read('room.js'))(window, page, class {}, (draw: unknown) => { next = draw; }, () => 0, (then: () => void) => timers.push(then), session);
   return { window, node, seen, timers, storage, frame: (t: number) => next(t) };
 }
@@ -105,6 +106,27 @@ test('on your own computer Pip sleeps until there is work, walks to his computer
   own.window.pipRoom.setAction('tea'); walk(own.frame); own.timers[0](); assert.equal(width(), 432);
   own.window.pipRoom.setAction('idle'); assert.deepEqual(views(), [432, 432, 432, 432]);
   const beside = await room(); beside.window.pipRoom.setView('both'); beside.window.pipRoom.setView('pip'); assert.equal(beside.node('#room').width, 432);
+});
+
+test('the arrows slide from his webcam along the walls, a question brings him back, and things can be opened', async () => {
+  const { window, node, frame, seen } = await room(), picture = { width: 20, height: 20 }, things = (count: number, name: string) => Array.from({ length: count }, (_, i) => ({ id: `${name}${i}`, name, says: 'We made it.', picture }));
+  const settle = () => { frame(performance.now() + 2000); seen.wall = undefined; frame(performance.now() + 2000); }, opened: string[] = []; window.pipRoom.onProject = (thing: any) => opened.push(thing.id);
+  window.pipRoom.setAction('idle'); assert.equal(node('#room').width, 720); window.pipRoom.setRoom({ jar: null, things: [], offer: null, gallery: { shelf: things(25, 'Loaf'), scrap: things(2, 'Flop') } });
+  assert.equal(node('#wall-back').hidden, true); assert.equal(node('#wall-next').hidden, false);
+  node('#wall-next').onclick(); settle(); assert.equal(seen.wall, 0); assert.equal(node('#scene-name').textContent, 'Pip’s gallery'); assert.equal(node('#gallery').children.length, 22);
+  node('#gallery').children[0].onpointerenter(); assert.equal(node('#gallery-says').textContent, 'Loaf. We made it.'); node('#gallery').children[0].onclick(); assert.deepEqual(opened, ['Loaf0']);
+  node('#gallery').children.at(-1).onclick(); settle(); assert.equal(node('#gallery').children.length, 3); assert.match(node('#gallery-says').textContent, /got away/);
+  node('#wall-next').onclick(); settle(); assert.equal(seen.wall, 1); assert.equal(node('#gallery').children.length, 5); assert.equal(node('#wall-next').hidden, true);
+  window.pipRoom.setRoom({ jar: null, things: [], offer: null, gallery: { shelf: things(3, 'Loaf'), scrap: [] } }); settle(); assert.equal(seen.wall, 0);
+  window.pipRoom.setAsking(true); settle(); assert.equal(seen.wall, undefined); assert.equal(node('#gallery').hidden, true); assert.equal(node('#scene-name').textContent, 'Pip’s webcam');
+});
+
+test('failures wear Pip out, success mends him, and opening another chat does neither for show', async () => {
+  const { window, node, frame, seen } = await room(), { setStrain } = window.pipRoom; window.pipRoom.setView('both');
+  const now = () => { frame(performance.now()); return [seen.worn, Boolean(seen.mending)]; };
+  setStrain(2, true); assert.deepEqual(now(), [0, false]); setStrain(3); assert.deepEqual(now(), [1, false]); setStrain(10); assert.deepEqual(now(), [3, false]);
+  setStrain(0); assert.deepEqual(now(), [0, true]); assert.match(node('#speech').textContent, /Brrr/); frame(performance.now() + 1000); assert.match(node('#speech').textContent, /good as new/i); frame(performance.now() + 9000); assert.deepEqual(now(), [0, false]);
+  setStrain(8, true); setStrain(0, true); assert.deepEqual(now(), [0, false]);
 });
 
 test('streamed text eases towards its target and never jumps past or behind backwards', async () => {

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { LOGOS } from './logos.ts';
 import type { Message, Session } from './types.ts';
 
@@ -5,8 +6,8 @@ import type { Message, Session } from './types.ts';
 export type Art = { palette: Record<string, string>; rows: string[]; glow?: string };
 export const PLACES = { rail: 'Curtain rail', lights: 'Fairy lights', wall: 'Wall', top: 'Top shelf', shelf: 'Middle shelf', lamp: 'Beside the lamp' } as const;
 export type Place = keyof typeof PLACES;
-/** Something Pip made to remember a project by. Without a place it is in his box. One the user binned keeps only what stops him making it again. */
-export type Thing = { id: string; project: string; session: string; from: string; createdAt: string; state: 'offered' | 'kept' | 'binned'; name: string; about: string; place: Place | null; pinned: boolean; art?: Art };
+/** Something Pip made to remember a project by. Without a place it is in his box. One the user binned keeps only what stops him making it again. `scrapped` is for a project the user gave up on; without art, he had not made anything for it. */
+export type Thing = { scrapped?: true; id: string; project: string; session: string; from: string; createdAt: string; state: 'offered' | 'kept' | 'binned'; name: string; about: string; place: Place | null; pinned: boolean; art?: Art };
 
 const isPlace = (value: unknown): value is Place => typeof value === 'string' && Object.hasOwn(PLACES, value);
 const isColour = (value: unknown) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
@@ -80,10 +81,23 @@ export function changeThing(things: Thing[], id: string, { action, place, pinned
   const thing = things.find(thing => thing.id === id && thing.state !== 'binned'); if (!thing) throw new Error('Thing not found.');
   if (action === 'bin') { thing.state = 'binned'; thing.place = null; thing.pinned = false; delete thing.art; return; }
   if (thing.state !== 'kept') throw new Error('Keep it first.');
+  if (thing.scrapped) throw new Error('Give the project another go first.');
   if (action === 'pin' && typeof pinned === 'boolean') { thing.pinned = pinned; return; }
   if (action !== 'move' || !(place === null || isPlace(place))) throw new Error('There is nothing like that to do with it.');
   // Whatever was there goes to where this one came from.
   const there = place && things.find(other => other !== thing && other.state === 'kept' && other.place === place);
   if (there) there.place = thing.place;
   thing.place = place;
+}
+
+/** Puts everything made for a project in the scrap box. A project he made nothing for gets an entry without art. */
+export function scrapProject(things: Thing[], about: Pick<Thing, 'project' | 'session' | 'from' | 'createdAt'>) {
+  const made = things.filter(thing => thing.project === about.project && thing.state !== 'binned');
+  if (!made.length) things.push(made[0] = { id: randomUUID(), ...about, state: 'kept', name: about.from, about: '', place: null, pinned: false });
+  for (const thing of made) Object.assign(thing, { state: 'kept', place: null, pinned: false, scrapped: true });
+}
+/** Takes a project out of the scrap box. What he made goes back on the gallery's shelves. */
+export function reviveProject(things: Thing[], id: string) {
+  const found = things.find(thing => thing.id === id && thing.scrapped); if (!found) throw new Error('Thing not found.');
+  for (const thing of things.filter(thing => thing.project === found.project && thing.scrapped)) if (thing.art) delete thing.scrapped; else things.splice(things.indexOf(thing), 1);
 }

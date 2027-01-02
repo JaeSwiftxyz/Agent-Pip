@@ -8,7 +8,7 @@ import { changeBudget, isLow, jarFill, noteCredit } from '../src/jar.ts';
 import { LOGOS } from '../src/logos.ts';
 import { createServer } from '../src/server.ts';
 import { SessionStore } from '../src/store.ts';
-import { changeThing, keepThing, outlined, PLACES, readArt, readThing, type Thing } from '../src/things.ts';
+import { changeThing, keepThing, outlined, PLACES, readArt, readThing, reviveProject, scrapProject, type Thing } from '../src/things.ts';
 import { readCredit } from '../src/venice.ts';
 
 const use = (name: string, args: object) => ({ content: '', tool_calls: [{ id: `call-${Math.random()}`, type: 'function' as const, function: { name, arguments: JSON.stringify(args) } }] });
@@ -91,6 +91,16 @@ test('a new thing takes an empty place, then that of the project left alone long
   assert.throws(() => changeThing(things, 'wall', { action: 'move', place: 'constructor' }), /nothing like that/);
 });
 
+test('scrapping puts a whole project in the box, and another go brings back what was made', () => {
+  const things = [thing('a', { project: 'p', place: 'rail', pinned: true }), thing('b', { project: 'p', state: 'offered' }), thing('c', { project: 'p', state: 'binned', art: undefined }), thing('d', { place: 'wall' })], about = { project: 'p', session: 's', from: 'bakery', createdAt: '2026-01-01' };
+  scrapProject(things, about); assert.deepEqual(things.map(({ state, place, scrapped }) => [state, place, scrapped]), [['kept', null, true], ['kept', null, true], ['binned', null, undefined], ['kept', 'wall', undefined]]);
+  assert.throws(() => changeThing(things, 'a', { action: 'move', place: 'rail' }), /another go/); scrapProject(things, about); assert.equal(things.length, 4);
+  reviveProject(things, 'a'); assert.ok(things.every(thing => !thing.scrapped)); assert.throws(() => reviveProject(things, 'a'), /not found/);
+  // One he made nothing for is only remembered while it is in the box.
+  scrapProject(things, { ...about, project: 'q', from: 'recipes' }); const plans = things.at(-1)!; assert.deepEqual([plans.name, plans.art, plans.scrapped], ['recipes', undefined, true]);
+  reviveProject(things, plans.id); assert.equal(things.length, 4);
+});
+
 test('Pip makes one thing for a project once enough is done, and one a day', async () => {
   let edits = 0; const isDrawing = (messages: any[]) => messages[0].content.includes('Reply with JSON only');
   const { store, session, engine, seen } = await setup(messages => isDrawing(messages) ? { content: drawn } : messages.at(-1).role === 'user' || edits % 5 ? use('write_file', { path: `page-${edits++}.html`, content: 'SECRET FILE' }) : { content: 'All done.' });
@@ -123,5 +133,7 @@ test('the page gets the jar and the things, and can change them', async () => {
     const { things: [made] } = await post('things', { action: 'make', session: session.id }); assert.equal(made.state, 'offered');
     assert.equal((await post('things', { action: 'keep', id: made.id })).things[0].place, 'shelf'); assert.equal((await post('things', { action: 'move', id: made.id, place: null })).things[0].place, null);
     assert.deepEqual((await post('things', { action: 'bin', id: made.id })).things, []); assert.equal((await post('things', { action: 'keep', id: 'nothing' })).status, 404); assert.equal((await post('things', { action: 'make', session: '../x' })).status, 400);
+    const { things: [scrapped] } = await post('things', { action: 'scrap', session: session.id }); assert.deepEqual([scrapped.name, scrapped.scrapped, scrapped.gone, scrapped.project], ['bakery', true, false, session.root]); assert.equal((await post('things', { action: 'scrap', session: '../x' })).status, 400);
+    assert.deepEqual((await post('things', { action: 'revive', id: scrapped.id })).things, []); await post('things', { action: 'scrap', session: session.id }); await store.remove(session.id); assert.equal((await (await fetch(`${base}room`)).json()).things[0].gone, true);
   } finally { if (key === undefined) delete process.env.VENICE_API_KEY; else process.env.VENICE_API_KEY = key; await app.close(); }
 });

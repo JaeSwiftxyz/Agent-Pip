@@ -307,7 +307,7 @@ test('suggests project files and reports session states', async () => {
 });
 
 test('the page only uses relative links, so it also works under a folder of another site', async () => {
-  for (const file of ['index.html', 'app.js', 'room.js', 'webcam.js', 'markdown.js', 'styles.css']) {
+  for (const file of ['index.html', 'app.js', 'room.js', 'webcam.js', 'gallery.js', 'markdown.js', 'styles.css']) {
     const text = await readFile(new URL(`../public/${file}`, import.meta.url), 'utf8');
     assert.deepEqual(text.match(/(?:["'`]|url\()\/[a-z][\w-]*[\/.][^"'`)\s]*/g) || [], [], file);
   }

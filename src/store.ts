@@ -202,6 +202,7 @@ export class SessionStore {
       throw error;
     }
   }
+  has(id: string) { return access(this.file(id)).then(() => true, () => false); }
   /** The user's own chats. Those of helpers stay out of sight. */
   async list(query = ''): Promise<Session[]> { return (await this.all(query)).filter(session => !session.parent); }
   private async all(query = ''): Promise<Session[]> {
