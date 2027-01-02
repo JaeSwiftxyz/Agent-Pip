@@ -2,6 +2,10 @@
 
 Agent Pip is extremely early alpha. Releases are grouped by date, newest first. Downloads and full release notes are on [GitHub Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases).
 
+## Not released yet
+
+- Pip only writes in his diary about days he did something, such as making a file or looking something up. A quick hello no longer gets a page.
+
 ## 2 January 2027
 
 ### 0.20.1

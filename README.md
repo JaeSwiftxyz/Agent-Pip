@@ -137,7 +137,7 @@ Switch on **Let Pip look at the news once a day** and he looks at Wikipedia's ne
 
 ### His diary
 
-The purple book beside his jar is his diary. The next time you open him after a day you worked together, he writes a few lines about it: what you made, what went wrong and what was left to do. Arlen is sent a sketch of that day's chats, not all of them. It is always Arlen, which is private, even if you have chosen another model. A page cost under a cent when tried. Tear out any page, or switch the diary off, under **His days**. It is kept in `diary.json` beside the sessions.
+The purple book beside his jar is his diary. The next time you open him after a day you worked together, he writes a few lines about it: what you made, what went wrong and what was left to do. Days when you only talked don't get a page. Arlen is sent a sketch of that day's chats, not all of them. It is always Arlen, which is private, even if you have chosen another model. A page cost under a cent when tried. Tear out any page, or switch the diary off, under **His days**. It is kept in `diary.json` beside the sessions.
 
 The news and the diary both come out of the budget jar, and he does neither when it is nearly empty.
 

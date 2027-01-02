@@ -9,10 +9,13 @@ const cut = (text: string, most: number) => text.length > most ? `${text.slice(0
 const on = (session: Session, day: string) => session.events.filter(event => dayOf(new Date(event.createdAt)) === day);
 const said = (events: SessionEvent[], role: string) => events.filter(event => event.type === 'message').map(event => event.data as Message).filter(message => message.role === role && !message.from && message.content.trim());
 
-/** The last day before today the two of them worked, if he has not written about it. He looks back a week at most. */
+/** The last day before today the two of them worked, if he has not written about it. A day of only talking is not work: he has to have done something. He looks back a week at most. */
 export function dayToWrite(sessions: Session[], pages: DiaryPage[], now: Date): string | null {
   const today = dayOf(now), oldest = dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7));
-  const days = sessions.filter(session => dayOf(new Date(session.updatedAt)) >= oldest).flatMap(session => session.events.filter(event => event.type === 'message' && (event.data as Message).role === 'user').map(event => dayOf(new Date(event.createdAt))));
+  const days = sessions.filter(session => dayOf(new Date(session.updatedAt)) >= oldest).flatMap(session => {
+    const did = new Set(session.events.filter(event => event.type === 'tool').map(event => dayOf(new Date(event.createdAt))));
+    return session.events.filter(event => event.type === 'message' && (event.data as Message).role === 'user').map(event => dayOf(new Date(event.createdAt))).filter(day => did.has(day));
+  });
   const last = days.filter(day => day >= oldest && day < today).sort().at(-1);
   return last && !pages.some(page => page.day >= last) ? last : null;
 }

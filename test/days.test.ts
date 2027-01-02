@@ -66,6 +66,9 @@ async function movedTo(store: SessionStore, id: string, date: Date) { const sess
 
 test('he writes about the last day worked, once, with only a sketch of it', async () => {
   const { store, session } = await setup(() => ''); await store.append(session.id, { type: 'message', data: { role: 'user', content: `Make a loaf ${'x'.repeat(900)}` } }); await store.append(session.id, { type: 'message', data: { role: 'assistant', content: 'Baked.' } });
+  // A day of only talking is not worth a page.
+  assert.equal(dayToWrite([await movedTo(store, session.id, new Date(2027, 0, 1, 23, 30))], [], now), null);
+  await store.append(session.id, { type: 'tool', data: { tool: 'write_file', args: { path: 'loaf.html' } } });
   const chat = await movedTo(store, session.id, new Date(2027, 0, 1, 23, 30)), page = (day: string) => [{ day, text: '' }];
   assert.equal(dayToWrite([chat], [], now), '2027-01-01'); assert.equal(dayToWrite([chat], [], new Date(2027, 0, 1, 23, 50)), null); assert.equal(dayToWrite([chat], [], new Date(2027, 0, 20)), null);
   // A page that was torn out is not written again.
