@@ -1,4 +1,5 @@
 import { HOOK_EVENTS, HOOK_TOOLS, type Hook } from './hooks.ts';
+import type { Town } from './weather.ts';
 
 export type PermissionRule = { pattern: string; effect: 'allow' | 'ask' | 'deny' };
 export type Settings = {
@@ -10,6 +11,13 @@ export type Settings = {
   maxSteps: number; compactionAuto: boolean; compactionBuffer: number;
   /** Pip makes things for his room by himself. */
   things: boolean;
+  /** Whose weather is outside his window, or null for the rain he has always had. */
+  town: Town | null;
+  /** Days he dresses up for. The user's birthday is a month and a day, such as 05-04, or empty. */
+  christmas: boolean; halloween: boolean; aprilFools: boolean; birthday: string;
+  /** The user has answered which days they celebrate. */
+  daysAsked: boolean;
+  news: boolean; diary: boolean;
   instructions: string; permissions: PermissionRule[]; hooks: Hook[];
 };
 
@@ -22,6 +30,7 @@ export const DEFAULT_SETTINGS: Settings = {
   // Like OpenCode: no step limit unless one is set. A set limit ends with a text wrap-up on the last step.
   maxSteps: 0, compactionAuto: true, compactionBuffer: 15,
   things: true,
+  town: null, christmas: false, halloween: false, aprilFools: false, birthday: '', daysAsked: false, news: false, diary: true,
   instructions: '', permissions: [], hooks: [],
 };
 
@@ -46,6 +55,15 @@ export function cleanSettings(input: any, base: Settings = DEFAULT_SETTINGS): Se
     } else if (key === 'instructions') {
       if (typeof value !== 'string' || value.length > 50_000) throw new Error('instructions must be text of at most 50,000 characters.');
       next.instructions = value;
+    } else if (key === 'birthday') {
+      const [month, day] = /^(\d\d)-(\d\d)$/.exec(value)?.slice(1).map(Number) || [];
+      // 2024 had a 29 February.
+      if (value !== '' && !(month >= 1 && month <= 12 && day >= 1 && day <= new Date(2024, month, 0).getDate())) throw new Error('birthday must be a month and a day, such as 05-04, or empty.');
+      next.birthday = value;
+    } else if (key === 'town') {
+      if (value !== null && (typeof value?.name !== 'string' || !value.name.trim() || value.name.length > 120 || !(Math.abs(value.latitude) <= 90) || !(Math.abs(value.longitude) <= 180))) throw new Error('town needs a name and where it is.');
+      // To about seven miles, which is near enough for the weather.
+      next.town = value && { name: value.name.trim(), latitude: Math.round(value.latitude * 10) / 10, longitude: Math.round(value.longitude * 10) / 10 };
     } else if (key === 'permissions') {
       if (!Array.isArray(value) || value.length > 100) throw new Error('permissions takes at most 100 rules.');
       next.permissions = value.map((rule: any) => {

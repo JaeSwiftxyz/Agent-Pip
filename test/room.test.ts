@@ -128,7 +128,7 @@ test('the page gets the jar and the things, and can change them', async () => {
   const app = await createServer({ store, engine, port: 0, root: session.root, credit: async () => { if (++asked > 1) throw new Error('down'); return 25; } }), base = `http://127.0.0.1:${app.port}/api/`;
   const post = async (path: string, change: object) => { const reply = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(change) }); return { status: reply.status, ...await reply.json() }; };
   try {
-    const [first] = await Promise.all([1, 2, 3].map(() => fetch(`${base}room`).then(reply => reply.json()))); assert.deepEqual(first, { jar: { fill: 1, low: false, budget: null, credit: { now: 25, full: 25 } }, things: [] }); assert.equal(asked, 1);
+    const [first] = await Promise.all([1, 2, 3].map(() => fetch(`${base}room`).then(reply => reply.json()))); assert.deepEqual(first, { weather: null, news: null, diary: null, jar: { fill: 1, low: false, budget: null, credit: { now: 25, full: 25 } }, things: [] }); assert.equal(asked, 1);
     assert.deepEqual((await post('budget', { action: 'set', amount: 10 })).jar.budget, { amount: 10, left: 10 }); assert.equal((await post('budget', { action: 'set', amount: 'lots' })).status, 400);
     const { things: [made] } = await post('things', { action: 'make', session: session.id }); assert.equal(made.state, 'offered');
     assert.equal((await post('things', { action: 'keep', id: made.id })).things[0].place, 'shelf'); assert.equal((await post('things', { action: 'move', id: made.id, place: null })).things[0].place, null);

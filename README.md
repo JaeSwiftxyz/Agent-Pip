@@ -123,6 +123,28 @@ Commands that fail, and errors, wear Pip out. After three in a chat his fur is r
 
 He makes one thing for each project and at most one a day, after Build replies that changed files or ran commands. Your model is sent the chat's title, your last few requests, his last reply and the names of files he changed, and it draws the picture. With Arlen that cost between 0.3 and 8.4 cents when tried. Switch it off, or ask for one now, under **Pip's things**. Eight well-known logos are drawn already: Solana, Bitcoin, Ethereum, JavaScript, TypeScript, Python, React and Docker. They belong to their owners.
 
+## His window and special days
+
+<img src="docs/days.png" width="760" alt="Pip on his webcam four times: in a Santa hat beside a tree, in a witch's hat with pumpkins, in a party hat with a cake and balloons, and on April Fools' Day, when Squeak sits in his place with a fake ginger tail.">
+
+Type your town under **Settings → His days**, and the weather outside Pip's window is the same as yours, with daylight and dark at the right times. Until then it always rains. The weather comes from [Open-Meteo](https://open-meteo.com/), which needs no account. It is sent the town's position to about seven miles, and nothing else.
+
+Choose the days he dresses up for: Christmas (1 to 26 December), Halloween (24 to 31 October), April Fools' Day and your birthday. He asks once, and none are on until you choose. Your birthday stays with his settings and is never sent to a model.
+
+### The news
+
+Switch on **Let Pip look at the news once a day** and he looks at Wikipedia's news and the articles most people read there the day before, picks one big, cheerful story, puts something about it on his desk and makes a small joke. Click it for the article. Articles about people, and any that mention death, illness, disaster, war, crime or politics, are taken out before Arlen sees them, and it is told to pick nothing on a grim day. No filter is perfect. A look cost 2 to 6 cents when tried. It is off until you switch it on.
+
+### His diary
+
+The purple book beside his jar is his diary. The next time you open him after a day you worked together, he writes a few lines about it: what you made, what went wrong and what was left to do. Arlen is sent a sketch of that day's chats, not all of them. It is always Arlen, which is private, even if you have chosen another model. A page cost under a cent when tried. Tear out any page, or switch the diary off, under **His days**. It is kept in `diary.json` beside the sessions.
+
+The news and the diary both come out of the budget jar, and he does neither when it is nearly empty.
+
+## Show and tell
+
+Press **⋯** beside a chat and choose **Show and tell** for a picture of Pip with what you made, the date, the cost and how many failures it took. **Clip** makes a seven-second film of it instead. Change the words, then save it. Both are made on your computer and go nowhere unless you send them.
+
 ## Plan and Build
 
 In **Plan**, Pip can read, list and search, in the project and on the web, but cannot edit files or run commands. MCP tools are off there too, except any you set to work in Plan. In **Build** he can, with your approval. The buttons above the chat switch between them, and each session remembers which it used last.
@@ -244,7 +266,7 @@ Agent Pip has no server of his own, and your chats are kept on your computer. To
 - **Private models store nothing.** Whoever runs the model uses what you send to answer you and keeps no copy. Arlen, which Pip starts with, is private, and so are Squeak's model and the ones first chosen for images and videos.
 - **Anonymised models**, such as ChatGPT and Claude, belong to other companies. Venice hides who you are from them, but they can read what Pip sends and may keep it under their own rules. Choose a private model for anything confidential.
 
-Venice does record what it needs to bill you, such as the time, the model and the number of tokens, but not the words. It holds a video until Pip has downloaded it. Web searches go to a search company through Venice, and an MCP server you add has rules of its own. Venice explains all this on [its privacy page](https://docs.venice.ai/overview/privacy).
+Venice does record what it needs to bill you, such as the time, the model and the number of tokens, but not the words. It holds a video until Pip has downloaded it. Web searches go to a search company through Venice, your town's rough position goes to Open-Meteo if you ask for your weather, Wikipedia is asked for its news if you switch that on, and an MCP server you add has rules of its own. Venice explains all this on [its privacy page](https://docs.venice.ai/overview/privacy).
 
 ## Boundaries and data
 

@@ -20,6 +20,8 @@ import { contained, findFiles } from './tools.ts';
 import type { Model, Session } from './types.ts';
 import { listModels, readCredit } from './venice.ts';
 import { lookForUpdate, type Update } from './updates.ts';
+import { dayOf } from './diary.ts';
+import { findTowns, readWeather, type Town, type Weather } from './weather.ts';
 import packageJson from '../package.json' with { type: 'json' };
 
 const publicDirectory = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -75,10 +77,19 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
     })();
     await checking; return credit;
   };
-  /** The jar and the things in his room, for the page. */
+  let sky: { town: string; at: number; asked: number; now: Weather | null } = { town: '', at: 0, asked: 0, now: null };
+  /** The weather where the user lives, looked up every 20 minutes without keeping the page waiting. One over three hours old is no longer worth showing. */
+  const weatherNow = (town: Town | null) => {
+    if (!town) return null;
+    const place = `${town.latitude},${town.longitude}`; if (sky.town !== place) sky = { town: place, at: 0, asked: 0, now: null };
+    const mine = sky, at = Date.now();
+    if (at - mine.asked > (mine.now && mine.at === mine.asked ? 1_200_000 : 60_000)) { mine.asked = at; readWeather(town, engine.fetcher).then(now => { mine.now = now; mine.at = mine.asked; }, () => {}); }
+    return mine.now && at - mine.at < 10_800_000 ? { ...mine.now, town: town.name.split(',')[0] } : null;
+  };
+  /** The jar, the things in his room and what is going on in it, for the page. */
   const room = async (age = 60_000) => {
-    const [budget, things, credit] = await Promise.all([store.budget(), store.things(), creditNow(age)]);
-    return { jar: budget || credit ? { fill: jarFill(budget, credit), low: budget ? isLow(budget) : credit!.now < 0.05, budget, credit } : null, things: await Promise.all(things.filter(thing => thing.state !== 'binned').map(async thing => ({ ...thing, gone: !await store.has(thing.session) }))) };
+    const [budget, things, credit, settings, news, diary] = await Promise.all([store.budget(), store.things(), creditNow(age), store.settings(), store.news(), store.diary()]);
+    return { weather: weatherNow(settings.town), news: settings.news && news?.line && news.day === dayOf(new Date()) ? news : null, diary: diary.findLast(page => page.text)?.day ?? null, jar: budget || credit ? { fill: jarFill(budget, credit), low: budget ? isLow(budget) : credit!.now < 0.05, budget, credit } : null, things: await Promise.all(things.filter(thing => thing.state !== 'binned').map(async thing => ({ ...thing, gone: !await store.has(thing.session) }))) };
   };
   const readImages = (images: unknown, model: Model) => {
     if (images === undefined) return [];
@@ -190,7 +201,14 @@ export async function createServer(options: { store?: SessionStore; engine?: Age
         catch { return json(response, 200, { current: packageJson.version, update: null, unavailable: true }); }
       }
       // After a reply the page wants the new balance soon, but every open page asks, so not more often than this.
+      if (url.pathname === '/api/room' && request.method === 'GET' && process.env.VENICE_API_KEY) void engine.daily().catch(() => {});
       if (url.pathname === '/api/room' && request.method === 'GET') return json(response, 200, await room(url.searchParams.has('fresh') ? 5000 : undefined));
+      if (url.pathname === '/api/towns' && request.method === 'GET') { const name = (url.searchParams.get('name') || '').trim(); return name ? json(response, 200, await findTowns(name.slice(0, 100), engine.fetcher)) : json(response, 400, { error: 'Type the name of a town.' }); }
+      if (url.pathname === '/api/diary' && ['GET', 'POST'].includes(request.method!)) {
+        const torn = request.method === 'POST' ? (await body(request)).tear : null;
+        const pages = torn === null ? await store.diary() : await store.changeDiary(pages => pages.map(page => page.day === torn ? { ...page, text: '' } : page));
+        return json(response, 200, pages.filter(page => page.text).reverse());
+      }
       if (url.pathname === '/api/budget' && request.method === 'POST') { const { action, amount } = await body(request); await store.changeBudget(action, amount); return json(response, 200, await room()); }
       if (url.pathname === '/api/things' && request.method === 'POST') {
         const data = await body(request);

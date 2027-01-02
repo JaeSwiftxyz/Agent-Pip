@@ -239,7 +239,8 @@
   function jarText({ budget, credit }) { return [budget ? `${dollars(Math.abs(budget.left))} ${budget.left < 0 ? 'over' : 'left of'} a budget of ${dollars(budget.amount)}.` : 'No budget set.', credit ? `Venice credit: ${dollars(credit.now)}.` : ''].filter(Boolean).join(' '); }
   function showRoom(next) {
     roomNow = next; const { jar, things } = next, seen = thing => ({ ...thing, glow: thing.art?.glow, picture: pictureOf(thing), says: aboutThing(thing) }), kept = things.filter(thing => thing.state === 'kept').map(seen).reverse(), offer = things.find(thing => thing.state === 'offered');
-    window.pipRoom.setRoom({ jar: jar && { fill: jar.fill, low: jar.low, about: jarText(jar) }, things: kept.filter(thing => thing.place), gallery: { shelf: kept.filter(thing => !thing.scrapped), scrap: kept.filter(thing => thing.scrapped) }, offer: offer ? seen(offer) : null });
+    window.pipRoom.setRoom({ jar: jar && { fill: jar.fill, low: jar.low, about: jarText(jar) }, things: kept.filter(thing => thing.place), gallery: { shelf: kept.filter(thing => !thing.scrapped), scrap: kept.filter(thing => thing.scrapped) }, offer: offer ? seen(offer) : null, weather: next.weather, news: next.news && { ...next.news, picture: pictureOf({ id: `news ${next.news.day}`, art: next.news.art }) }, diary: next.diary && { unread: next.diary > (localStorage.getItem('pip-diary-read') || '') } });
+    $('#open-news').hidden = !next.news;
     renderOffer(offer); renderNote(); renderBudget(); if (showsTab('things')) renderThings(); if (current) renderSession(current);
   }
   /** What Pip says about a thing when it is pointed at in the gallery. */
@@ -253,13 +254,14 @@
     if (await openSession(thing.session, true)) window.pipRoom.showWall(0);
   };
   const scrappedFor = session => session && roomNow.things.find(thing => thing.scrapped && [session.root, session.id].includes(thing.project));
-  let redraw = null;
-  /** A line above the message box: this project is in the scrap box, or its drawing was just binned. */
+  let redraw = null, kept = null;
+  const DAYS_KEPT = ['christmas', 'halloween', 'aprilFools'];
+  /** A line above the message box: this project is in the scrap box, its drawing was just binned or kept, or he would like to know which days to dress up for. */
   function renderNote() {
-    const box = $('#note'), scrapped = scrappedFor(current), again = !scrapped && redraw && redraw === current?.id, key = scrapped ? scrapped.id : again ? 'again' : '';
+    const box = $('#note'), scrapped = scrappedFor(current), again = !scrapped && redraw && redraw === current?.id, show = !scrapped && !again && kept && kept === current?.id, days = !scrapped && !again && !show && config && !settings.daysAsked && settings.daysAsked !== undefined && !busy && !roomNow.things.some(thing => thing.state === 'offered') && current?.events.some(event => event.type === 'done'), key = scrapped ? scrapped.id : again ? 'again' : show ? 'show' : days ? 'days' : '';
     box.hidden = !key; if (box.dataset.key === key) return; box.dataset.key = key; box.replaceChildren(); if (!key) return;
-    const line = element('div', '', scrapped ? 'This project is in the scrap box.' : 'Binned. Shall Pip draw something else for it?');
-    const buttons = (scrapped ? [['Give it another go', () => changeRoom('api/things', { action: 'revive', id: scrapped.id })]] : [['Draw another', async () => { line.textContent = 'Pip is thinking of something, then drawing it. This can take a minute…'; try { await changeRoom('api/things', { action: 'make', session: redraw }); redraw = null; } catch (error) { line.textContent = 'That one didn’t come out. Shall Pip try again?'; throw error; } }], ['No thanks', async () => { redraw = null; }]]).map(([label, go]) => {
+    const line = element('div', '', scrapped ? 'This project is in the scrap box.' : again ? 'Binned. Shall Pip draw something else for it?' : show ? 'Kept. Would you like a picture of it to share?' : 'Pip likes dressing up. Which days do you celebrate?');
+    const buttons = (scrapped ? [['Give it another go', () => changeRoom('api/things', { action: 'revive', id: scrapped.id })]] : show ? [['Show and tell', async () => { kept = null; openShow(current); }], ['No thanks', async () => { kept = null; }]] : days ? [['Choose…', async () => { await saveSettingsPatch({ daysAsked: true }); openSettings('days'); }], ['None', () => saveSettingsPatch({ daysAsked: true })]] : [['Draw another', async () => { line.textContent = 'Pip is thinking of something, then drawing it. This can take a minute…'; try { await changeRoom('api/things', { action: 'make', session: redraw }); redraw = null; } catch (error) { line.textContent = 'That one didn’t come out. Shall Pip try again?'; throw error; } }], ['No thanks', async () => { redraw = null; }]]).map(([label, go]) => {
       const button = element('button', 'send', label); button.type = 'button';
       button.addEventListener('click', async () => { buttons.forEach(each => { each.disabled = true; }); try { await go(); } catch (error) { report(error); } finally { buttons.forEach(each => { each.disabled = false; }); renderNote(); } }); return button;
     });
@@ -273,7 +275,7 @@
       const button = element('button', 'send', label); button.type = 'button';
       button.addEventListener('click', async () => {
         buttons.forEach(each => { each.disabled = true; });
-        try { await changeRoom('api/things', { action, id: thing.id }); if (action === 'keep') { const { place } = roomNow.things.find(({ id }) => id === thing.id); window.pipRoom.toast(place ? `It’s in his room now: ${places[place].toLowerCase()}.` : 'Everything in the room is pinned, so it’s in his box.'); } else { redraw = thing.session; renderNote(); } }
+        try { await changeRoom('api/things', { action, id: thing.id }); if (action === 'keep') { const { place } = roomNow.things.find(({ id }) => id === thing.id); window.pipRoom.toast(place ? `It’s in his room now: ${places[place].toLowerCase()}.` : 'Everything in the room is pinned, so it’s in his box.'); kept = thing.session; renderNote(); } else { redraw = thing.session; renderNote(); } }
         catch (error) { buttons.forEach(each => { each.disabled = false; }); report(error); }
       });
       return button;
@@ -301,6 +303,83 @@
     box.addEventListener('submit', event => { event.preventDefault(); go({ action: 'add', amount: Number(field.value) }); }); on.addEventListener('click', () => go({ action: 'carry-on' }));
     box.append(element('p', '', `Pip paused because his jar is ${empty ? 'empty' : 'nearly empty'}: ${jarText({ budget: jar.budget })}${empty ? '' : ' If he carries on, he stops again when it is empty.'}`), field, fill, ...(empty ? [] : [on])); return box;
   }
+  /** The day a page or a story is from, in the user's own words for dates. */
+  const dayName = day => new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  async function openDiary() {
+    $('#diary-pages').replaceChildren(); $('#diary-status').textContent = 'Finding his diary…'; $('#settings-dialog').close(); if (!$('#diary-dialog').open) $('#diary-dialog').showModal();
+    try { showDiary(await api('api/diary')); } catch (error) { $('#diary-status').textContent = error.message; }
+  }
+  function showDiary(pages) {
+    $('#diary-status').textContent = pages.length ? '' : settings.diary ? 'Nothing yet. He writes about a day the next time you open him after it.' : 'Nothing here, and his diary is switched off in Settings, under His days.';
+    if (pages.length) { localStorage.setItem('pip-diary-read', pages[0].day); refreshRoom(); }
+    $('#diary-pages').replaceChildren(...pages.map(({ day, text }) => {
+      const page = element('article', 'diary-page'), tear = element('button', 'rail-button', 'Tear out'); tear.type = 'button'; tear.setAttribute('aria-label', `Tear out ${dayName(day)}`);
+      tear.addEventListener('click', async () => { if (tear.textContent === 'Tear out') { tear.textContent = 'Yes, for good'; return; } try { showDiary(await api('api/diary', { method: 'POST', body: JSON.stringify({ tear: day }) })); } catch (error) { $('#diary-status').textContent = error.message; } });
+      page.append(element('h3', '', dayName(day)), element('p', '', text), tear); return page;
+    }));
+  }
+  window.pipRoom.onDiary = openDiary; $('#open-diary').addEventListener('click', openDiary);
+  function openNews() {
+    const { news } = roomNow; if (!news) return;
+    const link = element('a', '', news.title); link.href = news.url; link.target = '_blank'; link.rel = 'noreferrer';
+    const story = element('p', '', 'The story: '); story.append(link, ' (Wikipedia)');
+    $('#news-about').replaceChildren(pictureView({ id: `news ${news.day}`, art: news.art }), element('p', 'news-line', `“${news.line}”`), story); $('#settings-dialog').close(); $('#news-dialog').showModal();
+  }
+  window.pipRoom.onNews = openNews; $('#open-news').addEventListener('click', openNews);
+
+  let showing = null, showKind = 'picture', filming = false;
+  /** Makes a picture of a project: what Pip made for it, when, what it cost and how hard it was on him. */
+  async function openShow(session) {
+    try {
+      const { events, cost, root, id, title, updatedAt } = session.events ? session : await api(`api/sessions/${session.id}`), thing = roomNow.things.findLast(({ project, state, art }) => art && state === 'kept' && [root, id].includes(project)), was = window.pipGallery.history(events), paid = (cost?.usd || 0) + (cost?.diem || 0);
+      showing = { worn: window.pipGallery.wornBy(was.worst), offer: thing ? { picture: pictureOf(thing) } : null, date: new Date(thing?.createdAt || updatedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }), font: getComputedStyle(document.body).fontFamily };
+      $('#show-name').value = (root === config.home ? title : projectLabel(root)).replace(/[-_]+/g, ' ').replace(/^./, letter => letter.toUpperCase()).slice(0, 80); $('#show-line').value = window.pipShow.lineFor(was, paid ? paid < .01 ? 'under $0.01' : dollars(paid) : ''); $('#show-status').textContent = '';
+      document.querySelector('[data-show-kind=clip]').hidden = !window.pipShow.clipType(); setShowKind('picture'); $('#session-dialog').close(); $('#settings-dialog').close(); $('#show-dialog').showModal(); requestAnimationFrame(paintShow);
+    } catch (error) { report(error); }
+  }
+  const drawShow = (t, ms) => window.pipShow.draw($('#show-view').getContext('2d'), t, { ...showing, ...window.pipRoom.look(), title: $('#show-name').value, line: $('#show-line').value }, ms);
+  function paintShow(t) {
+    if (!$('#show-dialog').open) return;
+    if (!filming) drawShow(t, showKind === 'clip' ? settings.animations ? t % window.pipShow.LENGTH : window.pipShow.LENGTH : null);
+    requestAnimationFrame(paintShow);
+  }
+  function setShowKind(kind) { showKind = kind; document.querySelectorAll('[data-show-kind]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.showKind === kind))); $('#show-save').textContent = `Save ${kind}`; }
+  document.querySelectorAll('[data-show-kind]').forEach(button => button.addEventListener('click', () => { if (!filming) setShowKind(button.dataset.showKind); }));
+  $('#show-save').addEventListener('click', async () => {
+    const button = $('#show-save'), clip = showKind === 'clip'; button.disabled = filming = true; $('#show-status').textContent = clip ? 'Filming. This takes seven seconds…' : '';
+    try {
+      if (!clip) drawShow(performance.now(), null);
+      const file = clip ? await window.pipShow.film($('#show-view'), ms => drawShow(performance.now(), ms)) : await window.pipShow.picture($('#show-view')), link = element('a'), ending = { 'video/mp4': 'mp4', 'video/webm': 'webm' }[file.type] || 'png';
+      link.href = URL.createObjectURL(file); link.download = `${$('#show-name').value.replace(/[^\p{L}\p{N} -]/gu, '').trim() || 'Agent Pip'}.${ending}`; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+      $('#show-status').textContent = `Your ${showKind} is ready to save.`;
+    } catch (error) { $('#show-status').textContent = error.message; } finally { button.disabled = filming = false; }
+  });
+  $('#show-session').addEventListener('click', () => openShow(chosen));
+
+  /** The His days tab: where the user lives, and when their birthday is. */
+  function renderDays() {
+    const { town, birthday = '' } = settings, [month, day] = birthday.split('-');
+    $('#town-now').textContent = town ? `His window shows the weather in ${town.name}.` : 'It always rains outside his window. Tell him your town, and he’ll have the same weather as you.'; $('#town-remove').hidden = !town;
+    if (!$('#birthday-month').options.length) {
+      const option = (value, label) => { const node = element('option', '', label); node.value = value; return node; }, two = number => String(number).padStart(2, '0');
+      $('#birthday-day').append(option('', 'Day'), ...Array.from({ length: 31 }, (_, i) => option(two(i + 1), i + 1))); $('#birthday-month').append(option('', 'Month'), ...Array.from({ length: 12 }, (_, i) => option(two(i + 1), new Date(2024, i, 1).toLocaleDateString(undefined, { month: 'long' }))));
+    }
+    // One of the two may be chosen and the other not yet.
+    if (birthday) { $('#birthday-day').value = day; $('#birthday-month').value = month; }
+  }
+  for (const id of ['#birthday-day', '#birthday-month']) $(id).addEventListener('change', () => {
+    const day = $('#birthday-day').value, month = $('#birthday-month').value;
+    if (day && month) saveSettingsPatch({ birthday: `${month}-${day}`, daysAsked: true }); else if (settings.birthday) { $('#birthday-day').value = $('#birthday-month').value = ''; saveSettingsPatch({ birthday: '' }); }
+  });
+  const moveTo = async town => { $('#town-list').replaceChildren(); $('#town-status').textContent = ''; await saveSettingsPatch({ town }); $('#town-name').value = ''; await refreshRoom(); setTimeout(refreshRoom, 2500); };
+  $('#town-form').addEventListener('submit', async event => {
+    event.preventDefault(); const find = $('#town-form button'); find.disabled = true; $('#town-list').replaceChildren(); $('#town-status').textContent = 'Looking…';
+    try {
+      const towns = await api(`api/towns?name=${encodeURIComponent($('#town-name').value.trim())}`); $('#town-status').textContent = towns.length ? 'Which one?' : 'No town has that name. Try the nearest bigger one, without the county or postcode.';
+      $('#town-list').replaceChildren(...towns.map(town => { const button = element('button', 'rail-button', town.name); button.type = 'button'; button.addEventListener('click', () => moveTo(town)); return button; }));
+    } catch (error) { $('#town-status').textContent = error.message; } finally { find.disabled = false; }
+  });
+  $('#town-remove').addEventListener('click', () => moveTo(null));
   const places = { rail: 'Curtain rail', lights: 'Fairy lights', wall: 'Wall', top: 'Top shelf', shelf: 'Middle shelf', lamp: 'Beside the lamp' };
   let pickedThing = null;
   const changeThing = async change => { $('#things-status').textContent = ''; try { await changeRoom('api/things', change); } catch (error) { $('#things-status').textContent = error.message; } };
@@ -330,7 +409,8 @@
     choice.addEventListener('change', () => changeThing({ action: 'move', id, place: choice.value || null })); pin.type = bin.type = 'button';
     pin.addEventListener('click', () => changeThing({ action: 'pin', id, pinned: !pinned })); bin.addEventListener('click', () => { if (bin.textContent === 'Throw away') bin.textContent = 'Yes, for good'; else changeThing({ action: 'bin', id }); });
     const again = element('button', 'rail-button', 'Give it another go'); again.type = 'button'; again.addEventListener('click', () => changeThing({ action: 'revive', id }));
-    const controls = element('div', 'skill-controls'); controls.append(...(chosenThing.scrapped ? [again] : [choice, pin]), bin);
+    const show = element('button', 'rail-button', 'Show and tell…'); show.type = 'button'; show.addEventListener('click', () => openShow({ id: chosenThing.session }));
+    const controls = element('div', 'skill-controls'); controls.append(...(chosenThing.scrapped ? [again] : [choice, pin]), ...(chosenThing.art && !chosenThing.gone ? [show] : []), bin);
     box.append(element('strong', '', name), element('p', '', `${about} From ${from}, ${new Date(createdAt).toLocaleDateString()}.`.trim()), controls);
   }
   takesThings($('#things-box'), null);
@@ -1150,7 +1230,7 @@
     document.body.classList.toggle('size-small', settings.fontSize === 'small');
     document.body.classList.toggle('size-large', settings.fontSize === 'large');
     document.body.classList.toggle('no-motion', !settings.animations);
-    window.pipRoom?.setAnimations?.(settings.animations);
+    window.pipRoom?.setAnimations?.(settings.animations); window.pipRoom?.setDays?.(settings);
     liveParts.reasoning.part.open = settings.thinking === 'expanded';
     liveParts.tool.part.open = settings.toolCalls === 'expanded';
     $('#composer-hint').hidden = !settings.composerHints;
@@ -1166,13 +1246,13 @@
     return saveChain;
   }
   function fillSettingsValues() {
-    for (const key of ['sendOnEnter', 'composerHints', 'animations', 'notifications', 'sound', 'compactionAuto', 'autoEdits']) document.querySelector(`#set-${key}`).checked = Boolean(settings[key]);
+    for (const key of ['sendOnEnter', 'composerHints', 'animations', 'notifications', 'sound', 'compactionAuto', 'autoEdits', ...DAYS_KEPT, 'news', 'diary']) document.querySelector(`#set-${key}`).checked = Boolean(settings[key]);
     for (const key of ['thinking', 'toolCalls', 'submitScroll', 'fontSize', 'defaultMode']) document.querySelector(`#set-${key}`).value = settings[key];
     for (const id of ['#set-maxSteps', '#set-compactionBuffer', '#set-instructions']) {
       // Never overwrite a box the user is in the middle of typing into.
       if (document.activeElement !== document.querySelector(id)) document.querySelector(id).value = settings[id.slice(5)];
     }
-    $('#settings-key').hidden = !config?.canSaveKey;
+    renderDays(); $('#settings-key').hidden = !config?.canSaveKey;
     $('#auto-edits-setting').title = config?.ownComputer ? 'On Pip’s PC he never asks, whatever this says.' : '';
   }
   function renderPermRules() {
@@ -1413,7 +1493,7 @@
   setInterval(() => { if (showsTab('mcp') && servers.some(server => server.status === 'starting')) api('api/mcp').then(showServers).catch(() => {}); }, 700);
   $('#skill-search').addEventListener('input', renderSkills);
   const openPreferences = tab => { fillSettingsValues(); renderPermRules(); showTab(tab); };
-  const openers = { pip: () => openPreferences('pip'), chat: () => openPreferences('chat'), models: () => { fillSettingsValues(); renderModelRows(); showTab('models'); }, skills: openSkills, mcp: openMcp, hooks: openHooks, budget: openBudget, things: () => openThings() };
+  const openers = { pip: () => openPreferences('pip'), chat: () => openPreferences('chat'), models: () => { fillSettingsValues(); renderModelRows(); showTab('models'); }, skills: openSkills, mcp: openMcp, hooks: openHooks, budget: openBudget, things: () => openThings(), days: () => openPreferences('days') };
   /** Opens at the tab that was last used. */
   const openSettings = (tab = $('#settings-dialog [role=tab][aria-selected=true]').dataset.tab) => openers[tab]();
   $('#settings').addEventListener('click', () => openSettings());
@@ -1426,13 +1506,13 @@
     });
   });
   addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && event.key === ',') { event.preventDefault(); openSettings(); } });
-  for (const key of ['sendOnEnter', 'composerHints', 'animations', 'notifications', 'sound', 'compactionAuto', 'autoEdits']) {
+  for (const key of ['sendOnEnter', 'composerHints', 'animations', 'notifications', 'sound', 'compactionAuto', 'autoEdits', ...DAYS_KEPT, 'news', 'diary']) {
     document.querySelector(`#set-${key}`).addEventListener('change', async () => {
       const field = document.querySelector(`#set-${key}`);
       if (key === 'notifications' && field.checked && !isApp && 'Notification' in window && Notification.permission === 'default') {
         try { await Notification.requestPermission(); } catch {}
       }
-      saveSettingsPatch({ [key]: field.checked }).then(() => { if (key === 'sound' && field.checked) chime(); });
+      saveSettingsPatch({ [key]: field.checked, ...(DAYS_KEPT.includes(key) ? { daysAsked: true } : {}) }).then(() => { if (key === 'sound' && field.checked) chime(); });
     });
   }
   for (const key of ['thinking', 'toolCalls', 'submitScroll', 'fontSize', 'defaultMode']) {

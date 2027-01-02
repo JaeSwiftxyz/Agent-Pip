@@ -13,11 +13,11 @@
     return shown.map((thing, index) => { const { x, y } = spot(index), { width, height } = thing.picture; return { thing, x: Math.round(x - width / 2), y: y - height, width, height }; });
   }
 
-  /** How many failures in a row a chat has had. Passing tests, a command that failed before and now works, or a reply that ends on one that works, clears them. */
-  function strain(events) {
-    let count = 0, worked = null; const failed = new Set(), clear = () => { count = 0; failed.clear(); };
+  /** How hard a chat has been: failures in a row now, the most there were in a row, and all of them. Passing tests, a command that failed before and now works, or a reply that ends on one that works, clears the row. */
+  function history(events) {
+    let count = 0, worst = 0, failures = 0, worked = null; const failed = new Set(), clear = () => { count = 0; failed.clear(); }, fail = () => { failures++; worst = Math.max(worst, ++count); };
     for (const { type, text, data } of events) {
-      if (type === 'error') { count++; worked = false; }
+      if (type === 'error') { fail(); worked = false; }
       else if (type === 'activity' && text === 'passed') clear();
       else if (type === 'done') { if (worked && !text) clear(); worked = null; }
       else if (type === 'tool' && data.tool === 'run_command') {
@@ -25,11 +25,12 @@
         // Searching and comparing end with 1 when there is nothing to report.
         if (code === undefined || (code === '1' && /^(.*\/)?(e?grep|rg|diff|cmp|test)$/.test(data.args.argv?.[0]))) continue;
         worked = code === '0';
-        if (!worked) { count++; failed.add(command); } else if (failed.has(command)) clear();
+        if (!worked) { fail(); failed.add(command); } else if (failed.has(command)) clear();
       }
     }
-    return count;
+    return { count, worst, failures };
   }
+  const strain = events => history(events).count;
   /** 0 is his usual self, 1 ruffled, 2 scruffy and 3 nearly bald. */
   const wornBy = count => count >= 10 ? 3 : count >= 6 ? 2 : count >= 3 ? 1 : 0;
 
@@ -53,7 +54,7 @@
   }
 
   /** One wall, in the webcam's 432 by 270. `talking` turns him round, and `sprites` is his sheet for the workshop. */
-  function draw(ctx, t, { items, wall, tipped, hovered, night, sprites, talking, worn, still }) {
+  function draw(ctx, t, { items, wall, tipped, hovered, night, sprites, talking, worn, still, day }) {
     const box = (x, y, w, h, colour) => { ctx.fillStyle = colour; ctx.fillRect(Math.round(x), Math.round(y), w, h); }, { width, height } = window.pipWebcam.SCENE;
     box(0, 0, width, FLOOR, '#4b2d35'); for (let x = 0; x < width; x += 36) box(x, 0, 1, FLOOR, '#54343b');
     box(0, 0, width, 7, '#33202a'); box(0, 7, width, 1, '#6b4439');
@@ -80,6 +81,7 @@
     if (!sprites.complete || !sprites.naturalWidth) return;
     box(PIP.x - 18, PIP.y - 2, 36, 3, '#1d121777'); ctx.drawImage(sprites, beat * 72, 13 * 60, 72, 60, left, top, 72, 60);
     if (talking) ctx.drawImage(sprites, 0, 7 * 60, 72, 60, left, top, 72, 60); else ctx.drawImage(backOf(worn), PIP.x - 21, PIP.y - 49);
+    window.pipSeasons.drawHat(ctx, day, PIP.x, PIP.y - 43, .42);
   }
   /** An old cardboard box, upright with a few things poking out, or on its side. */
   function drawBox(ctx, box, scrap, tipped) {
@@ -91,5 +93,5 @@
     box(x - 3, y + 14, 12, 4, '#b98852'); box(x + width - 9, y + 13, 12, 4, '#8b6039'); box(x + 9, y + 40, 9, 1, '#80582f'); box(x + 54, y + 27, 6, 1, '#80582f');
     window.pipWebcam.write(ctx, 'SCRAP', x + 24, y + 29, '#4a2f1b');
   }
-  window.pipGallery = { PER_WALL, BOX, wallsFor, layout, strain, wornBy, draw };
+  window.pipGallery = { PER_WALL, BOX, wallsFor, layout, history, strain, wornBy, draw };
 })();

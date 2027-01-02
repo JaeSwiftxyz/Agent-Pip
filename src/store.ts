@@ -6,6 +6,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { changeBudget, noteCredit, type Budget, type CreditHistory } from './jar.ts';
 import type { McpServer } from './mcp.ts';
 import { DEFAULT_MEDIA, isFresh, type MediaChoice, type MediaKind, type VideoJob } from './media.ts';
+import type { DiaryPage } from './diary.ts';
+import type { News } from './news.ts';
 import type { Thing } from './things.ts';
 import type { Cost, Model, Session, SessionEvent } from './types.ts';
 import { DEFAULT_MODEL, HELPER_MODEL } from './venice.ts';
@@ -175,6 +177,12 @@ export class SessionStore {
   /** What Pip made for his room, oldest first. */
   things() { return this.readRoom<Thing[]>('things.json', []); }
   changeThings(edit: (things: Thing[]) => void) { return this.changeRoom<Thing[]>('things.json', [], things => { edit(things); return things; }); }
+  /** His diary, oldest page first. */
+  diary() { return this.readRoom<DiaryPage[]>('diary.json', []); }
+  changeDiary(edit: (pages: DiaryPage[]) => DiaryPage[]) { return this.changeRoom<DiaryPage[]>('diary.json', [], edit); }
+  /** What he made of the news on the last day he looked. */
+  news() { return this.readRoom<News | null>('news.json', null); }
+  saveNews(news: News) { return this.changeRoom<News | null>('news.json', null, () => news); }
   /** The model and options the user picked for images, or for videos. */
   media(kind: MediaKind) { return this.readRoom<MediaChoice>(`${kind}-model.json`, DEFAULT_MEDIA[kind]); }
   changeMedia(kind: MediaKind, edit: (choice: MediaChoice) => MediaChoice) { return this.changeRoom<MediaChoice>(`${kind}-model.json`, DEFAULT_MEDIA[kind], edit); }
@@ -229,8 +237,10 @@ export class SessionStore {
   rename(id: string, title: string) { return this.change(id, session => { session.title = title; }); }
   setAutoEdits(id: string, on: boolean) { return this.change(id, session => { session.autoEdits = on; }); }
   /** Adds to what a chat has cost, and takes it out of the jar. */
+  /** Takes something out of the jar that no chat asked for. */
+  spend({ usd, diem }: Cost) { return this.changeRoom<Budget | null>('budget.json', null, budget => budget && { ...budget, left: budget.left - usd - diem }); }
   async addCost(id: string, { usd, diem }: Cost) {
-    await this.changeRoom<Budget | null>('budget.json', null, budget => budget && { ...budget, left: budget.left - usd - diem });
+    await this.spend({ usd, diem });
     return this.change(id, session => { session.cost = { usd: (session.cost?.usd || 0) + usd, diem: (session.cost?.diem || 0) + diem }; });
   }
   async remove(id: string) {

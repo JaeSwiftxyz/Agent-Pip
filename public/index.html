@@ -65,6 +65,7 @@
 <dialog id="session-dialog" aria-labelledby="session-title">
   <div class="dialog-head"><h2 id="session-title">Session</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
   <form class="field" id="rename-form"><label for="session-name">Name</label><div><input id="session-name" required maxlength="100" autocomplete="off"><button class="send">Rename</button></div></form>
+  <button class="send" id="show-session" type="button">Show and tell…</button>
   <p>Scrapping puts the whole project in the box on Pip’s gallery floor. Nothing is deleted, and you can give it another go at any time.</p>
   <button class="send" id="scrap-session" type="button">Scrap this project</button>
   <p>Deleting removes this conversation for good. Files in your project are not touched.</p>
@@ -73,7 +74,7 @@
 </dialog>
 <dialog id="settings-dialog" aria-labelledby="settings-title">
   <div class="settings-top"><div class="dialog-head"><h2 id="settings-title">Settings</h2><span id="settings-status" role="status"></span><form method="dialog"><button class="rail-button">Close</button></form></div>
-  <div class="tabs" role="tablist" aria-label="Settings"><button type="button" role="tab" id="pip-tab" data-tab="pip" aria-controls="pip-panel" aria-selected="true">Pip</button><button type="button" role="tab" id="models-tab" data-tab="models" aria-controls="models-panel" aria-selected="false" tabindex="-1">Models</button><button type="button" role="tab" id="chat-tab" data-tab="chat" aria-controls="chat-panel" aria-selected="false" tabindex="-1">Chat</button><button type="button" role="tab" id="skills-tab" data-tab="skills" aria-controls="skills-panel" aria-selected="false" tabindex="-1">Skills</button><button type="button" role="tab" id="mcp-tab" data-tab="mcp" aria-controls="mcp-panel" aria-selected="false" tabindex="-1">MCP</button><button type="button" role="tab" id="hooks-tab" data-tab="hooks" aria-controls="hooks-panel" aria-selected="false" tabindex="-1">Hooks</button><button type="button" role="tab" id="budget-tab" data-tab="budget" aria-controls="budget-panel" aria-selected="false" tabindex="-1">Budget</button><button type="button" role="tab" id="things-tab" data-tab="things" aria-controls="things-panel" aria-selected="false" tabindex="-1">Pip’s things</button></div></div>
+  <div class="tabs" role="tablist" aria-label="Settings"><button type="button" role="tab" id="pip-tab" data-tab="pip" aria-controls="pip-panel" aria-selected="true">Pip</button><button type="button" role="tab" id="models-tab" data-tab="models" aria-controls="models-panel" aria-selected="false" tabindex="-1">Models</button><button type="button" role="tab" id="chat-tab" data-tab="chat" aria-controls="chat-panel" aria-selected="false" tabindex="-1">Chat</button><button type="button" role="tab" id="skills-tab" data-tab="skills" aria-controls="skills-panel" aria-selected="false" tabindex="-1">Skills</button><button type="button" role="tab" id="mcp-tab" data-tab="mcp" aria-controls="mcp-panel" aria-selected="false" tabindex="-1">MCP</button><button type="button" role="tab" id="hooks-tab" data-tab="hooks" aria-controls="hooks-panel" aria-selected="false" tabindex="-1">Hooks</button><button type="button" role="tab" id="budget-tab" data-tab="budget" aria-controls="budget-panel" aria-selected="false" tabindex="-1">Budget</button><button type="button" role="tab" id="things-tab" data-tab="things" aria-controls="things-panel" aria-selected="false" tabindex="-1">Pip’s things</button><button type="button" role="tab" id="days-tab" data-tab="days" aria-controls="days-panel" aria-selected="false" tabindex="-1">His days</button></div></div>
   <p id="settings-error" role="alert"></p>
   <section id="pip-panel" role="tabpanel" aria-labelledby="pip-tab">
   <p>Saved automatically for every chat on this computer. On Pip’s PC, they live on his computer.</p>
@@ -166,6 +167,47 @@
   <button class="send" id="make-thing" type="button">Make one for this chat</button>
   <p id="things-status" role="status"></p>
   </section>
+  <section id="days-panel" role="tabpanel" aria-labelledby="days-tab" hidden>
+  <div class="settings-group"><h3>Outside his window</h3>
+    <p id="town-now"></p>
+    <form class="field" id="town-form"><label for="town-name">Your town</label><div><input id="town-name" required maxlength="100" autocomplete="off" placeholder="Start with just its name"><button class="send">Find</button></div></form>
+    <div id="town-list"></div>
+    <p id="town-status" role="status"></p>
+    <button class="rail-button" id="town-remove" type="button" hidden>Stop showing my weather</button>
+    <p class="small">Only the town’s rough position is sent, to <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>, who provide the weather.</p>
+  </div>
+  <div class="settings-group"><h3>Days he dresses up for</h3>
+    <label class="setting-row" for="set-christmas"><span>Christmas<small>1 to 26 December</small></span><input type="checkbox" id="set-christmas"></label>
+    <label class="setting-row" for="set-halloween"><span>Halloween<small>24 to 31 October</small></span><input type="checkbox" id="set-halloween"></label>
+    <label class="setting-row" for="set-aprilFools"><span>April Fools’ Day<small>1 April</small></span><input type="checkbox" id="set-aprilFools"></label>
+    <div class="setting-row"><span>Your birthday<small>Kept with his settings, and never sent to a model.</small></span><span class="birthday"><select id="birthday-day" aria-label="Day of your birthday"></select><select id="birthday-month" aria-label="Month of your birthday"></select></span></div>
+  </div>
+  <div class="settings-group"><h3>The news</h3>
+    <label class="setting-row" for="set-news"><span>Let Pip look at the news once a day<small>He picks one big, cheerful story from Wikipedia’s news, or what most people are reading about there, and puts something about it on his desk. If the news is all grim, he leaves it alone. Each look is a small request to Arlen, his first model, often a few cents.</small></span><input type="checkbox" id="set-news"></label>
+    <button class="rail-button" id="open-news" type="button" hidden>See what he found today</button>
+  </div>
+  <div class="settings-group"><h3>His diary</h3>
+    <label class="setting-row" for="set-diary"><span>Let Pip keep a diary<small>A few lines about each day you work together, written the next time you open him. Each page is a small request to Arlen, a private model, whichever one you have chosen.</small></span><input type="checkbox" id="set-diary"></label>
+    <button class="rail-button" id="open-diary" type="button">Read his diary</button>
+  </div>
+  </section>
+</dialog>
+<dialog id="show-dialog" aria-labelledby="show-title">
+  <div class="dialog-head"><h2 id="show-title">Show and tell</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
+  <p>Something to share, with Pip. It is made on this computer, and goes nowhere unless you send it. Check the words first.</p>
+  <canvas id="show-view" width="1296" height="1080" role="img" aria-label="Pip on his webcam, above the title and the line below."></canvas>
+  <div class="field"><label for="show-name">Title</label><div><input id="show-name" maxlength="80" autocomplete="off"></div><label for="show-line">Line under it</label><div><input id="show-line" maxlength="120" autocomplete="off"></div></div>
+  <div class="show-save"><div class="time-controls" role="group" aria-label="What to save"><button type="button" data-show-kind="picture" aria-pressed="true">Picture</button><button type="button" data-show-kind="clip" aria-pressed="false">Clip</button></div><button class="send" id="show-save" type="button">Save picture</button></div>
+  <p id="show-status" role="status"></p>
+</dialog>
+<dialog id="diary-dialog" aria-labelledby="diary-title">
+  <div class="dialog-head"><h2 id="diary-title">Pip’s diary</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
+  <p id="diary-status" role="status"></p>
+  <div id="diary-pages"></div>
+</dialog>
+<dialog id="news-dialog" aria-labelledby="news-title">
+  <div class="dialog-head"><h2 id="news-title">Pip read the news</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
+  <div id="news-about"></div>
 </dialog>
 <dialog id="model-dialog" aria-labelledby="model-title">
   <div class="dialog-head"><h2 id="model-title">Which model should Pip use?</h2><form method="dialog"><button class="rail-button">Close</button></form></div>
@@ -228,4 +270,4 @@
   <div class="settings-buttons"><a class="send" id="update-download" target="_blank" rel="noreferrer">Download update</a><a class="rail-button" id="update-link" target="_blank" rel="noreferrer">Open release page</a><a class="rail-button" id="update-changelog" href="https://github.com/JaeSwiftxyz/Agent-Pip/blob/main/CHANGELOG.md" target="_blank" rel="noreferrer">Changelog</a><button class="rail-button" type="button" id="update-dismiss">Not now</button></div>
 </dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="layout.js"></script><script src="stream.js"></script><script src="webcam.js"></script><script src="gallery.js"></script><script src="room.js"></script><script src="markdown.js"></script><script src="app.js"></script></body></html>
+<script src="layout.js"></script><script src="stream.js"></script><script src="seasons.js"></script><script src="webcam.js"></script><script src="gallery.js"></script><script src="show.js"></script><script src="room.js"></script><script src="markdown.js"></script><script src="app.js"></script></body></html>

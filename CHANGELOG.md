@@ -2,11 +2,16 @@
 
 Agent Pip is extremely early alpha. Releases are grouped by date, newest first. Downloads and full release notes are on [GitHub Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases).
 
-## Not released yet
-
-- The folder and model windows say plainly what is private: on a private model, nothing you send is stored.
-
 ## 2 January 2027
+
+### 0.20.0
+
+- Pip's window can show your own weather, and gets dark when it does where you live. Type your town under **Settings → His days**. Until you do, it rains as it always has.
+- He dresses up for Christmas, Halloween, April Fools' Day and your birthday, on the ones you choose. He asks once, and none are on until you say so.
+- He keeps a diary: a few lines about each day you worked together and what was left to do, written the next time you open him. Click the purple book beside his jar. Each page is a small request to Arlen, which is private, and you can switch it off.
+- He can look at the news once a day, if you switch it on. He picks one big, cheerful story from Wikipedia, puts something about it on his desk and links to it. On a grim day he leaves it alone.
+- **Show and tell** makes a picture or a seven-second clip of Pip with what you made, to save and share. It is in the ⋯ beside a chat, and offered when you keep something he made.
+- The app, README and guide say plainly what is private: on a private model, nothing you send is stored.
 
 ### 0.19.0
 

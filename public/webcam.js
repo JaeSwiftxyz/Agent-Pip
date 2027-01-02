@@ -56,7 +56,16 @@
 
   // Bare patches for each stage, from the corner of a cell: the middle, and how far across and down.
   const BARE = [[], [], [[108, 47, 13, 9], [152, 60, 11, 8], [78, 88, 8, 6]], [[129, 44, 43, 25], [72, 94, 10, 7], [188, 90, 8, 6]]], HEADS = ['head', 'leftEar', 'rightEar', 'tiltLeft', 'tiltRight', 'asleep', 'wave', 'wave2', 'cheer', 'sorry'];
-  const wornSheets = new Map();
+  const wornSheets = new Map(), crowns = new Map();
+  /** How far down the cell each of his heads begins, so that a hat sits on it. */
+  function crownOf(sheet, name, W, H) {
+    const key = `${sheet.src} ${name}`;
+    if (!crowns.has(key)) {
+      const copy = document.createElement('canvas'), ctx = copy.getContext('2d', { willReadFrequently: true }); copy.width = 1; copy.height = H; ctx.drawImage(sheet, cell[name] % 4 * W + W / 2, Math.floor(cell[name] / 4) * H, 1, H, 0, 0, 1, H);
+      const { data } = ctx.getImageData(0, 0, 1, H); let crown = 0; while (crown < H / 2 && data[crown * 4 + 3] < 128) crown++; crowns.set(key, crown);
+    }
+    return crowns.get(key);
+  }
   /** His sheet with fur missing, made once for each stage. Every pose has his head in nearly the same place, so the patches follow the top of it. */
   function wornSheet(level) {
     if (!level || !sheet.naturalWidth) return sheet;
@@ -167,7 +176,8 @@
       if (t > twitchAt + 260) { twitchAt = t + between(3500, 11000); ear = Math.random() < .5 ? 'leftEar' : 'rightEar'; }
       return t > twitchAt && (t - twitchAt) % 170 < 100;
     }
-    return (ctx, t, { pose, since, tag, act, fur = sheet }) => {
+    return (ctx, t, { pose, since, tag, act, hat, fur = sheet }) => {
+      const wear = (name, x, y) => { if (hat) window.pipSeasons.drawHat(ctx, hat, W / 2 + x, crownOf(sheet, name, W, H) + y, size); };
       const part = (name, x = 0, y = 0, left = 0, width = W) => ctx.drawImage(fur, cell[name] % 4 * W + left, Math.floor(cell[name] / 4) * H, width, H, x + left, y, width, H);
       // Each side of the face on its own, for tilts and paws.
       const sides = (name, x, left, right) => { part(name, x, left, 0, W / 2); part(name, x, right, W / 2, W / 2); };
@@ -179,6 +189,7 @@
         // His raised arm is in front of it when he waves, and both paws when he is sorry.
         if (pose !== 'asleep') drawCollar(ctx, size, collar, 0, y, 76, pose === 'wave' ? 162 : 180, (x, row) => pose === 'failed' && row > 135.5 + Math.max(0, Math.abs(x - 128.5) - 27) * .6);
         if (pose === 'wave' || pose === 'passed') drawTag(ctx, size, 0, y, tag);
+        wear(poses[0], 0, y);
         if (pose === 'asleep') {
           ctx.font = '9px monospace';
           for (let i = 0; i < 3; i++) { const rise = (t / 45 + i * 22) % 66; ctx.fillStyle = `rgba(244,229,200,${(1 - rise / 66) * .9})`; ctx.fillText('z', scaled(205 + rise / 4 + Math.sin(rise / 9) * 3), scaled(78 - rise)); }
@@ -189,7 +200,7 @@
         const headX = Math.round(x / 3), headY = breath + (busy && t < paw.end && paw.lift > 4 ? 1 : 0);
         part('body'); drawCollar(ctx, size, collar, headX, headY, 74, 182); if (!busy) drawTag(ctx, size, headX, headY, tag);
         if (act?.stage === 'point') ctx.drawImage(sheet, ...ARM, 168, 50 + Math.round(Math.max(0, Math.sin(t / 260)) * 5), ARM[2], ARM[3]);
-        part(tilt ? tilt > 0 ? 'tiltRight' : 'tiltLeft' : twitching(t) ? ear : 'head', headX, headY);
+        part(tilt ? tilt > 0 ? 'tiltRight' : 'tiltLeft' : twitching(t) ? ear : 'head', headX, headY); wear('head', headX + scaled(tilt * 4), headY);
         // His eyes sit about 30 pixels either side of his nose, so a tilt raises one and lowers the other.
         const shut = blinking(t) || sip, name = shut ? 'lids' : 'eyes', eyesX = headX + tilt * 2 + (shut ? 0 : x), eyesY = headY + (shut ? 0 : y);
         sides(name, eyesX, eyesY - tilt * 2, eyesY + tilt * 2);
@@ -207,19 +218,18 @@
     };
   }
   const drawPip = makeCat(sheet, 1, H, ['#2b7479', '#2b7479', '#2b7479', '#3f9a9a', '#3f9a9a', '#17393f']);
-  const drawSqueak = makeCat(load('squeak.png'), .6, 100, ['#a8762a', '#d9a441', '#d9a441', '#54370f']);
+  const grey = load('squeak.png'), drawSqueak = makeCat(grey, .6, 100, ['#a8762a', '#d9a441', '#d9a441', '#54370f']);
 
   /** Where Pip's cell is: in the middle, or moved over for Squeak. */
   const pipAt = squeak => ({ x: Math.round(SCENE.pip.x + (SCENE.over.x - SCENE.pip.x) * (squeak?.rise || 0)), y: SCENE.pip.y });
+  const FOOLED = { x: 139, y: 170 };
   // When something works at last he shakes, spins, and his fur is back.
   const MEND = { shake: 900, done: 1900 };
   /** Squeak's `rise` goes from 0, below the edge, to 1, in his place. `worn` is how hard the chat has been on Pip, and `mending` how long ago that ended. */
-  function draw(ctx, t, { pose, since, night, tag, squeak, jar, things = [], offer, still, worn = 0, mending }) {
-    const { width, height } = SCENE;
-    ctx.fillStyle = night ? '#263443' : '#8fabb0'; ctx.fillRect(0, 0, width, height);
+  function draw(ctx, t, { pose, since, night, tag, squeak, jar, things = [], offer, still, worn = 0, mending, day, weather, prop, diary }) {
+    const { width, height } = SCENE, seasons = window.pipSeasons;
+    seasons.drawSky(ctx, t, { x: 0, y: 0, width: 200, height: 200 }, { weather, night, still, day });
     if (!sheet.complete || !sheet.naturalWidth) return;
-    ctx.fillStyle = night ? '#73909988' : '#dfe9e2aa';
-    for (let i = 0; i < 26; i++) ctx.fillRect(i * 37 % 175, (i * 53 + t * .045) % 140, 1, 4);
     ctx.drawImage(sheet, W, H * 4, width, height, 0, 0, width, height);
     // Something new on the wall takes the place of the fish.
     if (things.some(({ place }) => place === 'wall')) ctx.drawImage(sheet, W + 218, H * 4 + 140, 82, 68, 218, 71, 82, 68);
@@ -232,17 +242,24 @@
       shine.addColorStop(0, `${thing.glow}88`); shine.addColorStop(1, `${thing.glow}00`); ctx.fillStyle = shine; ctx.fillRect(cx - 46, cy - 46, 92, 92); drawThing(ctx, thing);
     }
 
+    if (day) { seasons.drawWalls(ctx, t, day, { night, still }); seasons.drawCorner(ctx, t, day, { night, still }); }
+    if (diary) seasons.drawDiary(ctx, t, diary.unread, still);
+    if (prop) seasons.drawProp(ctx, prop);
+
     const at = ({ x, y }, cat, state) => { ctx.save(); ctx.translate(x, y); cat(ctx, t, state); ctx.restore(); };
-    if (squeak) at({ x: SCENE.squeak.x, y: SCENE.squeak.y + Math.round((1 - squeak.rise) ** 2 * 100) }, drawSqueak, squeak);
+    if (squeak) at({ x: SCENE.squeak.x, y: SCENE.squeak.y + Math.round((1 - squeak.rise) ** 2 * 100) }, drawSqueak, { ...squeak, hat: day });
+    // On April Fools' Day it is Squeak in his chair, with a tail that is not his.
+    const impostor = day === 'aprilFools' && !squeak && !mending && pose !== 'show' && pose !== 'jar' && grey.complete && grey.naturalWidth;
     const pip = pipAt(squeak), middle = pip.x + W / 2, act = pose === 'jar' && jar ? jarAct(t - since, still) : null;
     const mend = !still && mending?.ms < MEND.done && mending, shaking = mend && mend.ms < MEND.shake, turn = mend && !shaking ? Math.cos((mend.ms - MEND.shake) / (MEND.done - MEND.shake) * Math.PI * 4) : 1;
+    if (impostor) { ctx.drawImage(sheet, ...ARM, middle + 24, height - 104, 88, 104); at(FOOLED, drawSqueak, { pose, since, tag: 'PIP' }); } else {
     ctx.save();
     // Turning is his picture getting narrower about its middle, and never quite nothing.
     if (shaking) ctx.translate(Math.floor(mend.ms / 55) % 2 ? 5 : -5, 0); else if (turn !== 1) { ctx.translate(middle, 0); ctx.scale(Math.sign(turn) * Math.max(Math.abs(turn), .08), 1); ctx.translate(-middle, 0); }
-    at(pip, drawPip, { pose: shaking ? 'failed' : mend ? 'passed' : pose === 'jar' && !act ? 'watch' : pose, since, tag: pose === 'show' ? '' : tag, act: mend ? null : act, fur: wornSheet(shaking ? mend.worn : mend ? 0 : worn) });
-    ctx.restore();
+    at(pip, drawPip, { pose: shaking ? 'failed' : mend ? 'passed' : pose === 'jar' && !act ? 'watch' : pose, since, tag: pose === 'show' ? '' : tag, act: mend ? null : act, fur: wornSheet(shaking ? mend.worn : mend ? 0 : worn), hat: day });
+    ctx.restore(); }
     // Loose hairs: one now and then, or a cloud of them when he shakes.
-    const hairs = still ? 0 : shaking ? 26 : mend ? 0 : [0, 0, 3, 7][worn];
+    const hairs = still || impostor ? 0 : shaking ? 26 : mend ? 0 : [0, 0, 3, 7][worn];
     for (let i = 0; i < hairs; i++) {
       const age = (t / (shaking ? 7 : 42) + i * 47) % 150, x = middle - 62 + i * 53 % 124 + Math.sin(age / 11 + i) * 7 * (shaking ? 2 : 1), y = pip.y + 34 + age;
       ctx.fillStyle = i % 3 ? '#ec9747' : '#c9642b'; ctx.globalAlpha = Math.min(1, (150 - age) / 40); ctx.fillRect(Math.round(x), Math.round(y), 1, 3); ctx.fillRect(Math.round(x) + (i % 2 ? 1 : -1), Math.round(y) + 3, 1, 2); ctx.globalAlpha = 1;
@@ -264,10 +281,13 @@
     light.addColorStop(0, `rgba(150,200,235,${strength})`); light.addColorStop(1, 'rgba(150,200,235,0)');
     ctx.fillStyle = light; ctx.fillRect(0, 0, width, height);
   }
-  /** What is at a point in the picture, apart from Pip: 'jar', or one of the things. */
-  function whatIsAt(x, y, things, jar) {
+  /** What is at a point in the picture, apart from Pip: 'jar', 'diary', 'news', or one of the things. */
+  function whatIsAt(x, y, things, jar, { prop, diary } = {}) {
+    const inside = at => x >= at.x && x < at.x + at.width && y >= at.y && y < at.y + at.height, { BOOK, propBox } = window.pipSeasons;
+    if (diary && inside(BOOK)) return 'diary';
+    if (prop && inside(propBox(prop))) return 'news';
     if (jar && Math.abs(x - jarAtRest.x) < JAR.width / 2 && y > jarAtRest.y - JAR.height) return 'jar';
-    return things.find(thing => { const at = thingBox(thing); return x >= at.x && x < at.x + at.width && y >= at.y && y < at.y + at.height; });
+    return things.find(thing => inside(thingBox(thing)));
   }
   window.pipWebcam = { draw, drawThing, write, MEND, whatIsAt, pipAt, tagName, textWidth, TAG_ROOM, SCENE, PLACES };
 })();

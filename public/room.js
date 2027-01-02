@@ -4,10 +4,14 @@
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
   const $ = s => document.querySelector(s);
-  const byClock = () => { const hour = new Date().getHours(); return hour >= 7 && hour < 19 ? 'day' : 'night'; };
+  const seasons = window.pipSeasons;
+  // The sun where the user lives, if that is known, or the clock.
+  const byClock = () => { const hour = new Date().getHours(); return (weather ? weather.day : hour >= 7 && hour < 19) ? 'day' : 'night'; };
   let model = '', action = 'idle', asking = false, webcam = false, squeak = null, pipAt = { x: 0, y: 0 }, deskBound = false, since = 0, pastime = 'watch', pastimeUntil = 0, boopUntil = 0, boopWave = false, boopText = '', time, toastTimer;
   // `coins` moves towards how full the jar is, so they can be seen going in and out. `offer` is something new he holds up.
   let jar = null, coins = 0, things = [], offer = null;
+  // What is outside, the days the user keeps and which of them it is, something from the news, and his diary once there is a page in it.
+  let weather = null, days = {}, day = null, news = null, diary = null;
   // The webcam is 0, and the gallery's walls follow to its right. `slide` is where the picture is on the way from one to another.
   let gallery = { shelf: [], scrap: [] }, wall = 0, slide = 0, slideFrom = 0, slidAt = 0, tipped = false, hovered = null, laidOut = '', worn = 0, mending = null;
   // Where his things go in the workshop, as in webcam.js.
@@ -22,6 +26,7 @@
   function plant(x,y,s=1){p(x,y+14*s,15*s,11*s,C.red);p(x+2*s,y+24*s,11*s,3*s,'#8b5149');p(x+7*s,y,2*s,15*s,C.green);p(x+2*s,y+3*s,6*s,4*s,C.green);p(x+8*s,y+6*s,6*s,4*s,C.greenHi);p(x+4*s,y-2*s,4*s,5*s,C.greenHi);p(x+1*s,y+9*s,7*s,3*s,'#5b754e')}
   function mug(x,y){p(x,y,8,7,C.cream);p(x+8,y+2,3,4,C.cream);p(x+9,y+3,1,2,C.wall);p(x+1,y+1,6,2,'#86563c');p(x+2,y+8,5,1,C.woodDark)}
   function book(x,y,w,h,c){p(x,y,w,h,c);p(x+1,y+2,w-2,1,C.cream);p(x+1,y+h-3,w-2,1,'#49323a')}
+  const view=(x,t)=>seasons.drawSky(ctx,t,{x,y:35,width:106,height:92},{weather,night:time==='night',still:!animations,day});
   function drawRoom(t){
     const W=canvas.width;
     ctx.clearRect(0,0,W,300);p(0,0,W,205,C.wall);p(0,0,W,12,'#29242f');p(0,204,W,96,C.floor);
@@ -30,11 +35,8 @@
     // Matching wall boards and skirting tie the whole 720px room together.
     for(let x=0;x<W;x+=48)p(x,12,1,193,'#42343b');
     p(0,196,W,8,'#2e2931');p(0,196,W,2,'#6a4b3e');
-    // rainy window
-    rect(37,29,118,104,'#292d3d','#83614e');p(43,35,106,92,time==='night'?'#263443':'#78939a');p(96,33,4,96,C.wood);p(41,78,110,4,C.wood);p(33,24,126,5,C.woodDark);p(30,27,6,109,C.wood);p(155,27,6,109,C.wood);p(33,132,129,6,C.woodHi);
-    if(time==='night'){p(126,45,9,9,'#d8c497');p(129,44,7,7,'#d8c497');p(123,45,4,4,'#263443')}else{p(123,44,11,11,'#e9c37e')}
-    p(49,50,2,2,'#9da7a6');p(73,43,1,1,'#bbc0b0');p(111,61,1,1,'#bbc0b0');p(139,73,2,1,'#bbc0b0');
-    for(let i=0;i<22;i++){const x=45+(i*29%101), y=36+((i*17+t*.025)%87);p(x,y,1,4,'#73909988')}
+    // window
+    rect(37,29,118,104,'#292d3d','#83614e');view(43,t);p(96,33,4,96,C.wood);p(41,78,110,4,C.wood);p(33,24,126,5,C.woodDark);p(30,27,6,109,C.wood);p(155,27,6,109,C.wood);p(33,132,129,6,C.woodHi);
     p(31,34,5,91,'#694e50');p(26,34,5,99,'#805957');p(157,34,5,91,'#694e50');p(162,34,5,99,'#805957');
     // shelves and books
     p(197,32,100,6,C.woodDark);p(197,36,100,3,C.woodHi);p(197,85,100,6,C.woodDark);p(197,88,100,3,C.woodHi);p(194,29,4,65,C.woodDark);p(295,29,4,65,C.woodDark);
@@ -61,10 +63,7 @@
     // rug
     p(167,234,188,43,'#725047');p(174,239,174,33,'#a06c55');p(179,243,164,25,'#876252');for(let x=186;x<337;x+=16)p(x,252,8,8,'#b18160');p(167,238,3,35,'#b58b65');p(352,238,3,35,'#b58b65');
     // Right alcove: the same window architecture, aligned with the original rather than patched over it.
-    rect(517,29,118,104,'#292d3d','#83614e');p(523,35,106,92,time==='night'?'#263443':'#78939a');p(576,33,4,96,C.wood);p(521,78,110,4,C.wood);p(513,24,126,5,C.woodDark);p(510,27,6,109,C.wood);p(635,27,6,109,C.wood);p(513,132,129,6,C.woodHi);
-    if(time==='night'){p(606,45,9,9,'#d8c497');p(609,44,7,7,'#d8c497');p(603,45,4,4,'#263443')}else{p(603,44,11,11,'#e9c37e')}
-    p(529,50,2,2,'#9da7a6');p(553,43,1,1,'#bbc0b0');p(591,61,1,1,'#bbc0b0');p(619,73,2,1,'#bbc0b0');
-    for(let i=0;i<22;i++){const x=525+(i*29%101),y=36+((i*17+t*.025)%87);p(x,y,1,4,'#73909988')}
+    rect(517,29,118,104,'#292d3d','#83614e');view(523,t);p(576,33,4,96,C.wood);p(521,78,110,4,C.wood);p(513,24,126,5,C.woodDark);p(510,27,6,109,C.wood);p(635,27,6,109,C.wood);p(513,132,129,6,C.woodHi);
     p(511,34,5,91,'#694e50');p(506,34,5,99,'#805957');p(637,34,5,91,'#694e50');p(642,34,5,99,'#805957');
     // A low bookcase belongs to the new alcove; it no longer overlaps the original window or shelves.
     p(521,169,124,5,C.woodDark);p(521,173,124,3,C.woodHi);p(518,137,3,39,C.woodDark);p(643,137,3,39,C.woodDark);
@@ -114,7 +113,8 @@
     const showing=webcam&&!asking&&action==='idle'&&(offer?{label:'showing you something',speech:'Look what I made!'}:jar?.low&&{label:'asking about his budget',speech:'My jar’s nearly empty…'});
     if(boopUntil>performance.now()){$('#speech').textContent=boopText;$('#speech').hidden=false;$('#scene-state').textContent=mending?'good as new':webcam?'saying hello':'being fussed over';stillDrawn=false;return;}
     // At his desk he does not walk anywhere.
-    const state=showing||(webcam||deskBound?action==='idle'?pastimes[pastime]:{...states[action],...atDesk[action]}:states[action]);
+    const idle=pastime==='watch'&&{...pastimes.watch,speech:canvas.offsetWidth<300?'':news?.line||seasons.DAYS[day]?.says};
+    const state=showing||(webcam||deskBound?action==='idle'?idle||pastimes[pastime]:{...states[action],...atDesk[action]}:states[action]);
     $('#speech').textContent=!webcam&&!actor.arrived?'On my way…':asking?'Is this all right?':state.speech||'';
     $('#speech').hidden=!state.speech&&!asking;
     $('#scene-state').textContent=asking?'waiting for your answer':state.label;
@@ -139,7 +139,7 @@
     [canvas.width,canvas.height]=webcam?[scene.width,scene.height]:[720,300];ctx.imageSmoothingEnabled=false;
   }
   function describe(){
-    canvas.setAttribute('aria-label',wall?'Pip’s gallery: shelves of what you have made together, with Pip on the floor looking up at them.':webcam?`Pip, a ginger pixel-art kitten, face on at his computer, as his webcam sees him.${['',' His fur is a bit ruffled.',' He looks worn out, and his fur is patchy.',' He has hardly any fur left on his head.'][worn]}${model&&` The tag on his collar says ${model}.`}${squeak?` Squeak, his blue-grey helper, sits beside him.${squeak.tag&&` His tag says ${squeak.tag}.`}`:''}${jar?` His budget jar is ${Math.round(jar.fill*100)}% full.`:''}${things.length?` In the room: ${things.map(thing=>thing.name).join(', ')}.`:''}`:'A cosy pixel-art workshop. Pip, a small cat companion, moves between the bookshelf, workbench and terminal.');
+    canvas.setAttribute('aria-label',wall?'Pip’s gallery: shelves of what you have made together, with Pip on the floor looking up at them.':webcam?`Pip, a ginger pixel-art kitten, face on at his computer, as his webcam sees him.${['',' His fur is a bit ruffled.',' He looks worn out, and his fur is patchy.',' He has hardly any fur left on his head.'][worn]}${model&&` The tag on his collar says ${model}.`}${squeak?` Squeak, his blue-grey helper, sits beside him.${squeak.tag&&` His tag says ${squeak.tag}.`}`:''}${jar?` His budget jar is ${Math.round(jar.fill*100)}% full.`:''}${things.length?` In the room: ${things.map(thing=>thing.name).join(', ')}.`:''}${seasons.DAYS[day]?` He is dressed up for ${seasons.DAYS[day].name}.`:''}${news?` He has something from today’s news: ${news.line}`:''}`:'A cosy pixel-art workshop. Pip, a small cat companion, moves between the bookshelf, workbench and terminal.');
   }
   let previousFrame=0,animations=true,stillDrawn=false;
   function draw(t){
@@ -171,11 +171,11 @@
       const helping=squeak&&{...squeak,rise:Math.max(0,rise)};pipAt=window.pipWebcam.pipAt(helping);
       const gone=animations?Math.min(Math.max((t-slidAt)/650,0),1):1;slide=slideFrom+(wall-slideFrom)*gone*gone*(3-2*gone);
       const night=time==='night',panel=(at,paint)=>{if(Math.abs(at-slide)>=1)return;ctx.save();ctx.translate(Math.round((at-slide)*canvas.width),0);ctx.beginPath();ctx.rect(0,0,canvas.width,canvas.height);ctx.clip();paint();ctx.restore()};
-      panel(0,()=>window.pipWebcam.draw(ctx,t,{pose:boopUntil>t?boopWave?'wave':'passed':asking?'wave':doing,since,night,tag:model,squeak:helping,jar:jar&&{fill:coins},things,offer,still:!animations,worn,mending:mending&&{ms:t-mending.at,worn:mending.worn}}));
-      for(const at of new Set([Math.floor(slide),Math.ceil(slide)]))if(at>0)panel(at,()=>window.pipGallery.draw(ctx,t,{items:gallery,wall:at-1,tipped,hovered,night,sprites,talking:hovered!==null,worn,still:!animations}));
+      panel(0,()=>window.pipWebcam.draw(ctx,t,{pose:boopUntil>t?boopWave?'wave':'passed':asking?'wave':doing,since,night,tag:model,squeak:helping,weather,day,prop:news,diary,jar:jar&&{fill:coins},things,offer,still:!animations,worn,mending:mending&&{ms:t-mending.at,worn:mending.worn}}));
+      for(const at of new Set([Math.floor(slide),Math.ceil(slide)]))if(at>0)panel(at,()=>window.pipGallery.draw(ctx,t,{items:gallery,wall:at-1,tipped,hovered,night,sprites,talking:hovered!==null,worn,day,still:!animations}));
       if(wall&&slide===wall)layOut();
       const speech=$('#speech'),scale=canvas.offsetWidth/canvas.width;
-      speech.style.left=`${Math.round(canvas.offsetLeft+(128+pipAt.x)*scale)}px`;speech.style.top=`${Math.round(canvas.offsetTop+((doing==='asleep'&&!asking?46:28)+pipAt.y)*scale)}px`;
+      speech.style.left=`${Math.round(canvas.offsetLeft+(128+pipAt.x)*scale)}px`;speech.style.top=`${Math.round(canvas.offsetTop+((doing==='asleep'&&!asking?46:28)-(day?day==='aprilFools'?-44:42:0)+pipAt.y)*scale)}px`;
       return requestAnimationFrame(draw);
     }
     drawRoom(t);
@@ -236,7 +236,7 @@
     /** The jar, or null when nobody knows the credit; the things in his room; and one he is holding up, if any. */
     setRoom(next){
       const was=offer?.id||jar?.low;if(!jar&&next.jar)coins=next.jar.fill;
-      ({jar,things,offer,gallery}=next);if(wall>window.pipGallery.wallsFor(gallery.shelf.length))showWall(wall-1);if(!gallery.scrap.length)tipped=false;showArrows();
+      ({jar,things,offer,gallery,weather=null,news=null,diary=null}=next);follow();if(wall>window.pipGallery.wallsFor(gallery.shelf.length))showWall(wall-1);if(!gallery.scrap.length)tipped=false;showArrows();
       if((offer?.id||jar?.low)!==was&&action==='idle'){settle();if(offer||jar?.low)goToDesk();}
       stillDrawn=false;describe();speak();
     },
@@ -248,6 +248,10 @@
       else if(worn&&!next){mending={at:performance.now(),worn};boopUntil=mending.at+window.pipWebcam.MEND.done+1800;boopWave=false;boopText='Brrrrr!';}
       worn=next;stillDrawn=false;describe();speak();
     },
+    /** The days the user keeps, from Settings. */
+    setDays(next){days=next;follow();speak();describe();},
+    /** How the room looks now, for a picture of it. */
+    look:()=>({night:time==='night',weather,day}),
     showWall,
     toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').classList.add('show');toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),2500)}
   };
@@ -299,13 +303,14 @@
   next.addEventListener('click',()=>showWall(wall+1));back.addEventListener('click',()=>showWall(wall-1));
   const pointAt=event=>[event.offsetX*canvas.width/canvas.clientWidth,event.offsetY*canvas.height/canvas.clientHeight];
   const onPip=(x,y)=>{const dx=(x-pipAt.x-128)/70,dy=(y-pipAt.y-78)/62;return dx*dx+dy*dy<1};
-  const under=(x,y)=>webcam&&!onPip(x,y)?window.pipWebcam.whatIsAt(x,y,things,jar):null;
+  const under=(x,y)=>webcam&&!onPip(x,y)?window.pipWebcam.whatIsAt(x,y,things,jar,{prop:news,diary}):null;
   canvas.addEventListener('mousemove',event=>{
-    const found=under(...pointAt(event)),title=found==='jar'?jar.about:found?.name||'Give Pip a boop';
+    const found=under(...pointAt(event)),title=found==='jar'?jar.about:found==='diary'?'Read Pip’s diary':found==='news'?news.title:found?.name||'Give Pip a boop';
     if(canvas.title!==title)canvas.title=title;
   });
   canvas.addEventListener('click',event=>{
     const [x,y]=pointAt(event),found=under(x,y);
+    if(found==='diary'||found==='news')return window.pipRoom[found==='news'?'onNews':'onDiary']?.();
     if(found)return found==='jar'?window.pipRoom.onJar?.():window.pipRoom.onThing?.(found.id);
     if(webcam){if(onPip(x,y))boop(event.detail>=2);}
     else if(Math.abs(x-actor.x)<40&&y>actor.y-62&&y<actor.y+8)boop(event.detail>=2);
@@ -313,12 +318,14 @@
   window.pipRoom.boop=boop;
   window.pipRoom.setAnimations=on=>{animations=!!on;if(!on&&deskBound&&!webcam)showWebcam(true)};
   function setTime(next){
-    time=next;$('#weather').textContent=time==='night'?'rainy evening':'soft daylight';
+    time=next;$('#weather').textContent=seasons.skyWords(weather,time==='night');stillDrawn=false;
     document.querySelectorAll('[data-time]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.time===time)));
   }
   // The room follows the clock until a button is pressed.
-  setTime(byClock());const clock=setInterval(()=>setTime(byClock()),60_000);
-  document.querySelectorAll('[data-time]').forEach(b=>b.addEventListener('click',()=>{clearInterval(clock);setTime(b.dataset.time)}));
+  let picked=null;
+  function follow(){const was=day;day=seasons.dayFor(new Date(),days);setTime(picked||byClock());if(was!==day){speak();describe()}}
+  follow();setInterval(follow,60_000);window.addEventListener?.('resize',speak);
+  document.querySelectorAll('[data-time]').forEach(b=>b.addEventListener('click',()=>{picked=b.dataset.time;follow()}));
   // Kept until the app is opened again, so reloading or visiting Pip’s PC does not send him back to sleep.
   if(sessionStorage.getItem('pip-at-desk')){deskBound=true;showWebcam(true)}
   showArrows();requestAnimationFrame(draw);

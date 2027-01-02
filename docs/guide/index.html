@@ -84,6 +84,9 @@
         <li><a href="#things">Things he makes</a></li>
         <li><a href="#gallery">His gallery</a></li>
         <li><a href="#fur">When he’s losing his fur</a></li>
+        <li><a href="#days">His window and special days</a></li>
+        <li><a href="#diary">His diary and the news</a></li>
+        <li><a href="#show">Show and tell</a></li>
         <li><a href="#settings">Settings</a></li>
         <li><a href="#updates">Keep him up to date</a></li>
       </ul></li>
@@ -566,10 +569,50 @@ npm start</code></pre></div>
     </figure>
   </section>
 
+  <section class="step wide" id="days">
+    <div class="say">
+      <div class="more">
+        <h3>His window and special days</h3>
+        <p>It always rains outside Pip’s window, until you tell him where you live. Open <strong>Settings</strong>, then <strong>His days</strong>, type your town and choose it from the list. Now he has the same weather as you, and it gets dark when it does where you are.</p>
+        <p>Use just the town’s name, without the county or postcode. Only its rough position is sent, to a weather service called <a href="https://open-meteo.com/">Open-Meteo</a>.</p>
+      </div>
+      <div class="more">
+        <p>Pip dresses up for Christmas, Halloween, April Fools’ Day and your birthday. He asks once which ones you celebrate, and none are on until you choose.</p>
+        <p>Your birthday stays with his settings. On April Fools’ Day, don’t believe everything you see.</p>
+      </div>
+    </div>
+    <figure>
+      <a href="media/days.webp"><img src="media/days.webp" width="1744" height="1096" loading="lazy" alt="Pip on his webcam four times: in a Santa hat beside a tree, in a witch’s hat with pumpkins, in a party hat with a cake and balloons, and on April Fools’ Day, when Squeak sits in his place with a fake ginger tail."></a>
+    </figure>
+  </section>
+
+  <section class="step" id="diary">
+    <div class="say">
+      <h3>His diary and the news</h3>
+      <p>The purple book beside his jar is Pip’s diary. After a day you’ve worked together, he writes a few lines the next time you open him: what you made, what went wrong and what’s left to do. A star over it means there’s a new page. Click it to read.</p>
+      <p>He can also look at the news once a day. He picks one big, cheerful story from Wikipedia, puts something about it on his desk and makes a small joke. Click it to read more. If the news is all grim, he leaves it alone. This is off until you switch it on.</p>
+      <p>Both are under <strong>Settings</strong>, <strong>His days</strong>. Each is a small request to Arlen, which is private, whichever model you’ve chosen. It’s usually under a cent for the diary and a few cents for the news, and comes out of his <a href="#budget">jar</a>.</p>
+    </div>
+    <figure>
+      <a href="media/diary.webp"><img src="media/diary.webp" width="1120" height="959" loading="lazy" alt="Pip’s diary, with two pages. Each has a date, a few lines about the day, what comes next and a Tear out button."></a>
+    </figure>
+  </section>
+
+  <section class="step" id="show">
+    <div class="say">
+      <h3>Show and tell</h3>
+      <p>Finished something? Press <strong>⋯</strong> beside its chat, then <strong>Show and tell</strong>. You get a picture of Pip with what you made, the date, what it cost and how many failures it took.</p>
+      <p>Choose <strong>Clip</strong> for a seven-second film instead. Change the words if you like, then save it and share it wherever you want. It’s made on your computer, and goes nowhere unless you send it.</p>
+    </div>
+    <figure>
+      <video src="media/show.mp4" poster="media/show.webp" width="1296" height="1080" muted loop playsinline controls preload="none" aria-label="A clip made with Show and tell. Nearly bald, Pip looks sorry, then shakes, spins and has all his fur again, and holds up a small loaf. Under him it says Rainy day bakery, 11 failures, $0.07, one nearly bald cat."></video>
+    </figure>
+  </section>
+
   <section class="step" id="settings">
     <div class="say">
       <h3>Settings</h3>
-      <p>Open it at the bottom left, or press <code>Cmd</code> and <code>,</code> (<code>Ctrl</code> and <code>,</code> on Linux). There’s a tab for each part: Pip, Models, Chat, Skills, MCP, Hooks, Budget and Pip’s things. These are worth a look, the first two under <strong>Pip</strong> and the rest under <strong>Chat</strong>:</p>
+      <p>Open it at the bottom left, or press <code>Cmd</code> and <code>,</code> (<code>Ctrl</code> and <code>,</code> on Linux). There’s a tab for each part: Pip, Models, Chat, Skills, MCP, Hooks, Budget, Pip’s things and His days. These are worth a look, the first two under <strong>Pip</strong> and the rest under <strong>Chat</strong>:</p>
       <ul>
         <li><strong>Personal instructions</strong> go with every message. Tell him how you like things: “explain in plain words”, “never use Python”.</li>
         <li><strong>New chats start in</strong> Plan, if you’d like him to think first every time.</li>
@@ -592,7 +635,7 @@ npm start</code></pre></div>
       <p>If you run him in your browser, stop him, run <code>git pull</code> in the <code>Agent-Pip</code> folder and start him again. <a href="#pc-care">Pip’s own PC</a> is updated separately.</p>
     </div>
     <figure>
-      <a href="media/version.webp"><img src="media/version.webp" width="560" height="112" loading="lazy" alt="Agent Pip at the top of the window, with a button beside it that says 0.19.0, Up to date."></a>
+      <a href="media/version.webp"><img src="media/version.webp" width="560" height="112" loading="lazy" alt="Agent Pip at the top of the window, with a button beside it that says 0.20.0, Up to date."></a>
     </figure>
   </section>
 
@@ -721,7 +764,7 @@ npm run dist</code></pre></div>
       <div class="more">
         <p>On a <strong>private</strong> model, whoever runs it keeps no copy either. Pip, Squeak, images and videos all start on private models.</p>
         <p>An <strong>anonymised</strong> model belongs to another company, such as OpenAI or Anthropic. Venice hides who you are from it, but the company can read what Pip sends and may keep it. Use a private one for anything confidential.</p>
-        <p>Venice records what it needs to bill you, like the time and the model, but not your words. It holds a video until Pip has downloaded it. There’s more on <a href="https://docs.venice.ai/overview/privacy">Venice’s privacy page</a>.</p>
+        <p>Venice records what it needs to bill you, like the time and the model, but not your words. It holds a video until Pip has downloaded it. If you ask for your weather, your town’s rough position goes to the weather service. There’s more on <a href="https://docs.venice.ai/overview/privacy">Venice’s privacy page</a>.</p>
       </div>
     </div>
   </section>
@@ -736,6 +779,7 @@ npm run dist</code></pre></div>
         <tr><td>His data folder on Linux</td><td><code>~/.local/share/agent-pip</code></td></tr>
         <tr><td>Chats, images and undo copies</td><td><code>sessions</code>, <code>images</code> and <code>backups</code> in that folder</td></tr>
         <tr><td>His budget and the things he made</td><td><code>budget.json</code> and <code>things.json</code> in that folder</td></tr>
+        <tr><td>His diary</td><td><code>diary.json</code> in that folder</td></tr>
         <tr><td>Your Venice key</td><td>The same folder. Encrypted on a Mac, a plain file only you can read on Linux</td></tr>
         <tr><td>MCP servers and their keys</td><td><code>mcp.json</code> in that folder, not encrypted</td></tr>
       </tbody>
@@ -935,7 +979,7 @@ sudo nginx -t &amp;&amp; sudo systemctl reload nginx</code></pre></div>
   <div>
     <h2>Off you go, then</h2>
     <p>Agent Pip is made by <a href="https://jaeswift.xyz/">JaeSwift</a> and free under the MIT licence. The code, downloads and issues are on <a href="https://github.com/JaeSwiftxyz/Agent-Pip">GitHub</a>.</p>
-    <p>The recordings show the real app following a script, so the prices in them are made up and your replies will be worded differently. Some were made with an older version, so the sidebar and Settings look a little different. Written for version 0.19.0.</p>
+    <p>The recordings show the real app following a script, so the prices in them are made up and your replies will be worded differently. Some were made with an older version, so the sidebar and Settings look a little different. Written for version 0.20.0.</p>
   </div>
   <span class="pip tea" aria-hidden="true"></span>
 </footer>

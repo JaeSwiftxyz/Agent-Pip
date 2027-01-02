@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { realpath } from 'node:fs/promises';
 import { relative } from 'node:path';
 import { fingerprint, sameCommand, SessionStore } from './store.ts';
-import { streamVenice, WEB_COST } from './venice.ts';
+import { DEFAULT_MODEL, streamVenice, WEB_COST } from './venice.ts';
 import { BackgroundCommands } from './commands.ts';
 import { compactionCeiling, contextOf, withImages } from './context.ts';
 import { commandLine, matchPermission } from './settings.ts';
@@ -17,6 +17,8 @@ import { useBrowser } from './browser.ts';
 import { useScreen } from './screen.ts';
 import { browserTool, executePrepared, helperTool, inside, knownAddresses, prepareTool, planTools, readOutput, readText, restoreFile, runsTests, screenTool, shorten, skillTool, toolDefinitions, type Permission, type PreparedTool } from './tools.ts';
 import { readThing, thingRequest, type Thing } from './things.ts';
+import { dayOf, dayToWrite, diaryRequest } from './diary.ts';
+import { findStories, newsRequest, readNews } from './news.ts';
 import type { Cost, Message, Mode, Model, Session } from './types.ts';
 
 type Transport = typeof streamVenice;
@@ -71,6 +73,8 @@ export class AgentEngine {
   private helpers = new Map<string, Helper>();
   private closing = false;
   private making: { controller: AbortController; done: Promise<unknown> } | null = null;
+  // His own jobs today: how often he has tried each, and when he may again.
+  private tried = new Map<string, { day: string; times: number; next: number }>();
   // How much had been done in a chat when he last thought it too early to make something.
   private tooEarly = new Map<string, number>();
   private background = new Map<string, BackgroundCommands>();
@@ -360,9 +364,42 @@ export class AgentEngine {
   /** Makes something for his room to remember this project by, once there is something to remember. `asked` is the user wanting one now. */
   makeThing(sessionId: string, asked = false): Promise<Thing | null> {
     if (this.making || this.closing) return asked ? Promise.reject(new Error('Pip is already making something.')) : Promise.resolve(null);
-    const controller = new AbortController(), done = this.think(sessionId, asked, AbortSignal.any([controller.signal, AbortSignal.timeout(300_000)])).finally(() => { this.making = null; });
+    return this.alone(signal => this.think(sessionId, asked, signal));
+  }
+  /** One job of his own at a time, ended if the app closes. */
+  private alone<T>(job: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    const controller = new AbortController(), done = job(AbortSignal.any([controller.signal, AbortSignal.timeout(300_000)])).finally(() => { this.making = null; });
     this.making = { controller, done: done.catch(() => {}) };
     return done;
+  }
+  /** What he does by himself once a day, while somebody has the page open: writes his diary, and looks at the news if asked to. */
+  async daily(now = new Date()) {
+    const settings = await this.store.settings(), low = isLow(await this.store.budget()), day = dayOf(now);
+    for (const [name, wanted, job] of [['diary', settings.diary, this.writeDiary], ['news', settings.news, this.readTheNews]] as const) {
+      const last = this.tried.get(name), { times, next } = last?.day === day ? last : { times: 0, next: 0 };
+      if (!wanted || low || this.making || this.closing || times >= 3 || now.getTime() < next) continue;
+      // If it goes wrong he tries again in an hour, and three times at most, as each try can cost something.
+      this.tried.set(name, { day, times: times + 1, next: now.getTime() + 3_600_000 });
+      try { await this.alone(signal => job.call(this, now, signal)); this.tried.set(name, { day, times: 3, next: 0 }); }
+      catch (error) { console.error(`Pip’s ${name}:`, error instanceof Error ? error.message : error); }
+    }
+  }
+  /** Always the private model he started with: a day's work on a private one must not reach another company because the user has since switched. */
+  private async askOnce(messages: Message[], signal: AbortSignal) {
+    let cost: Cost | undefined;
+    const { content } = await this.transport(messages, [], signal, event => { if (event.type === 'cost') cost = event; }, DEFAULT_MODEL.id);
+    if (cost) await this.store.spend(cost);
+    return content;
+  }
+  private async writeDiary(now: Date, signal: AbortSignal) {
+    const sessions = await this.store.list(), day = dayToWrite(sessions, await this.store.diary(), now); if (!day) return;
+    const text = (await this.askOnce(diaryRequest(sessions, day), signal)).trim().slice(0, 2000); if (!text) throw new Error('He could not think what to write.');
+    await this.store.changeDiary(pages => [...pages, { day, text }]);
+  }
+  private async readTheNews(now: Date, signal: AbortSignal) {
+    const day = dayOf(now), last = await this.store.news(), seen = last?.seen || []; if (last?.day === day) return;
+    const stories = await findStories(now, seen, signal, this.fetcher), found = stories.length ? readNews(await this.askOnce(newsRequest(stories), signal), stories) : null;
+    await this.store.saveNews({ day, ...found, seen: [...seen, ...(found ? [found.url] : [])].slice(-30) });
   }
   private async think(sessionId: string, asked: boolean, signal: AbortSignal) {
     const session = await this.store.get(sessionId), things = await this.store.things(), project = await projectOf(session);

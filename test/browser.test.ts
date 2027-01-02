@@ -22,9 +22,9 @@ test('the page avoids browser prompts, which desktop windows do not support', as
 test('the webcam view draws every pose from inside its picture, with nothing cut off above the bottom edge', async () => {
   const png = await readFile(new URL('../public/webcam.png', import.meta.url)), [width, height] = [png.readUInt32BE(16), png.readUInt32BE(20)];
   const window: any = {}, Image = class { complete = true; naturalWidth = width; src = ''; };
-  new Function('window', 'Image', await read('webcam.js'))(window, Image);
+  new Function('window', await read('seasons.js'))(window); new Function('window', 'Image', await read('webcam.js'))(window, Image);
   let drawn: number[][] = [];
-  const ctx = { save() {}, restore() {}, translate() {}, fillRect() {}, fillText() {}, createRadialGradient: () => ({ addColorStop() {} }), drawImage: (_image: unknown, ...place: number[]) => { drawn.push(place); } };
+  const ctx = { save() {}, restore() {}, translate() {}, beginPath() {}, rect() {}, clip() {}, fillRect() {}, fillText() {}, createRadialGradient: () => ({ addColorStop() {} }), drawImage: (_image: unknown, ...place: number[]) => { drawn.push(place); } };
   const seen: Record<string, Set<string>> = {};
   for (const pose of ['watch', 'work', 'read', 'tea', 'passed', 'failed', 'wave', 'asleep']) for (let t = 0; t < 60_000; t += 16) {
     drawn = []; window.pipWebcam.draw(ctx, t, { pose, since: 0, night: t % 2 === 0 });
@@ -39,7 +39,7 @@ async function room(storage = new Map<string, string>()) {
   const nodes = new Map<string, any>(), anything: any = new Proxy(function () {}, { get: (_target, key) => key === Symbol.toPrimitive ? () => 0 : anything, set: () => true, apply: () => anything });
   const node = (name: string) => { if (!nodes.has(name)) nodes.set(name, { style: {}, setAttribute() {}, addEventListener(name: string, run: () => void) { this[`on${name}`] = run; }, replaceChildren(...children: any[]) { this.children = children; }, contains: () => false, dataset: {}, parentElement: { classList: { toggle() {} } }, offsetWidth: 100, offsetLeft: 0, offsetTop: 0, width: 720, height: 300, getContext: () => anything }); return nodes.get(name); };
   let next: any; const seen: any = { pose: '' }, timers: (() => void)[] = [], window: any = { pipWebcam: { SCENE: { width: 432, height: 270 }, pipAt: () => ({ x: 88, y: 110 }), tagName: (name: string) => name.toUpperCase(), draw: (_ctx: unknown, _t: number, state: any) => { seen.pose = state.pose; seen.squeak = state.squeak; seen.worn = state.worn; seen.mending = state.mending; }, MEND: { shake: 900, done: 1900 } } };
-  new Function('window', await read('gallery.js'))(window); window.pipGallery.draw = (_ctx: unknown, _t: number, state: any) => { seen.wall = state.wall; };
+  new Function('window', await read('seasons.js'))(window); new Function('window', await read('gallery.js'))(window); window.pipGallery.draw = (_ctx: unknown, _t: number, state: any) => { seen.wall = state.wall; };
   const page = { querySelector: node, querySelectorAll: () => [], createElement: (name: string) => node(`${name} ${nodes.size}`) }, session = { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) };
   new Function('window', 'document', 'Image', 'requestAnimationFrame', 'setInterval', 'setTimeout', 'sessionStorage', await read('room.js'))(window, page, class {}, (draw: unknown) => { next = draw; }, () => 0, (then: () => void) => timers.push(then), session);
   return { window, node, seen, timers, storage, frame: (t: number) => next(t) };
