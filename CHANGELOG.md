@@ -2,11 +2,11 @@
 
 Agent Pip is extremely early alpha. Releases are grouped by date, newest first. Downloads and full release notes are on [GitHub Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases).
 
-## Not released yet
+## 2 January 2027
+
+### 0.20.1
 
 - Tool calls can be hidden completely, as thinking can, under **Settings → Tool calls shown**. That leaves out command output and Squeak's notes too. Pip still asks for your approval as before.
-
-## 2 January 2027
 
 ### 0.20.0
 
