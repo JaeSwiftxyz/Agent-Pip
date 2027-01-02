@@ -2,7 +2,9 @@
 
 Agent Pip is extremely early alpha. Releases are grouped by date, newest first. Downloads and full release notes are on [GitHub Releases](https://github.com/JaeSwiftxyz/Agent-Pip/releases).
 
-## Not released yet
+## 2 January 2027
+
+### 0.19.0
 
 - Pip has a gallery. The arrow on the right of his webcam slides across to shelves of everything you have made together, with Pip on the floor looking up at them. Point at something and he tells you what it is and when you made it. Click it to open its chat where it began.
 - Scrap a project you have given up on, from the ⋯ beside its chat. It goes in the box on the gallery floor, and you can give it another go at any time. Nothing is deleted.
